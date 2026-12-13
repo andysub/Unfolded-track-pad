@@ -69,7 +69,7 @@
     <button tabindex="-1" data-a="PASTE">Paste</button>
   </div>
   <div id="main">
-    <div id="pad"><div id="diag"></div><div id="hint">1 finger: move, tap, hold · 2: scroll, tap, pinch · 3: tap, swipe</div></div>
+    <div id="pad"><div id="diag"></div><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
     <div id="strip" title="Scroll"></div>
   </div>
   <div id="buttons" class="row">
@@ -150,7 +150,7 @@
   // Two fingers: drag = scroll, tap = right-click, pinch = zoom (Ctrl +/-).
   // Three fingers: tap = middle click, swipe up = Task view, down = desktop, left/right = Alt+Tab.
   // The panel at the top of the pad shows what the remote's screen actually reports.
-  const DIAG = true;
+  const DIAG = false;          // true shows the touch diagnostics panel
   const pad = $("pad"), diagEl = $("diag");
   const pts = new Map();                 // pointerId -> {x, y}
   const stat = { maxTouchPoints: navigator.maxTouchPoints || 0, ptrNow: 0, ptrMax: 0, touchNow: 0, touchMax: 0,

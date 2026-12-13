@@ -203,6 +203,54 @@ async function openKeyboard() {
   } catch (e) { LOG("open keyboard failed:", e.message); }
 }
 
+// ---------------------------------------------------------------- touch slider -> scroll wheel
+// The Remote 3's touch slider can be pointed at a media player's volume (or a light's brightness).
+// These entities aren't real devices: whatever level the slider sets is turned into scroll-wheel
+// notches. A pause starts a new swipe (so a slider that jumps to the finger's position doesn't
+// cause a big scroll), and the level is put back to the middle afterwards so there's always room
+// to scroll both ways.
+const SCROLL_PLAYER = "pc_scroll", SCROLL_LIGHT = "pc_scroll_light";
+const SLIDER_MID = 50, SLIDER_PER_NOTCH = 3, SLIDER_GAP_MS = 400, SLIDER_RESET_MS = 700, SLIDER_DIR = -1;
+const slider = { last: SLIDER_MID, t: 0, acc: 0, reset: null };
+function sliderLevel(level, src) {
+  const v = Math.max(0, Math.min(100, Number(level)));
+  if (!Number.isFinite(v)) return;
+  const now = Date.now();
+  if (now - slider.t > SLIDER_GAP_MS) { slider.last = v; slider.acc = 0; LOG("slider: new swipe at", v, "via", src); }
+  slider.acc += v - slider.last; slider.last = v; slider.t = now;
+  const n = Math.trunc(slider.acc / SLIDER_PER_NOTCH);
+  if (n) { slider.acc -= n * SLIDER_PER_NOTCH; hid.wheel(SLIDER_DIR * n); }
+  publishSlider(v);
+  clearTimeout(slider.reset);
+  slider.reset = setTimeout(() => { slider.last = SLIDER_MID; publishSlider(SLIDER_MID); }, SLIDER_RESET_MS);
+}
+function publishSlider(v) {
+  driver.updateEntityAttributes(SCROLL_PLAYER, { [uc.MediaPlayerAttributes.Volume]: Math.round(v) });
+  driver.updateEntityAttributes(SCROLL_LIGHT, { state: "ON", brightness: Math.round(v * 2.55) });
+}
+async function scrollCmd(entity, cmd, params) {
+  LOG("slider cmd", entity.id, cmd, JSON.stringify(params || {}));
+  if (cmd === "volume") sliderLevel(params?.volume, "volume");
+  else if (cmd === "volume_up") hid.wheel(SLIDER_DIR);     // same direction as sliding the level up
+  else if (cmd === "volume_down") hid.wheel(-SLIDER_DIR);
+  else if (cmd === "on" && params && params.brightness !== undefined) sliderLevel(Number(params.brightness) / 2.55, "brightness");
+  return uc.StatusCodes.Ok;
+}
+function scrollEntities() {
+  return [
+    new uc.MediaPlayer(SCROLL_PLAYER, { en: "PC Scroll" }, {
+      features: [uc.MediaPlayerFeatures.Volume, uc.MediaPlayerFeatures.VolumeUpDown],
+      attributes: { [uc.MediaPlayerAttributes.State]: uc.MediaPlayerStates.On, [uc.MediaPlayerAttributes.Volume]: SLIDER_MID },
+      cmdHandler: scrollCmd,
+    }),
+    new uc.Light(SCROLL_LIGHT, { en: "PC Scroll (light)" }, {
+      features: [uc.LightFeatures.OnOff, uc.LightFeatures.Dim],
+      attributes: { state: "ON", brightness: Math.round(SLIDER_MID * 2.55) },
+      cmdHandler: scrollCmd,
+    }),
+  ];
+}
+
 // ---------------------------------------------------------------- UC integration
 function keyboardEntity() {
   return new uc.Webview("pc_keyboard", { en: "PC Keyboard" }, {
@@ -268,6 +316,7 @@ async function setupHandler(msg) {
     driver.clearAvailableEntities();
     driver.addAvailableEntity(webviewEntity());
     driver.addAvailableEntity(keyboardEntity());
+    for (const e of scrollEntities()) driver.addAvailableEntity(e);
     return new uc.SetupComplete();
   } catch (e) {
     LOG("setup failed:", e.message);
@@ -277,7 +326,10 @@ async function setupHandler(msg) {
 
 loadCfg();
 driver.init(path.join(__dirname, "driver.json"), setupHandler);
-if (cfg.api_key) { driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity()); }
+if (cfg.api_key) {
+  driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
+  for (const e of scrollEntities()) driver.addAvailableEntity(e);
+}
 driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });
 server.listen(PAGE_PORT, "0.0.0.0", () => LOG("trackpad page on port", PAGE_PORT));

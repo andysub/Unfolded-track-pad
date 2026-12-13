@@ -59,8 +59,9 @@ curl -u web-configurator:<PIN> -F "file=@uc-intg-pc-trackpad-x.y.z.tar.gz" \
 finger on the web view ──WebSocket──▶ integration (on the remote) ──Core REST API──▶ Bluetooth HID entity ──▶ PC
 ```
 
-- The page runs inside the remote's web view and talks to the integration over a local WebSocket
-  (`127.0.0.1:10778`, protected by a random per-install cookie).
+- The page runs inside the remote's web view and talks to the integration over a WebSocket on port
+  10778. Every request must carry a random cookie created at install, so other devices on the network
+  can't use it.
 - Pointer movement is accumulated and sent one request at a time, so a slow request never builds a
   backlog – whatever moved in the meantime goes out in the next one. Moves are clamped to the HID range
   (±127 per report).

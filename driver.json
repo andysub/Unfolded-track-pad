@@ -1,0 +1,59 @@
+{
+  "driver_id": "pc_trackpad",
+  "version": "1.0.0",
+  "min_core_api": "0.20.0",
+  "name": {
+    "en": "PC Trackpad"
+  },
+  "description": {
+    "en": "Swipe trackpad on the remote's screen that moves the mouse of a PC paired over Bluetooth."
+  },
+  "developer": {
+    "name": "Andy",
+    "url": "https://github.com/andysub"
+  },
+  "home_page": "https://github.com/andysub/Unfolded-track-pad",
+  "release_date": "2026-12-10",
+  "setup_data_schema": {
+    "title": {
+      "en": "PC Trackpad"
+    },
+    "settings": [
+      {
+        "id": "info",
+        "label": {
+          "en": "How it works"
+        },
+        "field": {
+          "label": {
+            "value": {
+              "en": "The trackpad sends mouse moves through the remote's Bluetooth keyboard/mouse profile. Enter the web configurator PIN once: the integration uses it to create its own API key (named 'PC Trackpad') and does not keep the PIN. If the remote asks you to approve the key, accept it."
+            }
+          }
+        }
+      },
+      {
+        "id": "pin",
+        "label": {
+          "en": "Web configurator PIN"
+        },
+        "field": {
+          "password": {
+            "value": ""
+          }
+        }
+      },
+      {
+        "id": "bt_entity",
+        "label": {
+          "en": "Bluetooth profile entity"
+        },
+        "field": {
+          "text": {
+            "value": "uc_bt.main.profile1"
+          }
+        }
+      }
+    ]
+  }
+}

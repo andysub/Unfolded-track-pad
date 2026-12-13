@@ -1,0 +1,281 @@
+"use strict";
+// PC Trackpad - Unfolded Circle custom integration
+// Serves a swipe trackpad page (shown in a web view on the remote) and turns it into
+// mouse moves, clicks, scrolling and keys for a PC paired with the remote over Bluetooth.
+// It drives the remote's own Bluetooth HID entity through the local Core REST API.
+
+const fs = require("fs");
+const path = require("path");
+const http = require("http");
+const crypto = require("crypto");
+const WebSocket = require("ws");
+const uc = require("@unfoldedcircle/integration-api");
+const { LAYOUTS, textToCommands } = require("./keymap");
+
+const PAGE_PORT = 10778;
+const PAGE_HOST = "127.0.0.1";
+const CORE_HOSTS = ["127.0.0.1", "localhost"]; // the Core API listens on port 80 on the remote
+const KEY_NAME = "PC Trackpad";
+const COMBINE_XY = false; // set true if "MOUSE_X_n+MOUSE_Y_n" turns out to move both axes in one call
+const LOG = (...a) => console.log(new Date().toISOString(), "[pc-trackpad]", ...a);
+
+const driver = new uc.IntegrationAPI();
+const cfgFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad.json");
+
+let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk" };
+function loadCfg() {
+  try { cfg = Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), "utf8"))); } catch (_) {}
+  if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
+}
+function saveCfg() {
+  try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) { LOG("save failed", e.message); }
+}
+
+// ---------------------------------------------------------------- Core REST API
+const agent = new http.Agent({ keepAlive: true, maxSockets: 2 });
+function core(method, apiPath, { body, basicPin, host } = {}) {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    const headers = { Accept: "application/json" };
+    if (data) { headers["Content-Type"] = "application/json"; headers["Content-Length"] = data.length; }
+    if (basicPin) headers.Authorization = "Basic " + Buffer.from("web-configurator:" + basicPin).toString("base64");
+    else if (cfg.api_key) headers.Authorization = "Bearer " + cfg.api_key;
+    const req = http.request({ host: host || cfg.core_host || CORE_HOSTS[0], port: 80, path: "/api" + apiPath,
+      method, headers, agent, timeout: 4000 }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString();
+        let json = null; try { json = text ? JSON.parse(text) : null; } catch (_) {}
+        resolve({ status: res.statusCode, json, text });
+      });
+    });
+    req.on("timeout", () => req.destroy(new Error("core API timeout")));
+    req.on("error", reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+async function findCoreHost(pin) {
+  for (const h of CORE_HOSTS) {
+    try { const r = await core("GET", "/system", { basicPin: pin, host: h }); if (r.status === 200) return h; LOG(h, "->", r.status); }
+    catch (e) { LOG("core at", h, "unreachable:", e.message); }
+  }
+  return null;
+}
+
+async function createApiKey(pin) {
+  const body = { name: KEY_NAME, scopes: ["admin"] };
+  let r = await core("POST", "/auth/api_keys", { body, basicPin: pin });
+  if (r.status === 401 || r.status === 403) throw new Error("PIN rejected");
+  if (r.status !== 201) {
+    // A key with this name already exists (e.g. after a reinstall): revoke it and try again.
+    const list = await core("GET", "/auth/api_keys?limit=100", { basicPin: pin });
+    const old = (list.json || []).find((k) => k.name === KEY_NAME);
+    if (old) { await core("DELETE", "/auth/api_keys/" + encodeURIComponent(old.key_id), { basicPin: pin }); }
+    r = await core("POST", "/auth/api_keys", { body, basicPin: pin });
+  }
+  if (r.status !== 201 || !r.json?.api_key) throw new Error("API key not created (" + r.status + " " + r.text.slice(0, 120) + ")");
+  return r.json.api_key;
+}
+
+async function checkAccess() {
+  const r = await core("GET", "/entities/" + encodeURIComponent(cfg.bt_entity));
+  if (r.status === 200) return r.json;
+  const err = new Error(r.status === 401 || r.status === 403 ? "API key not accepted" : "BT entity " + r.status);
+  err.status = r.status; throw err;
+}
+
+// ---------------------------------------------------------------- Bluetooth HID sender
+// Pointer movement is accumulated and sent one request at a time, so a slow request never
+// builds a backlog: whatever moved in the meantime goes out in the next request.
+const hid = {
+  accX: 0, accY: 0, accW: 0, queue: [], busy: false, status: "idle",
+  move(dx, dy) { this.accX += dx; this.accY += dy; this.pump(); },
+  wheel(n) { this.accW += n; this.pump(); },
+  cmd(c) { if (this.queue.length < 20) this.queue.push(c); this.pump(); },
+  type(cmds) { if (this.queue.length + cmds.length <= 600) this.queue.push(...cmds); this.pump(); },
+  async send(command) {
+    const r = await core("PUT", "/entities/" + encodeURIComponent(cfg.bt_entity) + "/command",
+      { body: { cmd_id: "remote.send_cmd", params: { command } } });
+    if (r.status >= 300) throw Object.assign(new Error("HID " + r.status + " " + (r.json?.message || "")), { status: r.status });
+  },
+  async pump() {
+    if (this.busy) return;
+    this.busy = true;
+    const clamp = (v) => Math.max(-127, Math.min(127, Math.trunc(v)));
+    try {
+      for (;;) {
+        if (this.queue.length) { await this.send(this.queue.shift()); continue; }
+        const dx = clamp(this.accX), dy = clamp(this.accY);
+        if (dx || dy) {
+          this.accX -= dx; this.accY -= dy;
+          if (COMBINE_XY && dx && dy) await this.send(`MOUSE_X_${dx}+MOUSE_Y_${dy}`);
+          else { if (dx) await this.send(`MOUSE_X_${dx}`); if (dy) await this.send(`MOUSE_Y_${dy}`); }
+          continue;
+        }
+        const w = clamp(this.accW);
+        if (w) { this.accW -= w; await this.send(`MOUSE_WHEEL_${w}`); continue; }
+        break;
+      }
+      setStatus("ready");
+    } catch (e) {
+      this.accX = this.accY = this.accW = 0; this.queue.length = 0;
+      setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message);
+    } finally { this.busy = false; }
+  },
+};
+
+// Named actions the page may ask for (nothing else is forwarded).
+const ACTIONS = {
+  UP: "KEY_UP_ARROW", DOWN: "KEY_DOWN_ARROW", LEFT: "KEY_LEFT_ARROW", RIGHT: "KEY_RIGHT_ARROW",
+  ENTER: "KEY_RETURN", ESC: "KEY_ESC", START: "LCTRL+KEY_ESC", TASKVIEW: "LGUI+KEY_TAB",
+  LCLICK: "MOUSE_BTN_1", RCLICK: "MOUSE_BTN_2", MCLICK: "MOUSE_BTN_3",
+  PLAYPAUSE: "CONSUMER_PLAY_PAUSE", FULLSCREEN: "KEY_F11", SPACE: "KEY_SPACE",
+  BACKSPACE: "KEY_BACKSPACE", TAB: "KEY_TAB", DELETE: "KEY_DELETE",
+  ALTTAB: "LALT+KEY_TAB", COPY: "LCTRL+KEY_C", PASTE: "LCTRL+KEY_V",
+};
+
+// ---------------------------------------------------------------- page server
+const clients = new Set();
+function setStatus(s) {
+  if (hid.status === s) return;
+  hid.status = s; LOG("status", s);
+  for (const c of clients) { try { c.send(JSON.stringify({ t: "status", s })); } catch (_) {} }
+}
+function authorised(req) {
+  const ck = req.headers.cookie || "";
+  return ck.split(";").some((p) => p.trim() === "tpk=" + cfg.page_token);
+}
+
+const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
+const server = http.createServer((req, res) => {
+  if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
+  if (req.url === "/" || req.url.startsWith("/?")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(PAGE);
+  }
+  if (req.url === "/type" || req.url.startsWith("/type?")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(PAGE);
+  }
+  res.writeHead(404); res.end();
+});
+const wss = new WebSocket.Server({ noServer: true });
+server.on("upgrade", (req, sock, head) => {
+  if (!authorised(req) || !req.url.startsWith("/ws")) { sock.destroy(); return; }
+  wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws));
+});
+wss.on("connection", (ws) => {
+  clients.add(ws);
+  ws.send(JSON.stringify({ t: "status", s: hid.status }));
+  ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
+  checkAccess().then(() => setStatus("ready"))
+    .catch((e) => setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message));
+  ws.on("message", (data) => {
+    let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
+    const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
+    if (m.t === "m") hid.move(num(m.dx), num(m.dy));
+    else if (m.t === "s") hid.wheel(num(m.n));
+    else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) hid.cmd(ACTIONS[m.n]);
+    else if (m.t === "open_kb") openKeyboard();
+    else if (m.t === "txt" && typeof m.s === "string") {
+      const { cmds, skipped } = textToCommands(m.s.slice(0, 200), cfg.layout);
+      hid.type(cmds);
+      if (skipped) ws.send(JSON.stringify({ t: "skipped", n: skipped }));
+    } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
+      cfg.layout = m.v; saveCfg();
+      for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
+    }
+  });
+  ws.on("close", () => clients.delete(ws));
+});
+
+// Opens the full-screen typing page, where the remote shows its own keyboard.
+const KB_ENTITY = "pc_trackpad.main.pc_keyboard";
+async function openKeyboard() {
+  try {
+    const r = await core("PUT", "/entities/" + encodeURIComponent(KB_ENTITY) + "/command", { body: { cmd_id: "webview.open" } });
+    if (r.status >= 300) LOG("open keyboard:", r.status, r.text.slice(0, 120));
+  } catch (e) { LOG("open keyboard failed:", e.message); }
+}
+
+// ---------------------------------------------------------------- UC integration
+function keyboardEntity() {
+  return new uc.Webview("pc_keyboard", { en: "PC Keyboard" }, {
+    icon: "uc:keyboard",
+    attributes: { state: "ON" },
+    options: {
+      url: `http://${PAGE_HOST}:${PAGE_PORT}/type`,
+      cookies: [{ name: "tpk", value: cfg.page_token, http_only: true, path: "/" }],
+      background_color: "#0B0D12",
+      zoom: 100,
+      show_navigation: false,
+      buttons: {
+        DPAD_MIDDLE: { action: "function", function: "focus_next" },
+        VOLUME_UP: { action: "pass" },
+        VOLUME_DOWN: { action: "pass" },
+        MUTE: { action: "pass" },
+      },
+    },
+  });
+}
+
+function webviewEntity() {
+  return new uc.Webview("pc_trackpad", { en: "PC Trackpad" }, {
+    icon: "uc:mouse",
+    attributes: { state: "ON" },
+    options: {
+      url: `http://${PAGE_HOST}:${PAGE_PORT}/`,
+      cookies: [{ name: "tpk", value: cfg.page_token, http_only: true, path: "/" }],
+      background_color: "#0B0D12",
+      zoom: 100,
+      show_navigation: false,
+      // Full screen only (the activity's own button mapping applies in the panel): BACK keeps
+      // its default of closing the full-screen view, volume stays with the AV receiver.
+      buttons: {
+        DPAD_MIDDLE: { action: "function", function: "focus_next" },
+        VOLUME_UP: { action: "pass" },
+        VOLUME_DOWN: { action: "pass" },
+        MUTE: { action: "pass" },
+      },
+    },
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function setupHandler(msg) {
+  if (!(msg instanceof uc.DriverSetupRequest)) return new uc.SetupComplete();
+  const pin = String(msg.setupData.pin || "").trim();
+  const ent = String(msg.setupData.bt_entity || "").trim();
+  if (ent) cfg.bt_entity = ent;
+  if (!pin) { LOG("no PIN given"); return new uc.SetupError("AUTHORIZATION_ERROR"); }
+  try {
+    const host = await findCoreHost(pin);
+    if (!host) { LOG("Core API not reachable or PIN wrong"); return new uc.SetupError("CONNECTION_REFUSED"); }
+    cfg.core_host = host;
+    cfg.api_key = await createApiKey(pin);
+    saveCfg();
+    // A new key may need approving on the remote first: wait up to 90 s for it to work.
+    for (let i = 0; i < 45; i++) {
+      try { await checkAccess(); LOG("API key active"); break; }
+      catch (e) { if (i === 44) throw e; await sleep(2000); }
+    }
+    driver.clearAvailableEntities();
+    driver.addAvailableEntity(webviewEntity());
+    driver.addAvailableEntity(keyboardEntity());
+    return new uc.SetupComplete();
+  } catch (e) {
+    LOG("setup failed:", e.message);
+    return new uc.SetupError(/PIN|key/i.test(e.message) ? "AUTHORIZATION_ERROR" : "OTHER");
+  }
+}
+
+loadCfg();
+driver.init(path.join(__dirname, "driver.json"), setupHandler);
+if (cfg.api_key) { driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity()); }
+driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
+driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });
+server.listen(PAGE_PORT, "0.0.0.0", () => LOG("trackpad page on port", PAGE_PORT));

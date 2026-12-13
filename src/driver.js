@@ -135,6 +135,7 @@ const ACTIONS = {
   PLAYPAUSE: "CONSUMER_PLAY_PAUSE", FULLSCREEN: "KEY_F11", SPACE: "KEY_SPACE",
   BACKSPACE: "KEY_BACKSPACE", TAB: "KEY_TAB", DELETE: "KEY_DELETE",
   ALTTAB: "LALT+KEY_TAB", COPY: "LCTRL+KEY_C", PASTE: "LCTRL+KEY_V",
+  DESKTOP: "LGUI+KEY_D", ZOOMIN: "LCTRL+KEY_EQUAL", ZOOMOUT: "LCTRL+KEY_MINUS",
 };
 
 // ---------------------------------------------------------------- page server
@@ -180,6 +181,7 @@ wss.on("connection", (ws) => {
     else if (m.t === "s") hid.wheel(num(m.n));
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) hid.cmd(ACTIONS[m.n]);
     else if (m.t === "open_kb") openKeyboard();
+    else if (m.t === "diag") LOG("touch test:", JSON.stringify(m).slice(0, 300));
     else if (m.t === "txt" && typeof m.s === "string") {
       const { cmds, skipped } = textToCommands(m.s.slice(0, 200), cfg.layout);
       hid.type(cmds);

@@ -116,6 +116,15 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 - Physical buttons only reach the page in the full-screen view; in the small panel the activity's own
   button mapping applies.
 
+## Troubleshooting
+
+- **The pointer jumps back or moves erratically.** Restart the remote – a stuck touch state on the remote
+  once reported bogus touch positions. The trackpad also ignores touch reports that jump further than a
+  finger can move between two events.
+- **No type bar when clicking into a PC text field.** Check that the helper runs (Task Scheduler →
+  "PC Trackpad focus helper", or a hidden `powershell.exe` running `pc-focus-helper.ps1`) and that the
+  token matches the one from the setup screen.
+
 ## Development
 
 ```

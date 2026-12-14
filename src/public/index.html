@@ -146,6 +146,7 @@
     el.addEventListener("pointermove", (e) => {
       if (e.pointerId !== id) return;
       const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
+      if (Math.hypot(dx, dy) > 90) return;                     // same jump guard as the pad
       travel += Math.abs(dx) + Math.abs(dy);
       onMove(dx, dy); e.preventDefault();
     });
@@ -287,7 +288,12 @@
     if (!g || e.pointerId !== g.id) return;
     e.preventDefault();
     const dx = e.clientX - g.x, dy = e.clientY - g.y, now = performance.now();
-    g.x = e.clientX; g.y = e.clientY; g.travel += Math.abs(dx) + Math.abs(dy);
+    g.x = e.clientX; g.y = e.clientY;
+    // Jump guard: a real finger can't travel this far between two events (50 per second); the
+    // remote has been seen reporting bogus positions (e.g. back where the touch started).
+    const backToStart = Math.hypot(g.x - g.x0, g.y - g.y0) < 12 && Math.hypot(dx, dy) > 30 && g.travel > 40;
+    if (Math.hypot(dx, dy) > 90 || backToStart) return;
+    g.travel += Math.abs(dx) + Math.abs(dy);
     const p = local(g.x, g.y); fx.finger = p; fx.trail.push({ x: p.x, y: p.y, t: now }); kick();
     if (shiftHeld) { shiftHeld.used = true; accS -= dy; return; }
     if (mode === "pointer") {

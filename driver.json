@@ -1,6 +1,6 @@
 {
   "driver_id": "pc_trackpad",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "min_core_api": "0.20.0",
   "name": {
     "en": "PC Trackpad"
@@ -13,7 +13,7 @@
     "url": "https://github.com/andysub"
   },
   "home_page": "https://github.com/andysub/Unfolded-track-pad",
-  "release_date": "2026-12-14",
+  "release_date": "2026-12-15",
   "setup_data_schema": {
     "title": {
       "en": "PC Trackpad"

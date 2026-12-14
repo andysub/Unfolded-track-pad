@@ -57,7 +57,6 @@
   function log(line) { logEl.textContent = line + "\n" + logEl.textContent; }
   function report() {
     send({ t: "lab", k: "kb", v: results.slice(-14).join(" | ") });
-    send({ t: "lab", k: "caret", v: carets.slice(-6).join(" | ") });
   }
 
   // ---------------------------------------------------------------- keyboard detection
@@ -131,7 +130,7 @@
 
   // ---------------------------------------------------------------- connection
   function connect() {
-    ws = new WebSocket("ws://" + location.host + "/ws");
+    ws = new WebSocket("ws://" + location.host + "/ws?p=kblab");
     ws.onopen = () => { $("dot").className = "ok"; $("stxt").textContent = "Keyboard lab"; send({ t: "kb_hello" }); report(); };
     ws.onclose = () => { $("dot").className = "err"; $("stxt").textContent = "Reconnecting…"; setTimeout(connect, 1500); };
     ws.onmessage = (e) => {

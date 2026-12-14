@@ -186,10 +186,12 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocket.Server({ noServer: true });
 server.on("upgrade", (req, sock, head) => {
   if (!authorised(req) || !req.url.startsWith("/ws")) { sock.destroy(); return; }
-  wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws));
+  wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws, req));
 });
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
   clients.add(ws);
+  ws.page = ((req && req.url) || "").split("p=")[1] || "?";
+  evlog("page open:", ws.page);
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
   checkAccess().then(() => setStatus("ready"))
@@ -206,11 +208,13 @@ wss.on("connection", (ws) => {
     else if (m.t === "kb_hello") {
       ws.kblab = true;
       ws.send(JSON.stringify({ t: "kb_state", auto: !!cfg.kb_autopop }));
-      if (kbPending && Date.now() - kbPending.at < 30000) { ws.send(JSON.stringify({ t: "kb_focus", why: kbPending.why })); kbPending = null; }
+      if (kbPending && Date.now() - kbPending.at < 30000) { ws.send(JSON.stringify({ t: "kb_focus", why: kbPending.why })); evlog("focus sent after", kbPending.why); kbPending = null; }
     }
-    else if (m.t === "kb_echo") { const d = Math.max(0, Math.min(10000, Number(m.delay) || 0)); setTimeout(() => { try { ws.send(JSON.stringify({ t: "kb_focus", why: "msg" })); } catch (_) {} }, d); }
-    else if (m.t === "kb_reopen") { const d = Math.max(0, Math.min(15000, Number(m.delay) || 0)); setTimeout(() => { kbPending = { why: "reopen", at: Date.now() }; openView(KBLAB_ENTITY); }, d); }
-    else if (m.t === "kb_auto") { cfg.kb_autopop = !!m.on; saveCfg(); }
+    else if (m.t === "kb_echo") { evlog("test: focus from integration in", m.delay, "ms"); }
+    if (m.t === "kb_echo") { const d = Math.max(0, Math.min(10000, Number(m.delay) || 0)); setTimeout(() => { try { ws.send(JSON.stringify({ t: "kb_focus", why: "msg" })); } catch (_) {} }, d); }
+    else if (m.t === "kb_reopen") { evlog("test: reopen in", m.delay, "ms"); }
+    if (m.t === "kb_reopen") { const d = Math.max(0, Math.min(15000, Number(m.delay) || 0)); setTimeout(() => { kbPending = { why: "reopen", at: Date.now() }; openView(KBLAB_ENTITY); }, d); }
+    else if (m.t === "kb_auto") { cfg.kb_autopop = !!m.on; saveCfg(); evlog("auto-pop", cfg.kb_autopop ? "on" : "off"); }
     else if (m.t === "txt" && typeof m.s === "string") {
       const { cmds, skipped } = textToCommands(m.s.slice(0, 200), cfg.layout);
       hid.type(cmds);
@@ -220,7 +224,7 @@ wss.on("connection", (ws) => {
       for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
     }
   });
-  ws.on("close", () => clients.delete(ws));
+  ws.on("close", () => { clients.delete(ws); evlog("page closed:", ws.page); });
 });
 
 // Opens the full-screen typing page, where the remote shows its own keyboard.
@@ -228,8 +232,8 @@ const KB_ENTITY = "pc_trackpad.main.pc_keyboard";
 async function openView(entity) {
   try {
     const r = await core("PUT", "/entities/" + encodeURIComponent(entity) + "/command", { body: { cmd_id: "webview.open" } });
-    if (r.status >= 300) LOG("open", entity + ":", r.status, r.text.slice(0, 120));
-  } catch (e) { LOG("open", entity, "failed:", e.message); }
+    evlog("open", entity.split(".").pop(), "->", r.status);
+  } catch (e) { evlog("open", entity.split(".").pop(), "failed:", e.message); }
 }
 const openKeyboard = () => openView(KB_ENTITY);
 
@@ -238,6 +242,7 @@ const openKeyboard = () => openView(KB_ENTITY);
 // focusing a text field on the PC focuses the keyboard lab's field, or opens the lab first.
 const KBLAB_ENTITY = "pc_trackpad.main.pc_kblab";
 let kbPending = null, caretWasEditable = false;
+const caretHist = [];
 function caretRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
   let body = "";
@@ -247,9 +252,12 @@ function caretRequest(req, res) {
     const c = { t: "caret", editable: !!m.editable, ctype: String(m.ctype || "").slice(0, 30), name: String(m.name || "").slice(0, 60),
       cls: String(m.cls || "").slice(0, 40), proc: String(m.proc || "").slice(0, 30) };
     for (const ws of clients) { try { ws.send(JSON.stringify(c)); } catch (_) {} }
+    if (c.editable !== caretWasEditable) evlog("PC", c.editable ? "TEXT" : "left text:", c.ctype, c.proc, JSON.stringify(c.name.slice(0, 20)));
+    caretHist.unshift((c.editable ? "TEXT " : "- ") + c.ctype + " " + c.proc + " " + JSON.stringify(c.name.slice(0, 24))); caretHist.length = Math.min(caretHist.length, 8);
+    driver.updateEntityAttributes("pc_lab_caret", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: caretHist.join(" | ") });
     if (c.editable && !caretWasEditable && cfg.kb_autopop) {
       const open = [...clients].filter((w) => w.kblab);
-      if (open.length) for (const w of open) w.send(JSON.stringify({ t: "kb_focus", why: "caret" }));
+      if (open.length) { for (const w of open) w.send(JSON.stringify({ t: "kb_focus", why: "caret" })); evlog("auto-pop: focus sent to open lab"); }
       else { kbPending = { why: "caret", at: Date.now() }; openView(KBLAB_ENTITY); }
     }
     caretWasEditable = c.editable;
@@ -333,13 +341,23 @@ function scrollEntities() {
 // ---------------------------------------------------------------- lab (capability probe + gesture lab)
 // The lab page reports what the remote's web view can do. Each part of the report is shown as
 // the value of a "PC Lab …" sensor, so it can be read on the remote and through the Core API.
-const LAB_KEYS = ["env", "apis", "device", "keys", "motion", "gestures", "kb", "caret"];
+const LAB_KEYS = ["env", "apis", "device", "keys", "motion", "gestures", "kb"];
 const labLast = {};
+// A short log kept by the integration itself (shown on the "PC Lab log" sensor), so a test can be
+// reviewed even when a page never reported anything.
+const evLines = [];
+function evlog(...a) {
+  const t = new Date().toTimeString().slice(0, 8);
+  evLines.unshift(t + " " + a.join(" ")); evLines.length = Math.min(evLines.length, 14);
+  LOG("ev", a.join(" "));
+  driver.updateEntityAttributes("pc_lab_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ").slice(0, 1500) });
+}
 function labReport(k, v) {
   v = v.replace(/[\u0000-\u001f]/g, " ").slice(0, 600);
   if (labLast[k] === v) return;
   labLast[k] = v;
   LOG("lab", k + ":", v);
+  if (k === "kb" && v) evlog("kb answers:", v.split(" | ").slice(-1)[0]);
   driver.updateEntityAttributes("pc_lab_" + k, { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: v || "-" });
 }
 function labEntities() {
@@ -383,12 +401,16 @@ function labEntities() {
     },
   });
   // The PC helper's token, so the helper script can be set up from here. It only allows focus reports.
+  const evSensor = new uc.Sensor("pc_lab_log", { en: "PC Lab log" }, {
+    deviceClass: uc.SensorDeviceClasses.Custom,
+    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ") || "-" },
+  });
   const agent = new uc.Sensor("pc_lab_agent", { en: "PC Lab helper token" }, {
     deviceClass: uc.SensorDeviceClasses.Custom,
     attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: cfg.agent_token },
   });
   // A second copy with the device state API, separate in case the firmware refuses the option.
-  return [page("pc_lab", "PC Lab", {}), page("pc_lab_dev", "PC Lab (device API)", { device_api: true }), kblab, agent, ...sensors];
+  return [page("pc_lab", "PC Lab", {}), page("pc_lab_dev", "PC Lab (device API)", { device_api: true }), kblab, agent, evSensor, ...sensors];
 }
 
 // ---------------------------------------------------------------- UC integration

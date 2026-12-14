@@ -136,6 +136,9 @@ const ACTIONS = {
   BACKSPACE: "KEY_BACKSPACE", TAB: "KEY_TAB", DELETE: "KEY_DELETE",
   ALTTAB: "LALT+KEY_TAB", COPY: "LCTRL+KEY_C", PASTE: "LCTRL+KEY_V",
   DESKTOP: "LGUI+KEY_D", ZOOMIN: "LCTRL+KEY_EQUAL", ZOOMOUT: "LCTRL+KEY_MINUS",
+  MENU: "KEY_APPLICATION",
+  // Windows Mouse Keys: numpad 0 (Ins) locks the mouse button down, numpad . (Del) releases it.
+  MKLOCK: "KEYPAD_0", MKREL: "KEYPAD_DOT",
 };
 
 // ---------------------------------------------------------------- page server
@@ -151,11 +154,16 @@ function authorised(req) {
 }
 
 const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
+const LAB_PAGE = fs.readFileSync(path.join(__dirname, "public", "lab.html"));
 const server = http.createServer((req, res) => {
   if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
   if (req.url === "/" || req.url.startsWith("/?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(PAGE);
+  }
+  if (req.url === "/lab" || req.url.startsWith("/lab?")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(LAB_PAGE);
   }
   if (req.url === "/type" || req.url.startsWith("/type?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -182,6 +190,7 @@ wss.on("connection", (ws) => {
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) hid.cmd(ACTIONS[m.n]);
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "diag") LOG("touch test:", JSON.stringify(m).slice(0, 300));
+    else if (m.t === "lab" && LAB_KEYS.includes(m.k)) labReport(m.k, String(m.v || ""));
     else if (m.t === "txt" && typeof m.s === "string") {
       const { cmds, skipped } = textToCommands(m.s.slice(0, 200), cfg.layout);
       hid.type(cmds);
@@ -276,6 +285,53 @@ function scrollEntities() {
   ];
 }
 
+// ---------------------------------------------------------------- lab (capability probe + gesture lab)
+// The lab page reports what the remote's web view can do. Each part of the report is shown as
+// the value of a "PC Lab …" sensor, so it can be read on the remote and through the Core API.
+const LAB_KEYS = ["env", "apis", "device", "keys", "motion", "gestures"];
+const labLast = {};
+function labReport(k, v) {
+  v = v.replace(/[\u0000-\u001f]/g, " ").slice(0, 600);
+  if (labLast[k] === v) return;
+  labLast[k] = v;
+  LOG("lab", k + ":", v);
+  driver.updateEntityAttributes("pc_lab_" + k, { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: v || "-" });
+}
+function labEntities() {
+  const page = (id, name, extra) => new uc.Webview(id, { en: name }, {
+    attributes: { state: "ON" },
+    options: {
+      url: `http://${PAGE_HOST}:${PAGE_PORT}/lab`,
+      cookies: [{ name: "tpk", value: cfg.page_token, http_only: true, path: "/" }],
+      background_color: "#0B0D12",
+      zoom: 100,
+      show_navigation: false,
+      // Every button that can be sent to the page is, so the probe sees which ones arrive.
+      // BACK keeps closing the view; volume and mute stay with the AV receiver.
+      buttons: {
+        CHANNEL_UP: { action: "key", key: "ChannelUp" },
+        CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
+        PLAY: { action: "key", key: "MediaPlayPause" },
+        PREV: { action: "key", key: "MediaTrackPrevious" },
+        NEXT: { action: "key", key: "MediaTrackNext" },
+        STOP: { action: "key", key: "MediaStop" },
+        RECORD: { action: "key", key: "MediaRecord" },
+        MENU: { action: "key", key: "ContextMenu" },
+        VOLUME_UP: { action: "pass" },
+        VOLUME_DOWN: { action: "pass" },
+        MUTE: { action: "pass" },
+      },
+      ...extra,
+    },
+  });
+  const sensors = LAB_KEYS.map((k) => new uc.Sensor("pc_lab_" + k, { en: "PC Lab " + k }, {
+    deviceClass: uc.SensorDeviceClasses.Custom,
+    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: labLast[k] || "-" },
+  }));
+  // A second copy with the device state API, separate in case the firmware refuses the option.
+  return [page("pc_lab", "PC Lab", {}), page("pc_lab_dev", "PC Lab (device API)", { device_api: true }), ...sensors];
+}
+
 // ---------------------------------------------------------------- UC integration
 function keyboardEntity() {
   return new uc.Webview("pc_keyboard", { en: "PC Keyboard" }, {
@@ -342,6 +398,7 @@ async function setupHandler(msg) {
     driver.addAvailableEntity(webviewEntity());
     driver.addAvailableEntity(keyboardEntity());
     for (const e of scrollEntities()) driver.addAvailableEntity(e);
+    for (const e of labEntities()) driver.addAvailableEntity(e);
     return new uc.SetupComplete();
   } catch (e) {
     LOG("setup failed:", e.message);
@@ -354,6 +411,7 @@ driver.init(path.join(__dirname, "driver.json"), setupHandler);
 if (cfg.api_key) {
   driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
   for (const e of scrollEntities()) driver.addAvailableEntity(e);
+  for (const e of labEntities()) driver.addAvailableEntity(e);
 }
 driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });

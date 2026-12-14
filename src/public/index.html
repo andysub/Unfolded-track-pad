@@ -50,6 +50,15 @@
   /* While typing, the type bar and quick keys move to the top, so the remote's keyboard never covers
      them; the trackpad stays usable underneath, and tapping it doesn't close the keyboard. */
   body.full.typing #typebar { order:-1; }
+  /* One-tap typing: with the PC helper running, the type bar only shows while a text field on the
+     PC has the focus (or while typing), and glows to invite the one tap the keyboard needs. */
+  body.full.helper:not(.pctext):not(.typing) #typebar { display:none; }
+  body.pctext #field { border-color:var(--accent); animation:invite 1.6s ease-in-out infinite; }
+  body.pctext.typing #field { animation:none; }
+  body.pctext #typeBtn { border-color:var(--accent); color:#fff; animation:invite 1.6s ease-in-out infinite; }
+  @keyframes invite { 0%,100% { box-shadow:0 0 0 0 rgba(0,140,255,0); } 50% { box-shadow:0 0 0 4px rgba(0,140,255,.28); } }
+  #typebar { animation:slidein .18s ease-out; }
+  @keyframes slidein { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
 </style>
 </head>
 <body>
@@ -106,6 +115,7 @@
       if (m.t === "status") status(m.s);
       else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + layout.toUpperCase();
+      else if (m.t === "caret") pcFocus(m);
     } catch (_) {} };
     ws.onclose = () => { status("idle"); setTimeout(connect, 1000); };
   }
@@ -365,10 +375,33 @@
   press($("layoutBtn"), () => {
     const L = ["uk", "us", "ch"]; send({ t: "layout", v: L[(L.indexOf(layout) + 1) % L.length] });
   });
+  // ---------------------------------------------------------------- one-tap typing + auto-hide
+  // The optional PC helper reports when a text field on the PC gets or loses the focus. The remote
+  // only opens its keyboard for a tap on the text box, so: PC text field focused -> the type bar
+  // shows and glows, one tap types; PC focus leaves the text field -> the keyboard closes.
+  let hideT = null;
+  function pcFocus(m) {
+    document.body.classList.add("helper");
+    clearTimeout(hideT);
+    if (m.editable) {
+      document.body.classList.add("pctext");
+      const nm = (m.name || "").trim();
+      field.placeholder = nm ? "Tap to type into “" + (nm.length > 28 ? nm.slice(0, 27) + "…" : nm) + "”" : "Tap to type…";
+      $("typeBtn").textContent = "Type ✱";
+    } else {
+      // short pause: focus often passes through a list or a button for a moment (autocomplete etc.)
+      hideT = setTimeout(() => {
+        document.body.classList.remove("pctext");
+        field.placeholder = "Tap to type…"; $("typeBtn").textContent = "Type";
+        if (document.activeElement === field) field.blur();
+      }, 700);
+    }
+  }
+  // A tap on an already focused box may not bring the keyboard back: drop the focus first, so the
+  // tap focuses it again itself.
+  field.addEventListener("pointerdown", () => { if (document.activeElement === field && FULL) field.blur(); });
   if (FULL) {
-    const focus = () => { try { field.focus({ preventScroll: true }); } catch (_) {} };
-    focus(); setTimeout(focus, 300);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) { resetField(); focus(); } });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) resetField(); });
   }
 
   // Physical d-pad and OK, when the page gets them as keys, go to the PC.

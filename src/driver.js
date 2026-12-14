@@ -192,6 +192,8 @@ wss.on("connection", (ws, req) => {
   clients.add(ws);
   ws.page = ((req && req.url) || "").split("p=")[1] || "?";
   evlog("page open:", ws.page);
+  // a page that opens while the PC is already in a text field shows the type bar straight away
+  if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
   checkAccess().then(() => setStatus("ready"))
@@ -241,7 +243,7 @@ const openKeyboard = () => openView(KB_ENTITY);
 // An optional helper on the PC posts the focused control whenever it changes. With auto-pop on,
 // focusing a text field on the PC focuses the keyboard lab's field, or opens the lab first.
 const KBLAB_ENTITY = "pc_trackpad.main.pc_kblab";
-let kbPending = null, caretWasEditable = false;
+let kbPending = null, caretWasEditable = false, lastCaret = null;
 const caretHist = [];
 function caretRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
@@ -252,6 +254,7 @@ function caretRequest(req, res) {
     const c = { t: "caret", editable: !!m.editable, ctype: String(m.ctype || "").slice(0, 30), name: String(m.name || "").slice(0, 60),
       cls: String(m.cls || "").slice(0, 40), proc: String(m.proc || "").slice(0, 30) };
     for (const ws of clients) { try { ws.send(JSON.stringify(c)); } catch (_) {} }
+    lastCaret = { ...c, at: Date.now() };
     if (c.editable !== caretWasEditable) evlog("PC", c.editable ? "TEXT" : "left text:", c.ctype, c.proc, JSON.stringify(c.name.slice(0, 20)));
     caretHist.unshift((c.editable ? "TEXT " : "- ") + c.ctype + " " + c.proc + " " + JSON.stringify(c.name.slice(0, 24))); caretHist.length = Math.min(caretHist.length, 8);
     driver.updateEntityAttributes("pc_lab_caret", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: caretHist.join(" | ") });

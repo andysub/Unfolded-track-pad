@@ -24,7 +24,10 @@ const cfgFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad.json");
 
 let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk" };
 function loadCfg() {
-  try { cfg = Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), "utf8"))); } catch (_) {}
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(cfgFile(), "utf8")); cfg = Object.assign(cfg, saved); } catch (_) {}
+  // Labs are opt-in (setup checkbox). Installs that already used the keyboard lab keep them.
+  if (cfg.labs === undefined) { cfg.labs = "kb_autopop" in saved; saveCfg(); }
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
   // A separate, low-privilege token for the optional PC helper: it can only report the PC's
   // focused control and open / focus the keyboard view, never type or move the mouse.
@@ -467,8 +470,22 @@ function webviewEntity() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// After the PIN step, one more screen shows the token for the optional PC helper (one-tap typing),
+// so it can be copied from the web configurator.
+function helperScreen() {
+  return new uc.RequestUserInput({ en: "Optional: one-tap typing" }, [
+    { id: "helper", label: { en: "PC helper token" }, field: { label: { value: { en:
+      "To make the type bar appear when you click into a text field on the PC, run the small helper from the " +
+      "project's tools folder on the PC (see the README) with this remote's address and this token:\n\n" +
+      cfg.agent_token + "\n\nThe token only lets the helper report which control has the focus; it can't type or click. " +
+      "Without the helper everything else works as usual." } } } },
+  ]);
+}
+
 async function setupHandler(msg) {
+  if (msg instanceof uc.UserDataResponse) return new uc.SetupComplete();
   if (!(msg instanceof uc.DriverSetupRequest)) return new uc.SetupComplete();
+  cfg.labs = String(msg.setupData.labs) === "true";
   const pin = String(msg.setupData.pin || "").trim();
   const ent = String(msg.setupData.bt_entity || "").trim();
   if (ent) cfg.bt_entity = ent;
@@ -488,8 +505,9 @@ async function setupHandler(msg) {
     driver.addAvailableEntity(webviewEntity());
     driver.addAvailableEntity(keyboardEntity());
     for (const e of scrollEntities()) driver.addAvailableEntity(e);
-    for (const e of labEntities()) driver.addAvailableEntity(e);
-    return new uc.SetupComplete();
+    if (cfg.labs) for (const e of labEntities()) driver.addAvailableEntity(e);
+    saveCfg();
+    return helperScreen();
   } catch (e) {
     LOG("setup failed:", e.message);
     return new uc.SetupError(/PIN|key/i.test(e.message) ? "AUTHORIZATION_ERROR" : "OTHER");
@@ -501,7 +519,7 @@ driver.init(path.join(__dirname, "driver.json"), setupHandler);
 if (cfg.api_key) {
   driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
   for (const e of scrollEntities()) driver.addAvailableEntity(e);
-  for (const e of labEntities()) driver.addAvailableEntity(e);
+  if (cfg.labs) for (const e of labEntities()) driver.addAvailableEntity(e);
 }
 driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });

@@ -1,6 +1,7 @@
 # PC Trackpad for the Unfolded Circle Remote 3
 
-Turn the Remote 3's touchscreen into a **trackpad and keyboard for your PC** – no app or agent on the PC.
+Turn the Remote 3's touchscreen into a **trackpad and keyboard for your PC** – nothing to install on the PC
+(an optional helper adds one-tap typing).
 
 The Remote 3 can pair with a computer as a Bluetooth keyboard and mouse. This custom integration adds a
 web view page to the remote that turns finger movement into Bluetooth mouse moves, clicks and scrolling,
@@ -10,10 +11,20 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
 
 ## Features
 
-- **Trackpad** – slide to move (with pointer acceleration), tap to click, hold for right-click,
-  scroll strip on the right edge.
+- **Three trackpad modes**, switched at the top right and remembered:
+  - **Pointer** – slide to move (with pointer acceleration), tap to click, hold for right-click.
+  - **Swipe** – swipe for arrow keys (keep sliding or rest your finger to repeat), tap = Enter,
+    double tap = Esc, long press = menu key. Made for Steam Big Picture, media centres and menus.
+  - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
+- **Scroll strip** on the right edge, and **hold CH+ or CH− while sliding** to scroll in any mode
+  (full-screen view); a short press scrolls three notches.
+- **Touch slider scrolling** – point the Remote 3's touch slider at the *PC Scroll* entity.
+- Subtle visuals: a glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring.
 - **Typing with the remote's keyboard** – open the full-screen view and tap the text box; whatever you type,
   delete or correct is replayed on the PC live (corrections and suggestions included).
+- **One-tap typing** (optional PC helper) – click into a text field on the PC and a type bar slides in
+  ("Tap to type into “Message #general”"); one tap opens the keyboard. Click out of the field and the
+  keyboard closes again.
 - **Trackpad and keyboard together** – in full screen the trackpad stays usable while the keyboard is open,
   so you can click into the next field and keep typing.
 - **Quick keys** – Esc, Tab, Win, Alt+Tab, Copy, Paste, Enter, Backspace.
@@ -40,9 +51,34 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
    - the **web configurator PIN** – the integration uses it once to create its own API key named
      "PC Trackpad" and does **not** store the PIN. If the remote asks you to approve the key, accept it.
    - the Bluetooth profile entity (default `uc_bt.main.profile1`).
-4. Add the two entities it offers: **PC Trackpad** (web view) and **PC Keyboard** (full-screen typing view).
-5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button that runs
-   `webview.open` on *PC Keyboard*. Tip: make the trackpad page the activity's first page.
+   - optionally tick **Developer labs** (see below).
+4. The last setup screen shows the **PC helper token** for one-tap typing – copy it if you want the helper.
+5. Add the entities it offers: **PC Trackpad** (web view), **PC Keyboard** (the full-screen trackpad with
+   typing) and, if you like, **PC Scroll** for the touch slider.
+6. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button that runs
+   `webview.open` on *PC Keyboard*. The full-screen view is the one to use for typing and CH-hold scrolling.
+
+### One-tap typing: the optional PC helper (Windows)
+
+The remote only opens its keyboard when you tap a text box, so it can't pop up by itself. What it *can* do
+is know when you click into a text field on the PC – then the type bar shows up and one tap is enough.
+
+1. Copy `tools/pc-focus-helper.ps1` and `tools/install-pc-focus-helper.ps1` to the PC.
+2. In `pc-focus-helper.ps1`, replace `REMOTE_IP` with your remote's address and `AGENT_TOKEN` with the
+   token from the setup screen.
+3. Right-click `install-pc-focus-helper.ps1` → **Run with PowerShell**. It starts the helper hidden at every
+   sign-in (a per-user scheduled task, no administrator rights). `-Uninstall` removes it again.
+
+The helper uses Windows UI Automation to check four times a second which control has the keyboard focus
+and reports changes (control type, name, app) to the integration on your network. Its token can only do
+that: it can't type, click or open anything else. Chrome, Edge, Electron apps (Discord, Slack, …) and
+Windows' own text boxes are recognised; most games aren't.
+
+### Developer labs (optional)
+
+Ticking *Developer labs* during setup adds test pages: **PC Lab** (a probe of what the web view can do –
+touch points, buttons as key events, motion, vibration, WebGL, battery – and a gesture lab) and
+**Keyboard Lab** (when the remote's keyboard appears). Results are reported on "PC Lab …" sensors.
 
 ### Updating
 
@@ -71,10 +107,14 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 ## Limitations
 
-- The screen is single-touch: no two-finger scroll or pinch – use the scroll strip.
+- The web view is single-touch (tested: one touch point, no motion sensors, no vibration) – hence the
+  scroll strip, CH-hold scrolling and Circle mode instead of two-finger gestures.
 - No click-and-drag (the Bluetooth API sends clicks, not button down/up).
 - Characters that the selected keyboard layout can't produce are skipped (the page tells you how many).
-- The remote won't pop its keyboard up by itself; one tap on the text box opens it.
+- The remote won't pop its keyboard up by itself (a page can't focus it without a tap); with the helper,
+  one tap on the type bar opens it, and it closes by itself when the PC leaves the text field.
+- Physical buttons only reach the page in the full-screen view; in the small panel the activity's own
+  button mapping applies.
 
 ## Development
 

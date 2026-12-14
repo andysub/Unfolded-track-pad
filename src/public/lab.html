@@ -153,6 +153,12 @@
 
   // motion / orientation
   addEventListener("devicemotion", (e) => {
+    if (g && st.mode === "air" && e.rotationRate) {
+      // gyro "clutch": only while a finger rests on the pad. Axes may need swapping once we see real data.
+      const r = e.rotationRate, k = (st.precise ? 0.08 : 0.25) * ((e.interval || 16) / 16);
+      accX += -(r.gamma || 0) * k; accY += -(r.beta || 0) * k;
+      if (!g.airUsed) { g.airUsed = true; used("air: gyro moving the pointer"); }
+    }
     P.motion++; const a = e.accelerationIncludingGravity || {}, r = e.rotationRate || {};
     if (P.motion % 10 === 1) P.motionSample = `acc ${[a.x, a.y, a.z].map((v) => (v == null ? "-" : v.toFixed(1))).join(",")} rot ${[r.alpha, r.beta, r.gamma].map((v) => (v == null ? "-" : v.toFixed(0))).join(",")} int ${e.interval}`;
     updMotion();
@@ -191,20 +197,28 @@
     jog: "Jog ring: circle to step Left / Right (seek in videos), tap = play / pause.",
     jump: "Jump: touch a spot and the pointer jumps to the same spot on the PC screen, then slide to fine-tune.",
     drag: "Drag (Windows Mouse Keys must be on): tap Lock, move to drag, tap Release to drop.",
+    joystick: "Joystick: press and push away from where you touched; the further, the faster the pointer keeps moving. Tap = click.",
+    shapes: "Shapes: draw a stroke. ← back · → forward · ↑ Task view · ↓ desktop · ↑↓ refresh · ↓→ close tab · ↑→ new tab · ←→ Alt+Tab · →← next tab.",
+    air: "Air: keep a finger on the pad and tilt / turn the remote to move the pointer (needs motion events). Tap = click.",
   };
-  const st = { mode: "pointer", glide: false, corners: false, jumpW: 3840, jumpH: 2160, shiftHeld: null, locked: false };
+  const st = { mode: "pointer", glide: false, corners: false, jumpW: 3840, jumpH: 2160, shiftHeld: null, locked: false,
+    precise: false, rightTap: false, ticks: false };
+  const tick = (ms) => { if (st.ticks && navigator.vibrate) try { navigator.vibrate(ms || 8); } catch (_) {} };
   const usage = {};
   function used(name) {
     $("last").textContent = name;
-    if (/^(mode |glide o|corners o)/.test(name)) return;      // settings, not gestures
+    if (/^(mode |glide o|corners o|precise o|ticks o)/.test(name)) return;      // settings, not gestures
     usage[name] = (usage[name] || 0) + 1;
     R.gestures = Object.entries(usage).map(([k, v]) => v + "× " + k).join(" | ").slice(0, 600); }
 
   function chip(parent, label, on, fn) { const b = document.createElement("button"); b.textContent = label; if (on) b.classList.add("on"); b.onclick = () => fn(b); parent.appendChild(b); return b; }
   const modeBtns = {};
-  for (const m of Object.keys(MODES)) modeBtns[m] = chip($("modes"), { pointer: "Pointer", circle: "Circle scroll", swipe: "Swipe nav", jog: "Jog", jump: "Jump", drag: "Drag" }[m], m === st.mode, () => setMode(m));
+  for (const m of Object.keys(MODES)) modeBtns[m] = chip($("modes"), { pointer: "Pointer", circle: "Circle scroll", swipe: "Swipe nav", jog: "Jog", jump: "Jump", drag: "Drag", joystick: "Joystick", shapes: "Shapes", air: "Air" }[m], m === st.mode, () => setMode(m));
   const gBtn = chip($("opts"), "Glide", false, (b) => { st.glide = !st.glide; b.classList.toggle("on", st.glide); used("glide " + (st.glide ? "on" : "off")); });
   const cBtn = chip($("opts"), "Corners", false, (b) => { st.corners = !st.corners; b.classList.toggle("on", st.corners); pad.classList.toggle("corners", st.corners); used("corners " + (st.corners ? "on" : "off")); });
+  const pBtn = chip($("opts"), "Precise", false, (b) => { st.precise = !st.precise; b.classList.toggle("on", st.precise); used("precise " + (st.precise ? "on" : "off")); });
+  const rBtn = chip($("opts"), "Next tap: right", false, (b) => { st.rightTap = !st.rightTap; b.classList.toggle("on", st.rightTap); });
+  const tBtn = chip($("opts"), "Ticks", false, (b) => { st.ticks = !st.ticks; b.classList.toggle("on", st.ticks); tick(30); used("ticks " + (st.ticks ? "on" : "off")); });
   const sizeBtn = chip($("opts"), "Screen 3840×2160", false, (b) => {
     const sizes = [[3840, 2160], [2560, 1440], [1920, 1080]]; const i = (sizes.findIndex((s) => s[0] === st.jumpW) + 1) % sizes.length;
     st.jumpW = sizes[i][0]; st.jumpH = sizes[i][1]; b.textContent = "Screen " + st.jumpW + "×" + st.jumpH; });
@@ -225,6 +239,10 @@
     if (glide) {
       glide.vx *= 0.93; glide.vy *= 0.93; accX += glide.vx; accY += glide.vy;
       if (Math.hypot(glide.vx, glide.vy) < 0.4) glide = null;
+    }
+    if (g && st.mode === "joystick" && !st.shiftHeld) {
+      const ox = g.x - g.x0, oy = g.y - g.y0, d = Math.hypot(ox, oy), DEAD = 14;
+      if (d > DEAD) { const sp = Math.pow(Math.min(1, (d - DEAD) / 140), 1.6) * (st.precise ? 8 : 30); accX += ox / d * sp; accY += oy / d * sp; if (!g.joyUsed) { g.joyUsed = true; used("joystick: pushing the pointer"); } }
     }
     const dx = Math.trunc(accX), dy = Math.trunc(accY);
     if (dx || dy) { send({ t: "m", dx, dy }); accX -= dx; accY -= dy; }
@@ -277,7 +295,7 @@
     g.holdT = setTimeout(() => {
       if (!g || g.travel >= TAP_PX) return;
       g.held = true;
-      if (st.mode === "pointer" || st.mode === "drag" || st.mode === "jump") { act("RCLICK"); used("hold → right-click"); }
+      if (st.mode === "pointer" || st.mode === "drag" || st.mode === "jump") { tick(20); act("RCLICK"); used("hold → right-click"); }
       else if (st.mode === "swipe") { act("MENU"); used("swipe nav: long press → menu"); }
     }, HOLD_MS);
   });
@@ -290,8 +308,21 @@
     if (st.shiftHeld) { st.shiftHeld.used = true; accS -= dy; if (!g.saidShift) { g.saidShift = true; used("button held + slide → scroll"); } return; }
     const mode = st.mode;
     if (mode === "pointer" || mode === "drag" || mode === "jump") {
-      const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
+      const v = Math.hypot(dx, dy), f = st.precise ? SENS * 0.35 : SENS * (1 + Math.min(v, 40) * ACCEL);
       accX += dx * f; accY += dy * f; return;
+    }
+    if (mode === "joystick" || mode === "air") return;               // handled in the frame loop / motion events
+    if (mode === "shapes") {
+      // turn the stroke into a list of directions, one entry per 35 px leg
+      const lx = g.x - (g.lx ?? g.x0), ly = g.y - (g.ly ?? g.y0);
+      if (Math.hypot(lx, ly) > 35) {
+        const d = Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? "R" : "L") : (ly > 0 ? "D" : "U");
+        if (!g.stroke) g.stroke = "";
+        if (g.stroke.slice(-1) !== d) g.stroke += d;
+        g.lx = g.x; g.ly = g.y;
+        $("last").textContent = g.stroke.replace(/L/g, "←").replace(/R/g, "→").replace(/U/g, "↑").replace(/D/g, "↓");
+      }
+      return;
     }
     if (mode === "circle" || mode === "jog") {
       if (Math.hypot(dx, dy) < 1.5) return;
@@ -302,6 +333,7 @@
       while (Math.abs(g.turned) >= STEP) {
         const cw = g.turned > 0;                                     // screen y points down, so positive = clockwise
         g.turned -= cw ? STEP : -STEP; g.steps++;
+        tick();
         if (mode === "circle") { send({ t: "s", n: cw ? -1 : 1 }); if (g.steps === 1) used("circle " + (cw ? "clockwise → down" : "anticlockwise → up")); }
         else { act(cw ? "RIGHT" : "LEFT"); if (g.steps === 1) used("jog " + (cw ? "→ right" : "→ left")); }
       }
@@ -311,7 +343,7 @@
       const tx = g.x - g.x0, ty = g.y - g.y0;
       if (!g.swipeDir && Math.hypot(tx, ty) > 40) {
         g.swipeDir = Math.abs(tx) > Math.abs(ty) ? (tx > 0 ? "RIGHT" : "LEFT") : (ty > 0 ? "DOWN" : "UP");
-        act(g.swipeDir); g.swipeSent = 1; g.sx = g.x; g.sy = g.y; g.lastMove = now; used("swipe " + g.swipeDir.toLowerCase());
+        tick(); act(g.swipeDir); g.swipeSent = 1; g.sx = g.x; g.sy = g.y; g.lastMove = now; used("swipe " + g.swipeDir.toLowerCase());
       } else if (g.swipeDir) {
         // keep going in the same direction: another arrow every 60 px
         const along = g.swipeDir === "RIGHT" ? g.x - g.sx : g.swipeDir === "LEFT" ? g.sx - g.x : g.swipeDir === "DOWN" ? g.y - g.sy : g.sy - g.y;
@@ -330,7 +362,7 @@
   function end(e) {
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.holdT);
-    const dt = performance.now() - g.t0, tap = !g.held && dt < TAP_MS && g.travel < TAP_PX, mode = st.mode;
+    const dt = performance.now() - g.t0, tap = !g.held && !g.airUsed && !g.joyUsed && dt < TAP_MS && g.travel < TAP_PX, mode = st.mode;
     if (tap && !st.shiftHeld) {
       const c = st.corners ? cornerOf(g.x, g.y) : null;
       if (c) {
@@ -342,7 +374,15 @@
         if (now - lastTapAt < 320) { act("ESC"); used("swipe nav: double tap → Esc"); lastTapAt = 0; }
         else { lastTapAt = now; setTimeout(() => { if (lastTapAt && performance.now() - lastTapAt >= 300) { act("ENTER"); used("swipe nav: tap → Enter"); lastTapAt = 0; } }, 330); }
       } else if (mode === "jog") { act("PLAYPAUSE"); used("jog: tap → play / pause"); }
+      else if (mode === "shapes") { /* a tap is not a shape */ }
+      else if (mode !== "circle" && st.rightTap) { act("RCLICK"); used("next tap → right-click"); st.rightTap = false; rBtn.classList.remove("on"); }
       else if (mode !== "circle") { act("LCLICK"); used("tap → click"); }
+    } else if (mode === "shapes" && g.stroke) {
+      const SH = { L: ["BACKNAV", "back"], R: ["FWDNAV", "forward"], U: ["TASKVIEW", "Task view"], D: ["DESKTOP", "desktop"],
+        UD: ["REFRESH", "refresh"], DR: ["CLOSETAB", "close tab"], UR: ["NEWTAB", "new tab"], LR: ["ALTTAB", "Alt+Tab"], RL: ["NEXTTAB", "next tab"] };
+      const hit = SH[g.stroke];
+      if (hit) { tick(20); act(hit[0]); used("shape " + g.stroke + " → " + hit[1]); } else used("shape " + g.stroke + " (not assigned)");
+    } else if (mode === "air" && !g.airUsed && dt > 400) { used("air: no motion events while holding"); 
     } else if (st.glide && (mode === "pointer" || mode === "drag" || mode === "jump") && !st.shiftHeld) {
       // flick: carry on with the finger's speed over the last ~90 ms
       const v = g.vel, span = v.length ? Math.max(16, performance.now() - v[0].t) : 0;

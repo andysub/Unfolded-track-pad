@@ -139,6 +139,9 @@ const ACTIONS = {
   MENU: "KEY_APPLICATION",
   // Windows Mouse Keys: numpad 0 (Ins) locks the mouse button down, numpad . (Del) releases it.
   MKLOCK: "KEYPAD_0", MKREL: "KEYPAD_DOT",
+  // browser / shape gestures
+  BACKNAV: "LALT+KEY_LEFT_ARROW", FWDNAV: "LALT+KEY_RIGHT_ARROW", REFRESH: "KEY_F5",
+  CLOSETAB: "LCTRL+KEY_W", NEWTAB: "LCTRL+KEY_T", NEXTTAB: "LCTRL+KEY_TAB",
 };
 
 // ---------------------------------------------------------------- page server

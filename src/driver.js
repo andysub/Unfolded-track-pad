@@ -26,6 +26,9 @@ let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_t
 function loadCfg() {
   try { cfg = Object.assign(cfg, JSON.parse(fs.readFileSync(cfgFile(), "utf8"))); } catch (_) {}
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
+  // A separate, low-privilege token for the optional PC helper: it can only report the PC's
+  // focused control and open / focus the keyboard view, never type or move the mouse.
+  if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
 }
 function saveCfg() {
   try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) { LOG("save failed", e.message); }
@@ -158,8 +161,14 @@ function authorised(req) {
 
 const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
 const LAB_PAGE = fs.readFileSync(path.join(__dirname, "public", "lab.html"));
+const KBLAB_PAGE = fs.readFileSync(path.join(__dirname, "public", "kblab.html"));
 const server = http.createServer((req, res) => {
+  if (req.method === "POST" && req.url === "/caret") return caretRequest(req, res);
   if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
+  if (req.url === "/kblab" || req.url.startsWith("/kblab?")) {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(KBLAB_PAGE);
+  }
   if (req.url === "/" || req.url.startsWith("/?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(PAGE);
@@ -194,6 +203,14 @@ wss.on("connection", (ws) => {
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "diag") LOG("touch test:", JSON.stringify(m).slice(0, 300));
     else if (m.t === "lab" && LAB_KEYS.includes(m.k)) labReport(m.k, String(m.v || ""));
+    else if (m.t === "kb_hello") {
+      ws.kblab = true;
+      ws.send(JSON.stringify({ t: "kb_state", auto: !!cfg.kb_autopop }));
+      if (kbPending && Date.now() - kbPending.at < 30000) { ws.send(JSON.stringify({ t: "kb_focus", why: kbPending.why })); kbPending = null; }
+    }
+    else if (m.t === "kb_echo") { const d = Math.max(0, Math.min(10000, Number(m.delay) || 0)); setTimeout(() => { try { ws.send(JSON.stringify({ t: "kb_focus", why: "msg" })); } catch (_) {} }, d); }
+    else if (m.t === "kb_reopen") { const d = Math.max(0, Math.min(15000, Number(m.delay) || 0)); setTimeout(() => { kbPending = { why: "reopen", at: Date.now() }; openView(KBLAB_ENTITY); }, d); }
+    else if (m.t === "kb_auto") { cfg.kb_autopop = !!m.on; saveCfg(); }
     else if (m.t === "txt" && typeof m.s === "string") {
       const { cmds, skipped } = textToCommands(m.s.slice(0, 200), cfg.layout);
       hid.type(cmds);
@@ -208,11 +225,36 @@ wss.on("connection", (ws) => {
 
 // Opens the full-screen typing page, where the remote shows its own keyboard.
 const KB_ENTITY = "pc_trackpad.main.pc_keyboard";
-async function openKeyboard() {
+async function openView(entity) {
   try {
-    const r = await core("PUT", "/entities/" + encodeURIComponent(KB_ENTITY) + "/command", { body: { cmd_id: "webview.open" } });
-    if (r.status >= 300) LOG("open keyboard:", r.status, r.text.slice(0, 120));
-  } catch (e) { LOG("open keyboard failed:", e.message); }
+    const r = await core("PUT", "/entities/" + encodeURIComponent(entity) + "/command", { body: { cmd_id: "webview.open" } });
+    if (r.status >= 300) LOG("open", entity + ":", r.status, r.text.slice(0, 120));
+  } catch (e) { LOG("open", entity, "failed:", e.message); }
+}
+const openKeyboard = () => openView(KB_ENTITY);
+
+// ---------------------------------------------------------------- PC focus reports (keyboard lab)
+// An optional helper on the PC posts the focused control whenever it changes. With auto-pop on,
+// focusing a text field on the PC focuses the keyboard lab's field, or opens the lab first.
+const KBLAB_ENTITY = "pc_trackpad.main.pc_kblab";
+let kbPending = null, caretWasEditable = false;
+function caretRequest(req, res) {
+  if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
+  let body = "";
+  req.on("data", (c) => { body += c; if (body.length > 4000) req.destroy(); });
+  req.on("end", () => {
+    let m = {}; try { m = JSON.parse(body); } catch (_) {}
+    const c = { t: "caret", editable: !!m.editable, ctype: String(m.ctype || "").slice(0, 30), name: String(m.name || "").slice(0, 60),
+      cls: String(m.cls || "").slice(0, 40), proc: String(m.proc || "").slice(0, 30) };
+    for (const ws of clients) { try { ws.send(JSON.stringify(c)); } catch (_) {} }
+    if (c.editable && !caretWasEditable && cfg.kb_autopop) {
+      const open = [...clients].filter((w) => w.kblab);
+      if (open.length) for (const w of open) w.send(JSON.stringify({ t: "kb_focus", why: "caret" }));
+      else { kbPending = { why: "caret", at: Date.now() }; openView(KBLAB_ENTITY); }
+    }
+    caretWasEditable = c.editable;
+    res.writeHead(204); res.end();
+  });
 }
 
 // ---------------------------------------------------------------- touch slider -> scroll wheel
@@ -291,7 +333,7 @@ function scrollEntities() {
 // ---------------------------------------------------------------- lab (capability probe + gesture lab)
 // The lab page reports what the remote's web view can do. Each part of the report is shown as
 // the value of a "PC Lab …" sensor, so it can be read on the remote and through the Core API.
-const LAB_KEYS = ["env", "apis", "device", "keys", "motion", "gestures"];
+const LAB_KEYS = ["env", "apis", "device", "keys", "motion", "gestures", "kb", "caret"];
 const labLast = {};
 function labReport(k, v) {
   v = v.replace(/[\u0000-\u001f]/g, " ").slice(0, 600);
@@ -331,8 +373,22 @@ function labEntities() {
     deviceClass: uc.SensorDeviceClasses.Custom,
     attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: labLast[k] || "-" },
   }));
+  const kblab = new uc.Webview("pc_kblab", { en: "Keyboard Lab" }, {
+    attributes: { state: "ON" },
+    options: {
+      url: `http://${PAGE_HOST}:${PAGE_PORT}/kblab`,
+      cookies: [{ name: "tpk", value: cfg.page_token, http_only: true, path: "/" }],
+      background_color: "#0B0D12", zoom: 100, show_navigation: false,
+      buttons: { VOLUME_UP: { action: "pass" }, VOLUME_DOWN: { action: "pass" }, MUTE: { action: "pass" } },
+    },
+  });
+  // The PC helper's token, so the helper script can be set up from here. It only allows focus reports.
+  const agent = new uc.Sensor("pc_lab_agent", { en: "PC Lab helper token" }, {
+    deviceClass: uc.SensorDeviceClasses.Custom,
+    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: cfg.agent_token },
+  });
   // A second copy with the device state API, separate in case the firmware refuses the option.
-  return [page("pc_lab", "PC Lab", {}), page("pc_lab_dev", "PC Lab (device API)", { device_api: true }), ...sensors];
+  return [page("pc_lab", "PC Lab", {}), page("pc_lab_dev", "PC Lab (device API)", { device_api: true }), kblab, agent, ...sensors];
 }
 
 // ---------------------------------------------------------------- UC integration
@@ -348,6 +404,8 @@ function keyboardEntity() {
       show_navigation: false,
       buttons: {
         DPAD_MIDDLE: { action: "function", function: "focus_next" },
+        CHANNEL_UP: { action: "key", key: "ChannelUp" },       // hold CH+ / CH− and slide to scroll
+        CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
         VOLUME_UP: { action: "pass" },
         VOLUME_DOWN: { action: "pass" },
         MUTE: { action: "pass" },
@@ -370,6 +428,8 @@ function webviewEntity() {
       // its default of closing the full-screen view, volume stays with the AV receiver.
       buttons: {
         DPAD_MIDDLE: { action: "function", function: "focus_next" },
+        CHANNEL_UP: { action: "key", key: "ChannelUp" },       // hold CH+ / CH− and slide to scroll
+        CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
         VOLUME_UP: { action: "pass" },
         VOLUME_DOWN: { action: "pass" },
         MUTE: { action: "pass" },

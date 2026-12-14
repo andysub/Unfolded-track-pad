@@ -29,6 +29,7 @@ function loadCfg() {
   // A separate, low-privilege token for the optional PC helper: it can only report the PC's
   // focused control and open / focus the keyboard view, never type or move the mouse.
   if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
+  if (cfg.kb_autopop) { cfg.kb_autopop = false; saveCfg(); }       // lab switch: off after every start
 }
 function saveCfg() {
   try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) { LOG("save failed", e.message); }
@@ -258,10 +259,11 @@ function caretRequest(req, res) {
     if (c.editable !== caretWasEditable) evlog("PC", c.editable ? "TEXT" : "left text:", c.ctype, c.proc, JSON.stringify(c.name.slice(0, 20)));
     caretHist.unshift((c.editable ? "TEXT " : "- ") + c.ctype + " " + c.proc + " " + JSON.stringify(c.name.slice(0, 24))); caretHist.length = Math.min(caretHist.length, 8);
     driver.updateEntityAttributes("pc_lab_caret", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: caretHist.join(" | ") });
+    // Keyboard lab only: focus its field if the lab is open. The lab is never opened for this any
+    // more: it took over the screen from the trackpad (one-tap typing replaced it).
     if (c.editable && !caretWasEditable && cfg.kb_autopop) {
       const open = [...clients].filter((w) => w.kblab);
-      if (open.length) { for (const w of open) w.send(JSON.stringify({ t: "kb_focus", why: "caret" })); evlog("auto-pop: focus sent to open lab"); }
-      else { kbPending = { why: "caret", at: Date.now() }; openView(KBLAB_ENTITY); }
+      if (open.length) { for (const w of open) w.send(JSON.stringify({ t: "kb_focus", why: "caret" })); evlog("lab auto-pop: focus sent to open lab"); }
     }
     caretWasEditable = c.editable;
     res.writeHead(204); res.end();

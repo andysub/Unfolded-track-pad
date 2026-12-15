@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PC Lab</title>
+<style>
+  :root { --bg:#0B0D12; --pad:#12151c; --line:#1f2430; --text:#d8dce6; --dim:#7d8598; --accent:#008cff; --warn:#e5a83b; --ok:#3ccf7a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font:500 14px/1.25 -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; touch-action:none; }
+  #app { display:flex; flex-direction:column; height:100%; padding:8px; gap:6px; }
+  #top { display:flex; align-items:center; gap:8px; flex:none; color:var(--dim); font-size:12px; }
+  #dot { width:8px; height:8px; border-radius:50%; background:#666; flex:none; }
+  #dot.ok { background:var(--ok); } #dot.wait { background:var(--warn); } #dot.err { background:#e5533b; }
+  #tabs { margin-left:auto; display:flex; gap:4px; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; flex:none; }
+  button { background:var(--pad); color:var(--text); border:1px solid var(--line); border-radius:10px; font:inherit;
+    font-size:12px; padding:7px 9px; touch-action:manipulation; }
+  button.on { border-color:var(--accent); color:#fff; background:#0d2a45; }
+  button:active { border-color:var(--accent); }
+  .view { flex:1; display:none; flex-direction:column; gap:6px; min-height:0; }
+  .view.show { display:flex; }
+  #pad { flex:1; position:relative; background:var(--pad); border:1px solid var(--line); border-radius:16px;
+    background-image:radial-gradient(var(--line) 1px, transparent 1px); background-size:22px 22px; touch-action:none; overflow:hidden; }
+  #pad.active { border-color:var(--accent); } #pad.shift { border-color:var(--warn); }
+  #pad .corner { position:absolute; width:18%; height:12%; border:1px dashed #2a3040; border-radius:10px; display:none; }
+  #pad.corners .corner { display:block; }
+  #ring { position:absolute; left:50%; top:50%; width:56%; aspect-ratio:1; transform:translate(-50%,-50%);
+    border:2px dashed #2a3040; border-radius:50%; display:none; pointer-events:none; }
+  #pad.ringmode #ring { display:block; }
+  #help { position:absolute; left:10px; right:10px; bottom:10px; color:var(--dim); font-size:12px; text-align:center; pointer-events:none; }
+  #last { position:absolute; left:10px; right:10px; top:10px; color:var(--warn); font-size:13px; text-align:center; pointer-events:none; }
+  #probe { flex:1; overflow-y:auto; touch-action:pan-y; font:500 11.5px/1.45 ui-monospace, Menlo, monospace; color:#aab2c4;
+    background:var(--pad); border:1px solid var(--line); border-radius:12px; padding:8px 10px; white-space:pre-wrap; user-select:text; }
+  #probe b { color:var(--warn); font-weight:600; }
+  #touchbox { height:90px; flex:none; border:1px dashed #2a3040; border-radius:12px; display:flex; align-items:center;
+    justify-content:center; color:var(--dim); font-size:12px; text-align:center; touch-action:none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top"><span id="dot"></span><span id="stxt">Connecting…</span>
+    <div id="tabs"><button id="tabG" class="on">Gestures</button><button id="tabP">Probe</button></div></div>
+
+  <div id="viewG" class="view show">
+    <div class="chips" id="modes"></div>
+    <div class="chips" id="opts"></div>
+    <div id="pad"><div id="ring"></div>
+      <div class="corner" style="left:0;top:0"></div><div class="corner" style="right:0;top:0"></div>
+      <div class="corner" style="left:0;bottom:0"></div><div class="corner" style="right:0;bottom:0"></div>
+      <div id="last"></div><div id="help"></div></div>
+  </div>
+
+  <div id="viewP" class="view">
+    <div class="chips"><button id="vib">Vibrate test</button><button id="felt">Felt it</button><button id="nofelt">Felt nothing</button><button id="rerun">Re-run</button></div>
+    <div id="touchbox">Touch here with 1, 2 or 3 fingers · press and hold every physical button · tilt and turn the remote</div>
+    <div id="probe">Running…</div>
+  </div>
+</div>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // ---------------------------------------------------------------- connection
+  let ws = null, ready = false;
+  function connect() {
+    $("dot").className = "wait"; $("stxt").textContent = "Connecting…";
+    ws = new WebSocket("ws://" + location.host + "/ws?p=lab");
+    ws.onopen = () => { $("dot").className = "ok"; $("stxt").textContent = "Lab connected"; ready = true; flushReport(true); };
+    ws.onclose = () => { ready = false; $("dot").className = "err"; $("stxt").textContent = "Reconnecting…"; setTimeout(connect, 1500); };
+    ws.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.t === "status") $("stxt").textContent = "PC " + m.s; } catch (_) {} };
+  }
+  const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+  const act = (n) => send({ t: "a", n });
+
+  // ---------------------------------------------------------------- report (sent to the integration, shown on the PC Lab sensors)
+  const R = { env: "", apis: "", device: "", keys: "", motion: "", gestures: "" };
+  const sentR = {};
+  function flushReport(all) {
+    for (const k of Object.keys(R)) if (all || R[k] !== sentR[k]) { sentR[k] = R[k]; send({ t: "lab", k, v: R[k] }); }
+  }
+  setInterval(() => flushReport(false), 1500);
+
+  // ---------------------------------------------------------------- tabs
+  $("tabG").onclick = () => { $("tabG").classList.add("on"); $("tabP").classList.remove("on"); $("viewG").classList.add("show"); $("viewP").classList.remove("show"); };
+  $("tabP").onclick = () => { $("tabP").classList.add("on"); $("tabG").classList.remove("on"); $("viewP").classList.add("show"); $("viewG").classList.remove("show"); render(); };
+
+  // ================================================================= PROBE
+  const P = { fps: 0, touchMax: 0, ptrMax: 0, ptrTypes: new Set(), vib: "untested", motion: 0, orient: 0, motionSample: "", orientSample: "",
+    keys: {}, vis: 0, freeze: 0, resume: 0, batt: "n/a", host: "n/a", hostEvents: [] };
+  function has(o, k) { try { return k in o; } catch (_) { return false; } }
+  function staticProbe() {
+    const mq = (q) => { try { return matchMedia(q).matches ? "y" : "n"; } catch (_) { return "?"; } };
+    let gl = "none", gl2 = "n";
+    try { const c = document.createElement("canvas"), x = c.getContext("webgl") || c.getContext("experimental-webgl");
+      if (x) { const d = x.getExtension("WEBGL_debug_renderer_info"); gl = d ? x.getParameter(d.UNMASKED_RENDERER_WEBGL) : x.getParameter(x.RENDERER); }
+      gl2 = document.createElement("canvas").getContext("webgl2") ? "y" : "n"; } catch (_) { gl = "error"; }
+    let ls = "n"; try { localStorage.setItem("_l", "1"); localStorage.removeItem("_l"); ls = "y"; } catch (_) {}
+    R.env = `${navigator.userAgent.replace(/Mozilla\/5\.0 /, "").slice(0, 110)} | vp ${innerWidth}x${innerHeight} dpr ${devicePixelRatio} ` +
+      `scr ${screen.width}x${screen.height} fps ${P.fps} tp ${navigator.maxTouchPoints || 0} coarse ${mq("(pointer:coarse)")} hover ${mq("(hover:hover)")} dark ${mq("(prefers-color-scheme: dark)")} lang ${navigator.language}`;
+    const yn = (b) => (b ? "y" : "n");
+    R.apis = `gl ${String(gl).slice(0, 40)} gl2 ${gl2} | ws ${yn(window.WebSocket)} idb ${yn(window.indexedDB)} ls ${ls} sw ${yn(has(navigator, "serviceWorker"))} ` +
+      `audio ${yn(window.AudioContext || window.webkitAudioContext)} speech ${yn(window.speechSynthesis)} vibrate ${yn(navigator.vibrate)} gamepad ${yn(navigator.getGamepads)} ` +
+      `motion ${yn(window.DeviceMotionEvent)} orient ${yn(window.DeviceOrientationEvent)} perm ${yn(window.DeviceMotionEvent && DeviceMotionEvent.requestPermission)} ` +
+      `clip ${yn(navigator.clipboard)} notif ${yn(window.Notification)} fs ${yn(document.documentElement.requestFullscreen)} plock ${yn(document.documentElement.requestPointerLock)} ` +
+      `wake ${yn(navigator.wakeLock)} batt ${yn(navigator.getBattery)} host ${yn(window.deviceHost)} touchev ${yn(window.TouchEvent)} ptrev ${yn(window.PointerEvent)}`;
+  }
+  // frame rate over 2 s
+  function measureFps() {
+    let n = 0; const t0 = performance.now();
+    const step = (t) => { n++; if (t - t0 < 2000) requestAnimationFrame(step); else { P.fps = Math.round(n * 1000 / (t - t0)); staticProbe(); render(); } };
+    requestAnimationFrame(step);
+  }
+  function deviceProbe() {
+    const parts = [];
+    if (navigator.getBattery) navigator.getBattery().then((b) => { P.batt = `${Math.round(b.level * 100)}% ${b.charging ? "charging" : "battery"}`; updDevice(); }).catch((e) => { P.batt = "err " + e.name; updDevice(); });
+    const h = window.deviceHost;
+    if (h) {
+      try { P.host = JSON.stringify({ v: h.version, screen: h.screen, src: h.powerSource, prof: h.powerProfile }).slice(0, 120); } catch (_) { P.host = "present"; }
+      ["suspend", "resume", "on-ac", "on-battery", "screenchange", "powerprofilechange"].forEach((ev) => {
+        try { h.addEventListener(ev, (e) => { P.hostEvents.push(ev + (e.sleptMs ? "(" + e.sleptMs + ")" : "")); P.hostEvents = P.hostEvents.slice(-6); updDevice(); }); } catch (_) {}
+      });
+    }
+    updDevice();
+  }
+  function updDevice() {
+    R.device = `batt ${P.batt} | host ${P.host} | ev ${P.hostEvents.join(",") || "-"} | vis ${P.vis} freeze ${P.freeze} resume ${P.resume} | vibrate ${P.vib}`;
+    render();
+  }
+  document.addEventListener("visibilitychange", () => { P.vis++; updDevice(); });
+  document.addEventListener("freeze", () => { P.freeze++; updDevice(); });
+  document.addEventListener("resume", () => { P.resume++; updDevice(); });
+
+  // keys: count down / up / repeats, repeat interval, longest hold
+  function keyRec(e, down) {
+    const k = e.key + (e.code && e.code !== e.key && e.code !== "Unidentified" ? "" : "");
+    const r = P.keys[k] || (P.keys[k] = { d: 0, u: 0, rep: 0, last: 0, gaps: [], downAt: 0, hold: 0, code: e.code });
+    const now = performance.now();
+    if (down) {
+      if (e.repeat || (r.downAt && !r.upSinceDown)) { r.rep++; if (r.last) r.gaps.push(now - r.last); }
+      else { r.d++; r.downAt = now; }
+      r.upSinceDown = false; r.last = now;
+    } else { r.u++; r.upSinceDown = true; if (r.downAt) r.hold = Math.max(r.hold, Math.round(now - r.downAt)); r.downAt = 0; }
+    R.keys = Object.entries(P.keys).map(([n, v]) => {
+      const g = v.gaps.length ? Math.round(v.gaps.slice(-20).reduce((a, b) => a + b, 0) / Math.min(v.gaps.length, 20)) : 0;
+      return `${n}${v.code === "Unidentified" ? "?" : ""} d${v.d} u${v.u} r${v.rep}${g ? "@" + g : ""}${v.hold ? " h" + v.hold : ""}`;
+    }).join(" | ").slice(0, 600);
+    render();
+  }
+  addEventListener("keydown", (e) => { keyRec(e, true); onLabKey(e, true); e.preventDefault(); }, true);
+  addEventListener("keyup", (e) => { keyRec(e, false); onLabKey(e, false); e.preventDefault(); }, true);
+
+  // motion / orientation
+  addEventListener("devicemotion", (e) => {
+    if (g && st.mode === "air" && e.rotationRate) {
+      // gyro "clutch": only while a finger rests on the pad. Axes may need swapping once we see real data.
+      const r = e.rotationRate, k = (st.precise ? 0.08 : 0.25) * ((e.interval || 16) / 16);
+      accX += -(r.gamma || 0) * k; accY += -(r.beta || 0) * k;
+      if (!g.airUsed) { g.airUsed = true; used("air: gyro moving the pointer"); }
+    }
+    P.motion++; const a = e.accelerationIncludingGravity || {}, r = e.rotationRate || {};
+    if (P.motion % 10 === 1) P.motionSample = `acc ${[a.x, a.y, a.z].map((v) => (v == null ? "-" : v.toFixed(1))).join(",")} rot ${[r.alpha, r.beta, r.gamma].map((v) => (v == null ? "-" : v.toFixed(0))).join(",")} int ${e.interval}`;
+    updMotion();
+  });
+  addEventListener("deviceorientation", (e) => {
+    P.orient++; if (P.orient % 10 === 1) P.orientSample = `a${(e.alpha ?? NaN).toFixed(0)} b${(e.beta ?? NaN).toFixed(0)} g${(e.gamma ?? NaN).toFixed(0)}`;
+    updMotion();
+  });
+  function updMotion() {
+    R.motion = `motion ${P.motion} ${P.motionSample} | orient ${P.orient} ${P.orientSample} | touches max ${P.touchMax} pointers max ${P.ptrMax} types ${[...P.ptrTypes].join(",") || "-"}`;
+    render();
+  }
+  // touch counting box (and the whole page)
+  const tb = $("touchbox"), activePtrs = new Set();
+  ["touchstart", "touchmove", "touchend"].forEach((t) => document.addEventListener(t, (e) => { P.touchMax = Math.max(P.touchMax, e.touches.length); if (t !== "touchmove") updMotion(); }, { passive: true }));
+  tb.addEventListener("pointerdown", (e) => { activePtrs.add(e.pointerId); P.ptrTypes.add(e.pointerType); P.ptrMax = Math.max(P.ptrMax, activePtrs.size); tb.textContent = "fingers now " + activePtrs.size + " · max " + P.ptrMax; updMotion(); });
+  ["pointerup", "pointercancel"].forEach((t) => tb.addEventListener(t, (e) => { activePtrs.delete(e.pointerId); }));
+
+  // vibrate
+  $("vib").onclick = () => { let r = "no api"; try { r = navigator.vibrate ? String(navigator.vibrate([200, 100, 200])) : "no api"; } catch (e) { r = "err " + e.name; } P.vib = "call " + r + ", felt ?"; updDevice(); };
+  $("felt").onclick = () => { P.vib = P.vib.replace(/felt .*/, "") + "felt YES"; updDevice(); };
+  $("nofelt").onclick = () => { P.vib = P.vib.replace(/felt .*/, "") + "felt no"; updDevice(); };
+  $("rerun").onclick = () => { measureFps(); deviceProbe(); };
+
+  function render() {
+    if (!$("viewP").classList.contains("show")) return;
+    $("probe").innerHTML = Object.entries(R).map(([k, v]) => "<b>" + k + "</b>\n" + (v || "–").replace(/</g, "&lt;")).join("\n\n");
+  }
+
+  // ================================================================= GESTURE LAB
+  const SENS = 1.4, ACCEL = 0.04, TAP_MS = 260, TAP_PX = 12, HOLD_MS = 550, WHEEL_PX = 22;
+  const MODES = {
+    pointer: "Pointer: slide to move, tap = click, hold = right-click. Try Glide (flick and let go) and Corners.",
+    circle: "Circle scroll: draw circles anywhere. Clockwise scrolls down, anticlockwise up.",
+    swipe: "Swipe nav: swipe = arrow key, swipe and hold = repeat, tap = Enter, double tap = Esc, long press = menu.",
+    jog: "Jog ring: circle to step Left / Right (seek in videos), tap = play / pause.",
+    jump: "Jump: touch a spot and the pointer jumps to the same spot on the PC screen, then slide to fine-tune.",
+    drag: "Drag (Windows Mouse Keys must be on): tap Lock, move to drag, tap Release to drop.",
+    joystick: "Joystick: press and push away from where you touched; the further, the faster the pointer keeps moving. Tap = click.",
+    shapes: "Shapes: draw a stroke. ← back · → forward · ↑ Task view · ↓ desktop · ↑↓ refresh · ↓→ close tab · ↑→ new tab · ←→ Alt+Tab · →← next tab.",
+    air: "Air: keep a finger on the pad and tilt / turn the remote to move the pointer (needs motion events). Tap = click.",
+  };
+  const st = { mode: "pointer", glide: false, corners: false, jumpW: 3840, jumpH: 2160, shiftHeld: null, locked: false,
+    precise: false, rightTap: false, ticks: false };
+  const tick = (ms) => { if (st.ticks && navigator.vibrate) try { navigator.vibrate(ms || 8); } catch (_) {} };
+  const usage = {};
+  function used(name) {
+    $("last").textContent = name;
+    if (/^(mode |glide o|corners o|precise o|ticks o)/.test(name)) return;      // settings, not gestures
+    usage[name] = (usage[name] || 0) + 1;
+    R.gestures = Object.entries(usage).map(([k, v]) => v + "× " + k).join(" | ").slice(0, 600); }
+
+  function chip(parent, label, on, fn) { const b = document.createElement("button"); b.textContent = label; if (on) b.classList.add("on"); b.onclick = () => fn(b); parent.appendChild(b); return b; }
+  const modeBtns = {};
+  for (const m of Object.keys(MODES)) modeBtns[m] = chip($("modes"), { pointer: "Pointer", circle: "Circle scroll", swipe: "Swipe nav", jog: "Jog", jump: "Jump", drag: "Drag", joystick: "Joystick", shapes: "Shapes", air: "Air" }[m], m === st.mode, () => setMode(m));
+  const gBtn = chip($("opts"), "Glide", false, (b) => { st.glide = !st.glide; b.classList.toggle("on", st.glide); used("glide " + (st.glide ? "on" : "off")); });
+  const cBtn = chip($("opts"), "Corners", false, (b) => { st.corners = !st.corners; b.classList.toggle("on", st.corners); pad.classList.toggle("corners", st.corners); used("corners " + (st.corners ? "on" : "off")); });
+  const pBtn = chip($("opts"), "Precise", false, (b) => { st.precise = !st.precise; b.classList.toggle("on", st.precise); used("precise " + (st.precise ? "on" : "off")); });
+  const rBtn = chip($("opts"), "Next tap: right", false, (b) => { st.rightTap = !st.rightTap; b.classList.toggle("on", st.rightTap); });
+  const tBtn = chip($("opts"), "Ticks", false, (b) => { st.ticks = !st.ticks; b.classList.toggle("on", st.ticks); tick(30); used("ticks " + (st.ticks ? "on" : "off")); });
+  const sizeBtn = chip($("opts"), "Screen 3840×2160", false, (b) => {
+    const sizes = [[3840, 2160], [2560, 1440], [1920, 1080]]; const i = (sizes.findIndex((s) => s[0] === st.jumpW) + 1) % sizes.length;
+    st.jumpW = sizes[i][0]; st.jumpH = sizes[i][1]; b.textContent = "Screen " + st.jumpW + "×" + st.jumpH; });
+  const lockBtn = chip($("opts"), "Lock", false, () => { st.locked = true; lockBtn.classList.add("on"); act("MKLOCK"); used("drag: lock button"); });
+  const relBtn = chip($("opts"), "Release", false, () => { st.locked = false; lockBtn.classList.remove("on"); act("MKREL"); used("drag: release button"); });
+  function setMode(m) {
+    st.mode = m; for (const k in modeBtns) modeBtns[k].classList.toggle("on", k === m);
+    $("help").textContent = MODES[m] + "  Hold CH+ / CH− while sliding to scroll in any mode.";
+    pad.classList.toggle("ringmode", m === "circle" || m === "jog");
+    sizeBtn.style.display = m === "jump" ? "" : "none";
+    lockBtn.style.display = relBtn.style.display = m === "drag" ? "" : "none";
+    used("mode " + m);
+  }
+
+  // output accumulators, flushed once per frame
+  let accX = 0, accY = 0, accS = 0, glide = null;
+  function frame() {
+    if (glide) {
+      glide.vx *= 0.93; glide.vy *= 0.93; accX += glide.vx; accY += glide.vy;
+      if (Math.hypot(glide.vx, glide.vy) < 0.4) glide = null;
+    }
+    if (g && st.mode === "joystick" && !st.shiftHeld) {
+      const ox = g.x - g.x0, oy = g.y - g.y0, d = Math.hypot(ox, oy), DEAD = 14;
+      if (d > DEAD) { const sp = Math.pow(Math.min(1, (d - DEAD) / 140), 1.6) * (st.precise ? 8 : 30); accX += ox / d * sp; accY += oy / d * sp; if (!g.joyUsed) { g.joyUsed = true; used("joystick: pushing the pointer"); } }
+    }
+    const dx = Math.trunc(accX), dy = Math.trunc(accY);
+    if (dx || dy) { send({ t: "m", dx, dy }); accX -= dx; accY -= dy; }
+    const n = Math.trunc(accS / WHEEL_PX);
+    if (n) { send({ t: "s", n }); accS -= n * WHEEL_PX; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // hold-a-button shift: while CH+ / CH− is held, sliding scrolls. A tap of CH+/CH− scrolls 3 notches.
+  function onLabKey(e, down) {
+    if (e.key !== "ChannelUp" && e.key !== "ChannelDown") return;
+    const now = performance.now();
+    if (down) {
+      if (!st.shiftHeld) { st.shiftHeld = { key: e.key, t0: now, used: false }; pad.classList.add("shift"); }
+      st.shiftHeld.last = now;
+    } else if (st.shiftHeld) {
+      if (!st.shiftHeld.used && now - st.shiftHeld.t0 < 400) { send({ t: "s", n: e.key === "ChannelUp" ? 3 : -3 }); used(e.key + " tap → scroll"); }
+      st.shiftHeld = null; pad.classList.remove("shift");
+    }
+  }
+  // keys may repeat without keyup: treat the shift as released 700 ms after the last event
+  setInterval(() => { if (st.shiftHeld && performance.now() - st.shiftHeld.last > 700) { st.shiftHeld = null; pad.classList.remove("shift"); } }, 200);
+
+  // ---------------------------------------------------------------- the pad
+  const pad = $("pad");
+  let g = null, lastTapAt = 0, repeatTimer = null;
+  const turn = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  function cornerOf(x, y) {
+    const r = pad.getBoundingClientRect(), fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+    if (fy < 0.12 && fx < 0.18) return "tl"; if (fy < 0.12 && fx > 0.82) return "tr";
+    if (fy > 0.88 && fx < 0.18) return "bl"; if (fy > 0.88 && fx > 0.82) return "br"; return null;
+  }
+  pad.addEventListener("pointerdown", (e) => {
+    if (g) return;
+    e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {}
+    glide = null; clearInterval(repeatTimer);
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), travel: 0, held: false,
+      dir: null, turned: 0, steps: 0, vel: [], swipeDir: null, swipeSent: 0, lastMove: performance.now() };
+    pad.classList.add("active");
+    if (st.mode === "jump") {                // slam the pointer into the top-left corner, then go to the same spot on screen
+      const r = pad.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+      // push past the corner by the screen size (+10 %), 500 per message (the integration's limit)
+      let cx = Math.round(st.jumpW * 1.1), cy = Math.round(st.jumpH * 1.1);
+      while (cx > 0 || cy > 0) { const sx = Math.min(cx, 500), sy = Math.min(cy, 500); send({ t: "m", dx: -sx, dy: -sy }); cx -= sx; cy -= sy; }
+      let tx = Math.round(fx * st.jumpW), ty = Math.round(fy * st.jumpH);
+      while (tx > 0 || ty > 0) { const sx = Math.min(tx, 500), sy = Math.min(ty, 500); send({ t: "m", dx: sx, dy: sy }); tx -= sx; ty -= sy; }
+      used("jump to " + Math.round(fx * 100) + "%," + Math.round(fy * 100) + "%");
+    }
+    g.holdT = setTimeout(() => {
+      if (!g || g.travel >= TAP_PX) return;
+      g.held = true;
+      if (st.mode === "pointer" || st.mode === "drag" || st.mode === "jump") { tick(20); act("RCLICK"); used("hold → right-click"); }
+      else if (st.mode === "swipe") { act("MENU"); used("swipe nav: long press → menu"); }
+    }, HOLD_MS);
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    e.preventDefault();
+    const dx = e.clientX - g.x, dy = e.clientY - g.y, now = performance.now();
+    g.x = e.clientX; g.y = e.clientY; g.travel += Math.abs(dx) + Math.abs(dy);
+    g.vel.push({ t: now, dx, dy }); while (g.vel.length && now - g.vel[0].t > 90) g.vel.shift();
+    if (st.shiftHeld) { st.shiftHeld.used = true; accS -= dy; if (!g.saidShift) { g.saidShift = true; used("button held + slide → scroll"); } return; }
+    const mode = st.mode;
+    if (mode === "pointer" || mode === "drag" || mode === "jump") {
+      const v = Math.hypot(dx, dy), f = st.precise ? SENS * 0.35 : SENS * (1 + Math.min(v, 40) * ACCEL);
+      accX += dx * f; accY += dy * f; return;
+    }
+    if (mode === "joystick" || mode === "air") return;               // handled in the frame loop / motion events
+    if (mode === "shapes") {
+      // turn the stroke into a list of directions, one entry per 35 px leg
+      const lx = g.x - (g.lx ?? g.x0), ly = g.y - (g.ly ?? g.y0);
+      if (Math.hypot(lx, ly) > 35) {
+        const d = Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? "R" : "L") : (ly > 0 ? "D" : "U");
+        if (!g.stroke) g.stroke = "";
+        if (g.stroke.slice(-1) !== d) g.stroke += d;
+        g.lx = g.x; g.ly = g.y;
+        $("last").textContent = g.stroke.replace(/L/g, "←").replace(/R/g, "→").replace(/U/g, "↑").replace(/D/g, "↓");
+      }
+      return;
+    }
+    if (mode === "circle" || mode === "jog") {
+      if (Math.hypot(dx, dy) < 1.5) return;
+      const dir = Math.atan2(dy, dx);
+      if (g.dir !== null) g.turned += turn(dir - g.dir);
+      g.dir = dir;
+      const STEP = mode === "circle" ? Math.PI / 7 : Math.PI / 5;     // ~26° per scroll notch, 36° per jog step
+      while (Math.abs(g.turned) >= STEP) {
+        const cw = g.turned > 0;                                     // screen y points down, so positive = clockwise
+        g.turned -= cw ? STEP : -STEP; g.steps++;
+        tick();
+        if (mode === "circle") { send({ t: "s", n: cw ? -1 : 1 }); if (g.steps === 1) used("circle " + (cw ? "clockwise → down" : "anticlockwise → up")); }
+        else { act(cw ? "RIGHT" : "LEFT"); if (g.steps === 1) used("jog " + (cw ? "→ right" : "→ left")); }
+      }
+      return;
+    }
+    if (mode === "swipe") {
+      const tx = g.x - g.x0, ty = g.y - g.y0;
+      if (!g.swipeDir && Math.hypot(tx, ty) > 40) {
+        g.swipeDir = Math.abs(tx) > Math.abs(ty) ? (tx > 0 ? "RIGHT" : "LEFT") : (ty > 0 ? "DOWN" : "UP");
+        tick(); act(g.swipeDir); g.swipeSent = 1; g.sx = g.x; g.sy = g.y; g.lastMove = now; used("swipe " + g.swipeDir.toLowerCase());
+      } else if (g.swipeDir) {
+        // keep going in the same direction: another arrow every 60 px
+        const along = g.swipeDir === "RIGHT" ? g.x - g.sx : g.swipeDir === "LEFT" ? g.sx - g.x : g.swipeDir === "DOWN" ? g.y - g.sy : g.sy - g.y;
+        if (along > 60) { act(g.swipeDir); g.swipeSent++; g.sx = g.x; g.sy = g.y; }
+        g.lastMove = now;
+      }
+    }
+  });
+  // swipe and hold: repeat the arrow while the finger rests at the end of a swipe
+  setInterval(() => {
+    if (!g || st.mode !== "swipe" || !g.swipeDir) return;
+    const now = performance.now();
+    if (now - g.lastMove > 400) { act(g.swipeDir); if (!g.saidRepeat) { g.saidRepeat = true; used("swipe and hold → repeat " + g.swipeDir.toLowerCase()); } }
+  }, 150);
+
+  function end(e) {
+    if (!g || e.pointerId !== g.id) return;
+    clearTimeout(g.holdT);
+    const dt = performance.now() - g.t0, tap = !g.held && !g.airUsed && !g.joyUsed && dt < TAP_MS && g.travel < TAP_PX, mode = st.mode;
+    if (tap && !st.shiftHeld) {
+      const c = st.corners ? cornerOf(g.x, g.y) : null;
+      if (c) {
+        const map = { tl: ["MCLICK", "corner top-left → middle click"], tr: ["RCLICK", "corner top-right → right-click"],
+          bl: ["ESC", "corner bottom-left → Esc"], br: ["TASKVIEW", "corner bottom-right → Task view"] }[c];
+        act(map[0]); used(map[1]);
+      } else if (mode === "swipe") {
+        const now = performance.now();
+        if (now - lastTapAt < 320) { act("ESC"); used("swipe nav: double tap → Esc"); lastTapAt = 0; }
+        else { lastTapAt = now; setTimeout(() => { if (lastTapAt && performance.now() - lastTapAt >= 300) { act("ENTER"); used("swipe nav: tap → Enter"); lastTapAt = 0; } }, 330); }
+      } else if (mode === "jog") { act("PLAYPAUSE"); used("jog: tap → play / pause"); }
+      else if (mode === "shapes") { /* a tap is not a shape */ }
+      else if (mode !== "circle" && st.rightTap) { act("RCLICK"); used("next tap → right-click"); st.rightTap = false; rBtn.classList.remove("on"); }
+      else if (mode !== "circle") { act("LCLICK"); used("tap → click"); }
+    } else if (mode === "shapes" && g.stroke) {
+      const SH = { L: ["BACKNAV", "back"], R: ["FWDNAV", "forward"], U: ["TASKVIEW", "Task view"], D: ["DESKTOP", "desktop"],
+        UD: ["REFRESH", "refresh"], DR: ["CLOSETAB", "close tab"], UR: ["NEWTAB", "new tab"], LR: ["ALTTAB", "Alt+Tab"], RL: ["NEXTTAB", "next tab"] };
+      const hit = SH[g.stroke];
+      if (hit) { tick(20); act(hit[0]); used("shape " + g.stroke + " → " + hit[1]); } else used("shape " + g.stroke + " (not assigned)");
+    } else if (mode === "air" && !g.airUsed && dt > 400) { used("air: no motion events while holding"); 
+    } else if (st.glide && (mode === "pointer" || mode === "drag" || mode === "jump") && !st.shiftHeld) {
+      // flick: carry on with the finger's speed over the last ~90 ms
+      const v = g.vel, span = v.length ? Math.max(16, performance.now() - v[0].t) : 0;
+      if (span) {
+        const sx = v.reduce((a, b) => a + b.dx, 0), sy = v.reduce((a, b) => a + b.dy, 0);
+        const vx = sx / span * 16 * SENS * 1.6, vy = sy / span * 16 * SENS * 1.6;
+        if (Math.hypot(vx, vy) > 6) { glide = { vx, vy }; used("flick → glide"); }
+      }
+    }
+    g = null; pad.classList.remove("active");
+  }
+  pad.addEventListener("pointerup", end);
+  pad.addEventListener("pointercancel", end);
+
+  // ---------------------------------------------------------------- start
+  setMode("pointer");
+  staticProbe(); measureFps(); deviceProbe(); updMotion();
+  connect();
+})();
+</script>
+</body>
+</html>

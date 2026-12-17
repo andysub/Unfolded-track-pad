@@ -204,6 +204,7 @@ wss.on("connection", (ws, req) => {
     .catch((e) => setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message));
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
+    if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
     const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
     else if (m.t === "s") hid.wheel(num(m.n));

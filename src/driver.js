@@ -26,13 +26,12 @@ let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_t
 function loadCfg() {
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(cfgFile(), "utf8")); cfg = Object.assign(cfg, saved); } catch (_) {}
-  // Labs are opt-in (setup checkbox). Installs that already used the keyboard lab keep them.
-  if (cfg.labs === undefined) { cfg.labs = "kb_autopop" in saved; saveCfg(); }
+  // settings of the removed test labs (1.6.x)
+  if ("labs" in cfg || "kb_autopop" in cfg) { delete cfg.labs; delete cfg.kb_autopop; saveCfg(); }
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
   // A separate, low-privilege token for the optional PC helper: it can only report the PC's
-  // focused control and open / focus the keyboard view, never type or move the mouse.
+  // focused control, never type, click or open anything.
   if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
-  if (cfg.kb_autopop) { cfg.kb_autopop = false; saveCfg(); }       // lab switch: off after every start
 }
 function saveCfg() {
   try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) { LOG("save failed", e.message); }
@@ -164,22 +163,12 @@ function authorised(req) {
 }
 
 const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
-const LAB_PAGE = fs.readFileSync(path.join(__dirname, "public", "lab.html"));
-const KBLAB_PAGE = fs.readFileSync(path.join(__dirname, "public", "kblab.html"));
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/caret") return caretRequest(req, res);
   if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
-  if (req.url === "/kblab" || req.url.startsWith("/kblab?")) {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(KBLAB_PAGE);
-  }
   if (req.url === "/" || req.url.startsWith("/?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
     return res.end(PAGE);
-  }
-  if (req.url === "/lab" || req.url.startsWith("/lab?")) {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(LAB_PAGE);
   }
   if (req.url === "/type" || req.url.startsWith("/type?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -210,18 +199,6 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "s") hid.wheel(num(m.n));
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) hid.cmd(ACTIONS[m.n]);
     else if (m.t === "open_kb") openKeyboard();
-    else if (m.t === "diag") LOG("touch test:", JSON.stringify(m).slice(0, 300));
-    else if (m.t === "lab" && LAB_KEYS.includes(m.k)) labReport(m.k, String(m.v || ""));
-    else if (m.t === "kb_hello") {
-      ws.kblab = true;
-      ws.send(JSON.stringify({ t: "kb_state", auto: !!cfg.kb_autopop }));
-      if (kbPending && Date.now() - kbPending.at < 30000) { ws.send(JSON.stringify({ t: "kb_focus", why: kbPending.why })); evlog("focus sent after", kbPending.why); kbPending = null; }
-    }
-    else if (m.t === "kb_echo") { evlog("test: focus from integration in", m.delay, "ms"); }
-    if (m.t === "kb_echo") { const d = Math.max(0, Math.min(10000, Number(m.delay) || 0)); setTimeout(() => { try { ws.send(JSON.stringify({ t: "kb_focus", why: "msg" })); } catch (_) {} }, d); }
-    else if (m.t === "kb_reopen") { evlog("test: reopen in", m.delay, "ms"); }
-    if (m.t === "kb_reopen") { const d = Math.max(0, Math.min(15000, Number(m.delay) || 0)); setTimeout(() => { kbPending = { why: "reopen", at: Date.now() }; openView(KBLAB_ENTITY); }, d); }
-    else if (m.t === "kb_auto") { cfg.kb_autopop = !!m.on; saveCfg(); evlog("auto-pop", cfg.kb_autopop ? "on" : "off"); }
     else if (m.t === "txt" && typeof m.s === "string") {
       const { cmds, skipped } = textToCommands(m.s.slice(0, 200), cfg.layout);
       hid.type(cmds);
@@ -244,12 +221,10 @@ async function openView(entity) {
 }
 const openKeyboard = () => openView(KB_ENTITY);
 
-// ---------------------------------------------------------------- PC focus reports (keyboard lab)
-// An optional helper on the PC posts the focused control whenever it changes. With auto-pop on,
-// focusing a text field on the PC focuses the keyboard lab's field, or opens the lab first.
-const KBLAB_ENTITY = "pc_trackpad.main.pc_kblab";
-let kbPending = null, caretWasEditable = false, lastCaret = null;
-const caretHist = [];
+// ---------------------------------------------------------------- PC focus reports (one-tap typing)
+// The optional helper on the PC posts the focused control whenever it changes. The pages show
+// the type bar while a text field has the focus.
+let caretWasEditable = false, lastCaret = null;
 function caretRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
   let body = "";
@@ -261,14 +236,6 @@ function caretRequest(req, res) {
     for (const ws of clients) { try { ws.send(JSON.stringify(c)); } catch (_) {} }
     lastCaret = { ...c, at: Date.now() };
     if (c.editable !== caretWasEditable) evlog("PC", c.editable ? "TEXT" : "left text:", c.ctype, c.proc, JSON.stringify(c.name.slice(0, 20)));
-    caretHist.unshift((c.editable ? "TEXT " : "- ") + c.ctype + " " + c.proc + " " + JSON.stringify(c.name.slice(0, 24))); caretHist.length = Math.min(caretHist.length, 8);
-    driver.updateEntityAttributes("pc_lab_caret", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: caretHist.join(" | ") });
-    // Keyboard lab only: focus its field if the lab is open. The lab is never opened for this any
-    // more: it took over the screen from the trackpad (one-tap typing replaced it).
-    if (c.editable && !caretWasEditable && cfg.kb_autopop) {
-      const open = [...clients].filter((w) => w.kblab);
-      if (open.length) { for (const w of open) w.send(JSON.stringify({ t: "kb_focus", why: "caret" })); evlog("lab auto-pop: focus sent to open lab"); }
-    }
     caretWasEditable = c.editable;
     res.writeHead(204); res.end();
   });
@@ -347,13 +314,9 @@ function scrollEntities() {
   ];
 }
 
-// ---------------------------------------------------------------- lab (capability probe + gesture lab)
-// The lab page reports what the remote's web view can do. Each part of the report is shown as
-// the value of a "PC Lab …" sensor, so it can be read on the remote and through the Core API.
-const LAB_KEYS = ["env", "apis", "device", "keys", "motion", "gestures", "kb"];
-const labLast = {};
-// A short log kept by the integration itself (shown on the "PC Lab log" sensor), so a test can be
-// reviewed even when a page never reported anything.
+// ---------------------------------------------------------------- log and helper token
+// A short log kept by the integration itself (shown on the "PC Trackpad log" sensor): pages
+// opening and closing, PC text focus, keyboard requests. Enough to see where something stopped.
 const evLines = [];
 function evlog(...a) {
   const t = new Date().toTimeString().slice(0, 8);
@@ -361,65 +324,19 @@ function evlog(...a) {
   LOG("ev", a.join(" "));
   driver.updateEntityAttributes("pc_lab_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ").slice(0, 1500) });
 }
-function labReport(k, v) {
-  v = v.replace(/[\u0000-\u001f]/g, " ").slice(0, 600);
-  if (labLast[k] === v) return;
-  labLast[k] = v;
-  LOG("lab", k + ":", v);
-  if (k === "kb" && v) evlog("kb answers:", v.split(" | ").slice(-1)[0]);
-  driver.updateEntityAttributes("pc_lab_" + k, { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: v || "-" });
-}
-function labEntities() {
-  const page = (id, name, extra) => new uc.Webview(id, { en: name }, {
-    attributes: { state: "ON" },
-    options: {
-      url: `http://${PAGE_HOST}:${PAGE_PORT}/lab`,
-      cookies: [{ name: "tpk", value: cfg.page_token, http_only: true, path: "/" }],
-      background_color: "#0B0D12",
-      zoom: 100,
-      show_navigation: false,
-      // Every button that can be sent to the page is, so the probe sees which ones arrive.
-      // BACK keeps closing the view; volume and mute stay with the AV receiver.
-      buttons: {
-        CHANNEL_UP: { action: "key", key: "ChannelUp" },
-        CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
-        PLAY: { action: "key", key: "MediaPlayPause" },
-        PREV: { action: "key", key: "MediaTrackPrevious" },
-        NEXT: { action: "key", key: "MediaTrackNext" },
-        STOP: { action: "key", key: "MediaStop" },
-        RECORD: { action: "key", key: "MediaRecord" },
-        MENU: { action: "key", key: "ContextMenu" },
-        VOLUME_UP: { action: "pass" },
-        VOLUME_DOWN: { action: "pass" },
-        MUTE: { action: "pass" },
-      },
-      ...extra,
-    },
-  });
-  const sensors = LAB_KEYS.map((k) => new uc.Sensor("pc_lab_" + k, { en: "PC Lab " + k }, {
-    deviceClass: uc.SensorDeviceClasses.Custom,
-    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: labLast[k] || "-" },
-  }));
-  const kblab = new uc.Webview("pc_kblab", { en: "Keyboard Lab" }, {
-    attributes: { state: "ON" },
-    options: {
-      url: `http://${PAGE_HOST}:${PAGE_PORT}/kblab`,
-      cookies: [{ name: "tpk", value: cfg.page_token, http_only: true, path: "/" }],
-      background_color: "#0B0D12", zoom: 100, show_navigation: false,
-      buttons: { VOLUME_UP: { action: "pass" }, VOLUME_DOWN: { action: "pass" }, MUTE: { action: "pass" } },
-    },
-  });
-  // The PC helper's token, so the helper script can be set up from here. It only allows focus reports.
-  const evSensor = new uc.Sensor("pc_lab_log", { en: "PC Lab log" }, {
-    deviceClass: uc.SensorDeviceClasses.Custom,
-    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ") || "-" },
-  });
-  const agent = new uc.Sensor("pc_lab_agent", { en: "PC Lab helper token" }, {
-    deviceClass: uc.SensorDeviceClasses.Custom,
-    attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: cfg.agent_token },
-  });
-  // A second copy with the device state API, separate in case the firmware refuses the option.
-  return [page("pc_lab", "PC Lab", {}), page("pc_lab_dev", "PC Lab (device API)", { device_api: true }), kblab, agent, evSensor, ...sensors];
+// Entity ids are kept from 1.6.x (pc_lab_*), so remotes that already have them keep them.
+function infoEntities() {
+  return [
+    new uc.Sensor("pc_lab_log", { en: "PC Trackpad log" }, {
+      deviceClass: uc.SensorDeviceClasses.Custom,
+      attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ") || "-" },
+    }),
+    // the PC helper's token, so the helper can be set up later too; it only allows focus reports
+    new uc.Sensor("pc_lab_agent", { en: "PC helper token" }, {
+      deviceClass: uc.SensorDeviceClasses.Custom,
+      attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: cfg.agent_token },
+    }),
+  ];
 }
 
 // ---------------------------------------------------------------- UC integration
@@ -486,7 +403,6 @@ function helperScreen() {
 async function setupHandler(msg) {
   if (msg instanceof uc.UserDataResponse) return new uc.SetupComplete();
   if (!(msg instanceof uc.DriverSetupRequest)) return new uc.SetupComplete();
-  cfg.labs = String(msg.setupData.labs) === "true";
   const pin = String(msg.setupData.pin || "").trim();
   const ent = String(msg.setupData.bt_entity || "").trim();
   if (ent) cfg.bt_entity = ent;
@@ -506,7 +422,7 @@ async function setupHandler(msg) {
     driver.addAvailableEntity(webviewEntity());
     driver.addAvailableEntity(keyboardEntity());
     for (const e of scrollEntities()) driver.addAvailableEntity(e);
-    if (cfg.labs) for (const e of labEntities()) driver.addAvailableEntity(e);
+    for (const e of infoEntities()) driver.addAvailableEntity(e);
     saveCfg();
     return helperScreen();
   } catch (e) {
@@ -520,7 +436,7 @@ driver.init(path.join(__dirname, "driver.json"), setupHandler);
 if (cfg.api_key) {
   driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
   for (const e of scrollEntities()) driver.addAvailableEntity(e);
-  if (cfg.labs) for (const e of labEntities()) driver.addAvailableEntity(e);
+  for (const e of infoEntities()) driver.addAvailableEntity(e);
 }
 driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });

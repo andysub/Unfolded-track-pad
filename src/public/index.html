@@ -14,6 +14,11 @@
   #dot { width:8px; height:8px; border-radius:50%; background:#666; flex:none; }
   #dot.ok { background:#3ccf7a; } #dot.wait { background:#e5a83b; } #dot.err { background:#e5533b; }
   #note { color:#e5a83b; margin-left:auto; }
+  /* not connected: the whole pad turns red until the link is back */
+  body.offline { --accent:#e5533b; }
+  body.offline #pad, body.offline #strip { background-color:#1c1114; border-color:rgba(229,83,59,.55); }
+  body.offline #status { color:#ff8a78; }
+  body.offline #dot { background:#e5533b; } body.offline #modes button.on { background:#3a1518; }
   #note:empty { display:none; }
   #main { flex:1; display:flex; gap:8px; min-height:60px; }
   #pad, #strip { background:var(--pad); border:1px solid var(--line); border-radius:18px; touch-action:none; position:relative; }
@@ -98,27 +103,56 @@
   // ("/type"). The remote only shows its own keyboard in full screen, so typing lives there.
   const FULL = location.pathname === "/type";
   document.body.classList.toggle("full", FULL);
-  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk";
+  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", ACC = "0,140,255";
   const $ = (id) => document.getElementById(id);
   const dot = $("dot"), stxt = $("stxt"), note = $("note"), field = $("field");
 
+  // Link health. Not connected (page <-> integration, or the PC over Bluetooth) turns the pad red
+  // with what is wrong. A heartbeat catches a link that died while the remote slept: no answer
+  // within 3.5 s and the page reconnects at once instead of dropping taps into a dead socket.
+  let offT = null, lastPong = 0, pendingKb = 0;
+  function setOffline(on) { document.body.classList.toggle("offline", on); ACC = on ? "229,83,59" : "0,140,255"; try { kick(); } catch (_) {} }
+  function link(ok, now) {
+    clearTimeout(offT);
+    if (ok) setOffline(false); else if (now) setOffline(true); else offT = setTimeout(() => setOffline(true), 800);
+  }
   function status(s) {
-    stxt.textContent = s === "ready" ? "PC ready (Bluetooth)" : s === "idle" ? "Connecting…" :
+    const ok = s === "ready", err = s.startsWith("error");
+    stxt.textContent = ok ? "PC ready (Bluetooth)" : s === "idle" ? "Reconnecting…" :
       s === "error: key" ? "API key not accepted – re-run the integration setup" :
-      s.startsWith("error") ? "PC not reachable – is Bluetooth connected?" : s;
-    dot.className = s === "ready" ? "ok" : s.startsWith("error") ? "err" : "wait";
+      err ? "PC not reachable – is Bluetooth connected?" : s;
+    dot.className = ok ? "ok" : err ? "err" : "wait";
+    link(ok, err);
+    if (ok && pendingKb) { if (performance.now() - pendingKb < 15000) send({ t: "open_kb" }); pendingKb = 0; }
   }
   function connect() {
-    ws = new WebSocket("ws://" + location.host + "/ws?p=" + (FULL ? "type" : "panel"));
-    ws.onmessage = (e) => { try {
+    const sock = new WebSocket("ws://" + location.host + "/ws?p=" + (FULL ? "type" : "panel"));
+    ws = sock; lastPong = performance.now();
+    sock.onmessage = (e) => { try {
       const m = JSON.parse(e.data);
+      lastPong = performance.now();
       if (m.t === "status") status(m.s);
       else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + layout.toUpperCase();
       else if (m.t === "caret") pcFocus(m);
     } catch (_) {} };
-    ws.onclose = () => { status("idle"); setTimeout(connect, 1000); };
+    sock.onclose = () => { if (ws !== sock) return; status("idle"); setTimeout(connect, 1000); };
   }
+  function reconnectNow() {
+    const old = ws; ws = null; status("idle");
+    if (old) { old.onclose = null; old.onmessage = null; try { old.close(); } catch (_) {} }
+    connect();
+  }
+  setInterval(() => {
+    if (!ws || ws.readyState !== 1) return;
+    if (performance.now() - lastPong > 3500) { reconnectNow(); return; }
+    try { ws.send('{"t":"ping"}'); } catch (_) {}
+  }, 1000);
+  // Back from sleep: check the link straight away (an unanswered check reconnects within ~1 s).
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !ws || ws.readyState !== 1) return;
+    lastPong = Math.min(lastPong, performance.now() - 2500); try { ws.send('{"t":"ping"}'); } catch (_) {}
+  });
   const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
   connect();
 
@@ -193,10 +227,10 @@
     let busy = false;
     if (mode === "circle") {                                   // the wheel
       const R = Math.min(w, h) * 0.3, mx = w / 2, my = h / 2;
-      cx2.lineWidth = 2; cx2.strokeStyle = "rgba(0,140,255," + (0.18 + fx.ringFlash * 0.5) + ")";
+      cx2.lineWidth = 2; cx2.strokeStyle = "rgba(" + ACC + "," + (0.18 + fx.ringFlash * 0.5) + ")";
       cx2.beginPath(); cx2.arc(mx, my, R, 0, Math.PI * 2); cx2.stroke();
       if (fx.finger) {
-        const a = fx.ring; cx2.fillStyle = "rgba(0,140,255,0.9)";
+        const a = fx.ring; cx2.fillStyle = "rgba(" + ACC + ",0.9)";
         cx2.beginPath(); cx2.arc(mx + Math.cos(a) * R, my + Math.sin(a) * R, 5, 0, Math.PI * 2); cx2.fill();
       }
       if (fx.ringFlash > 0.01) { fx.ringFlash *= 0.85; busy = true; }
@@ -208,7 +242,7 @@
       cx2.lineCap = "round"; cx2.lineJoin = "round";
       for (let i = 1; i < fx.trail.length; i++) {
         const a = fx.trail[i - 1], b = fx.trail[i], k = 1 - (now - b.t) / 260;
-        cx2.strokeStyle = "rgba(0,140,255," + (0.45 * k) + ")"; cx2.lineWidth = 2 + 6 * k;
+        cx2.strokeStyle = "rgba(" + ACC + "," + (0.45 * k) + ")"; cx2.lineWidth = 2 + 6 * k;
         cx2.beginPath(); cx2.moveTo(a.x, a.y); cx2.lineTo(b.x, b.y); cx2.stroke();
       }
       busy = true;
@@ -216,13 +250,13 @@
     // finger glow
     if (fx.finger) {
       const f = fx.finger, gr = cx2.createRadialGradient(f.x, f.y, 0, f.x, f.y, 46);
-      gr.addColorStop(0, shiftHeld ? "rgba(229,168,59,0.35)" : "rgba(0,140,255,0.30)"); gr.addColorStop(1, "rgba(0,140,255,0)");
+      gr.addColorStop(0, shiftHeld ? "rgba(229,168,59,0.35)" : "rgba(" + ACC + ",0.30)"); gr.addColorStop(1, "rgba(" + ACC + ",0)");
       cx2.fillStyle = gr; cx2.beginPath(); cx2.arc(f.x, f.y, 46, 0, Math.PI * 2); cx2.fill(); busy = true;
     }
     // ripples
     fx.ripples = fx.ripples.filter((r) => now - r.t < 380);
     for (const r of fx.ripples) {
-      const k = (now - r.t) / 380; cx2.strokeStyle = (r.c || "rgba(0,140,255,") + (0.6 * (1 - k)) + ")"; cx2.lineWidth = 2;
+      const k = (now - r.t) / 380; cx2.strokeStyle = (r.c || "rgba(" + ACC + ",") + (0.6 * (1 - k)) + ")"; cx2.lineWidth = 2;
       cx2.beginPath(); cx2.arc(r.x, r.y, 8 + 34 * k, 0, Math.PI * 2); cx2.stroke(); busy = true;
     }
     // swipe arrows: a chevron that slides out from the middle
@@ -237,7 +271,7 @@
   }
   function drawIdleRing() {
     const w = cv.width / (devicePixelRatio || 1), h = cv.height / (devicePixelRatio || 1), R = Math.min(w, h) * 0.3;
-    cx2.clearRect(0, 0, w, h); cx2.lineWidth = 2; cx2.strokeStyle = "rgba(0,140,255,0.18)";
+    cx2.clearRect(0, 0, w, h); cx2.lineWidth = 2; cx2.strokeStyle = "rgba(" + ACC + ",0.18)";
     cx2.beginPath(); cx2.arc(w / 2, h / 2, R, 0, Math.PI * 2); cx2.stroke();
   }
   const ripple = (x, y, c) => { const p = local(x, y); fx.ripples.push({ x: p.x, y: p.y, t: performance.now(), c }); kick(); };
@@ -348,7 +382,15 @@
   // Buttons act on pointerdown and cancel it, so they never take the focus from the text box.
   function press(b, fn) { b.addEventListener("pointerdown", (e) => { e.preventDefault(); fn(); }); }
   document.querySelectorAll("button[data-a]").forEach((b) => press(b, () => send({ t: "a", n: b.dataset.a })));
-  press($("typeBtn"), () => send({ t: "open_kb" }));
+  // Type while the link is down: remember the tap and open the keyboard once it is back (15 s).
+  press($("typeBtn"), () => {
+    // the link answers every second: silent for 1.5 s means it died (e.g. the remote just woke)
+    const fresh = ws && ws.readyState === 1 && performance.now() - lastPong < 1500 && !document.body.classList.contains("offline");
+    if (fresh) { send({ t: "open_kb" }); return; }
+    pendingKb = performance.now();
+    if (ws && ws.readyState === 1 && performance.now() - lastPong >= 1500) reconnectNow();
+    stxt.textContent = "Reconnecting… the keyboard opens when the link is back";
+  });
 
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";

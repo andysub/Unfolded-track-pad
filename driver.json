@@ -1,6 +1,6 @@
 {
   "driver_id": "pc_trackpad",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "min_core_api": "0.20.0",
   "name": {
     "en": "PC Trackpad"
@@ -13,7 +13,7 @@
     "url": "https://github.com/andysub"
   },
   "home_page": "https://github.com/andysub/Unfolded-track-pad",
-  "release_date": "2026-12-15",
+  "release_date": "2026-12-17",
   "setup_data_schema": {
     "title": {
       "en": "PC Trackpad"
@@ -51,30 +51,6 @@
         "field": {
           "text": {
             "value": "uc_bt.main.profile1"
-          }
-        }
-      },
-      {
-        "id": "labs_info",
-        "label": {
-          "en": "Labs"
-        },
-        "field": {
-          "label": {
-            "value": {
-              "en": "Optional: test pages that report what the remote's web view can do (touch, buttons, keyboard) plus report sensors. Leave off unless you want to experiment."
-            }
-          }
-        }
-      },
-      {
-        "id": "labs",
-        "label": {
-          "en": "Developer labs"
-        },
-        "field": {
-          "checkbox": {
-            "value": false
           }
         }
       }

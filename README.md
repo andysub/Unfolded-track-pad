@@ -32,6 +32,8 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
   so the integration maps characters for the layout Windows uses.
 - **Physical buttons** – the d-pad and OK send arrow keys and Enter to the PC; volume buttons stay with
   your AV receiver.
+- **Connection at a glance** – the pad turns red with "Reconnecting…" while it isn't connected, and
+  reconnects within a second after the remote wakes up.
 - Works with any OS that accepts a Bluetooth keyboard/mouse (developed on Windows 11).
 
 ## Requirements
@@ -51,10 +53,10 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
    - the **web configurator PIN** – the integration uses it once to create its own API key named
      "PC Trackpad" and does **not** store the PIN. If the remote asks you to approve the key, accept it.
    - the Bluetooth profile entity (default `uc_bt.main.profile1`).
-   - optionally tick **Developer labs** (see below).
 4. The last setup screen shows the **PC helper token** for one-tap typing – copy it if you want the helper.
 5. Add the entities it offers: **PC Trackpad** (web view), **PC Keyboard** (the full-screen trackpad with
-   typing) and, if you like, **PC Scroll** for the touch slider.
+   typing) and, if you like, **PC Scroll** for the touch slider. *PC Trackpad log* and *PC helper token*
+   are optional sensors for troubleshooting and for setting up the helper later.
 6. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button that runs
    `webview.open` on *PC Keyboard*. The full-screen view is the one to use for typing and CH-hold scrolling.
 
@@ -73,12 +75,6 @@ The helper uses Windows UI Automation to check four times a second which control
 and reports changes (control type, name, app) to the integration on your network. Its token can only do
 that: it can't type, click or open anything else. Chrome, Edge, Electron apps (Discord, Slack, …) and
 Windows' own text boxes are recognised; most games aren't.
-
-### Developer labs (optional)
-
-Ticking *Developer labs* during setup adds test pages: **PC Lab** (a probe of what the web view can do –
-touch points, buttons as key events, motion, vibration, WebGL, battery – and a gesture lab) and
-**Keyboard Lab** (when the remote's keyboard appears). Results are reported on "PC Lab …" sensors.
 
 ### Updating
 
@@ -118,6 +114,9 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 ## Troubleshooting
 
+- **The pad is red.** The page has lost its link to the integration (for example right after the remote
+  woke up) or the PC isn't reachable over Bluetooth – the status line says which. It reconnects by itself;
+  a tap on *Type* while it's red opens the keyboard as soon as the link is back.
 - **The pointer jumps back or moves erratically.** Restart the remote – a stuck touch state on the remote
   once reported bogus touch positions. The trackpad also ignores touch reports that jump further than a
   finger can move between two events.

@@ -165,6 +165,7 @@ function authorised(req) {
 const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/caret") return caretRequest(req, res);
+  if (req.method === "GET" && req.url === "/log") return logRequest(req, res);
   if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
   if (req.url === "/" || req.url.startsWith("/?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
@@ -199,10 +200,16 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "s") hid.wheel(num(m.n));
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) hid.cmd(ACTIONS[m.n]);
     else if (m.t === "open_kb") openKeyboard();
+    else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
     else if (m.t === "txt" && typeof m.s === "string") {
-      const { cmds, skipped } = textToCommands(m.s.slice(0, 200), cfg.layout);
+      const { cmds, skipped, skippedChars } = textToCommands(m.s.slice(0, 200), cfg.layout);
       hid.type(cmds);
-      if (skipped) ws.send(JSON.stringify({ t: "skipped", n: skipped }));
+      if (skipped) {
+        ws.send(JSON.stringify({ t: "skipped", n: skipped }));
+        // the code points show which character the keyboard really sent (e.g. an unusual space)
+        evlog("skipped in", cfg.layout.toUpperCase() + ":", [...new Set(skippedChars)].slice(0, 6)
+          .map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" "));
+      }
     } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
       cfg.layout = m.v; saveCfg();
       for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
@@ -315,21 +322,44 @@ function scrollEntities() {
 }
 
 // ---------------------------------------------------------------- log and helper token
-// A short log kept by the integration itself (shown on the "PC Trackpad log" sensor): pages
-// opening and closing, PC text focus, keyboard requests. Enough to see where something stopped.
-const evLines = [];
+// A log kept by the integration itself: pages opening and closing, keyboard tests, skipped
+// characters, firmware, and the PC's text focus. The "PC Trackpad log" sensor shows the newest
+// 30 events plus only the last 3 PC focus changes (they come often and would push everything
+// else out). The full history, the last 300 lines, can be read with the helper token:
+//   GET http://<remote>:10778/log   header X-Agent-Token: <token>
+const evLines = [], pcLines = [], evAll = [];
+const EV_SHOWN = 30, PC_SHOWN = 3, EV_KEPT = 300;
+const evText = () => [...evLines, ...pcLines].sort((a, b) => b.at - a.at).map((l) => l.s);
 function evlog(...a) {
-  const t = new Date().toTimeString().slice(0, 8);
-  evLines.unshift(t + " " + a.join(" ")); evLines.length = Math.min(evLines.length, 14);
+  const now = new Date(), s = now.toTimeString().slice(0, 8) + " " + a.join(" ");
+  const pc = a[0] === "PC";
+  const list = pc ? pcLines : evLines;
+  list.unshift({ s, at: now.getTime() }); list.length = Math.min(list.length, pc ? PC_SHOWN : EV_SHOWN);
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  evAll.unshift(day + " " + s); evAll.length = Math.min(evAll.length, EV_KEPT);
   LOG("ev", a.join(" "));
-  driver.updateEntityAttributes("pc_lab_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ").slice(0, 1500) });
+  driver.updateEntityAttributes("pc_lab_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evText().join(" | ").slice(0, 4000) });
+}
+function logRequest(req, res) {
+  if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
+  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(evAll.join("\n") + "\n");
+}
+// Notes from the page (keyboard focus): printable text only, short, at most 40 a minute.
+let pageLogs = [];
+function pageLog(s) {
+  const now = Date.now();
+  pageLogs = pageLogs.filter((t) => now - t < 60000);
+  if (pageLogs.length >= 40) return;
+  pageLogs.push(now);
+  evlog("page:", s.replace(/[^\x20-\x7E\u2190-\u21FF]/g, "").slice(0, 120));
 }
 // Entity ids are kept from 1.6.x (pc_lab_*), so remotes that already have them keep them.
 function infoEntities() {
   return [
     new uc.Sensor("pc_lab_log", { en: "PC Trackpad log" }, {
       deviceClass: uc.SensorDeviceClasses.Custom,
-      attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evLines.join(" | ") || "-" },
+      attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evText().join(" | ") || "-" },
     }),
     // the PC helper's token, so the helper can be set up later too; it only allows focus reports
     new uc.Sensor("pc_lab_agent", { en: "PC helper token" }, {
@@ -340,6 +370,29 @@ function infoEntities() {
 }
 
 // ---------------------------------------------------------------- UC integration
+// Firmware 2.15 lets a full-screen web page have the HOME button (press and hold HOME still goes
+// home). Older firmware has HOME fixed, so it's only handed over once the firmware is known to be new enough.
+let homeToPage = false;
+const HOME_BUTTON = { HOME: { action: "key", key: "BrowserHome" } };
+function verAtLeast(v, min) {
+  const a = String(v || "").split(/[.-]/).map((x) => parseInt(x, 10) || 0), b = min.split(".").map(Number);
+  for (let i = 0; i < b.length; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; }
+  return true;
+}
+async function checkFirmware() {
+  try {
+    const r = await core("GET", "/pub/version");
+    const os = r.json && (r.json.os || r.json.version);
+    if (!os) { evlog("firmware version unknown (" + r.status + "), HOME stays with the remote"); return; }
+    const want = verAtLeast(os, "2.15.0");
+    if (want !== homeToPage) {
+      homeToPage = want;
+      driver.updateAvailableEntity(webviewEntity()); driver.updateAvailableEntity(keyboardEntity());
+    }
+    evlog("firmware", os + (homeToPage ? ": HOME goes to the page" : ": HOME stays with the remote"));
+  } catch (e) { evlog("firmware check failed:", e.message); }
+}
+
 function keyboardEntity() {
   return new uc.Webview("pc_keyboard", { en: "PC Keyboard" }, {
     icon: "uc:keyboard",
@@ -357,6 +410,7 @@ function keyboardEntity() {
         VOLUME_UP: { action: "pass" },
         VOLUME_DOWN: { action: "pass" },
         MUTE: { action: "pass" },
+        ...(homeToPage ? HOME_BUTTON : {}),
       },
     },
   });
@@ -381,6 +435,7 @@ function webviewEntity() {
         VOLUME_UP: { action: "pass" },
         VOLUME_DOWN: { action: "pass" },
         MUTE: { action: "pass" },
+        ...(homeToPage ? HOME_BUTTON : {}),
       },
     },
   });
@@ -438,6 +493,9 @@ if (cfg.api_key) {
   for (const e of scrollEntities()) driver.addAvailableEntity(e);
   for (const e of infoEntities()) driver.addAvailableEntity(e);
 }
-driver.on(uc.Events.Connect, async () => { await driver.setDeviceState(uc.DeviceStates.Connected); });
+driver.on(uc.Events.Connect, async () => {
+  await driver.setDeviceState(uc.DeviceStates.Connected);
+  if (cfg.api_key) checkFirmware();   // again on every connect: the firmware may have been updated
+});
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });
 server.listen(PAGE_PORT, "0.0.0.0", () => LOG("trackpad page on port", PAGE_PORT));

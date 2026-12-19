@@ -286,12 +286,15 @@
     navigator.wakeLock.request("screen").then((w) => { wake = w; w.addEventListener("release", () => { wake = null; }); }).catch(() => {});
   }
 
-  // --- CH+ / CH− held = scroll while sliding (full screen sends them as keys)
+  // --- CH+ / CH− held = scroll while sliding up/down, zoom (Ctrl +/−) while sliding sideways
+  // (full screen sends them as keys). The Remote 3 screen only reports one finger, so this stands
+  // in for pinch-to-zoom. The direction is locked by the first ~14 px of each slide.
+  const ZOOM_PX = 40;
   let shiftHeld = null;
   function chKey(e, down) {
     if (e.key !== "ChannelUp" && e.key !== "ChannelDown") return false;
     const now = performance.now();
-    if (down) { if (!shiftHeld) { shiftHeld = { key: e.key, t0: now, used: false }; pad.classList.add("shift"); } shiftHeld.last = now; }
+    if (down) { if (!shiftHeld) { shiftHeld = { key: e.key, t0: now, used: false, axis: null, ax: 0, ay: 0, zx: 0 }; pad.classList.add("shift"); } shiftHeld.last = now; }
     else if (shiftHeld) {
       if (!shiftHeld.used && now - shiftHeld.t0 < 400) send({ t: "s", n: e.key === "ChannelUp" ? 3 : -3 });
       shiftHeld = null; pad.classList.remove("shift");
@@ -307,6 +310,7 @@
     if (g) return;
     e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {}
     keepAwake();
+    if (shiftHeld) { shiftHeld.axis = null; shiftHeld.ax = shiftHeld.ay = shiftHeld.zx = 0; }   // each slide picks its own direction
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), travel: 0, held: false,
       dir: null, turned: 0, swipe: null, lastMove: performance.now() };
     pad.classList.add("active");
@@ -329,7 +333,21 @@
     if (Math.hypot(dx, dy) > 90 || backToStart) return;
     g.travel += Math.abs(dx) + Math.abs(dy);
     const p = local(g.x, g.y); fx.finger = p; fx.trail.push({ x: p.x, y: p.y, t: now }); kick();
-    if (shiftHeld) { shiftHeld.used = true; accS -= dy; return; }
+    if (shiftHeld) {
+      shiftHeld.used = true;
+      if (!shiftHeld.axis) {
+        shiftHeld.ax += Math.abs(dx); shiftHeld.ay += Math.abs(dy);
+        if (shiftHeld.ax + shiftHeld.ay > 14) shiftHeld.axis = shiftHeld.ax > shiftHeld.ay * 1.3 ? "zoom" : "scroll";
+        return;
+      }
+      if (shiftHeld.axis === "scroll") { accS -= dy; return; }
+      shiftHeld.zx += dx;                                       // right = zoom in, left = zoom out
+      while (Math.abs(shiftHeld.zx) >= ZOOM_PX) {
+        const zin = shiftHeld.zx > 0; shiftHeld.zx -= zin ? ZOOM_PX : -ZOOM_PX;
+        send({ t: "a", n: zin ? "ZOOMIN" : "ZOOMOUT" }); ripple(g.x, g.y, zin ? "rgba(60,207,122," : "rgba(229,168,59,");
+      }
+      return;
+    }
     if (mode === "pointer") {
       const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
       accX += dx * f; accY += dy * f;
@@ -397,9 +415,14 @@
   const resetField = () => { field.value = ""; prev = ""; note.textContent = ""; };
   // Whatever changed in the box is replayed on the PC: deletions as Backspace, new text as key
   // presses. This also copes with the remote keyboard's corrections and suggestions.
+  // The remote's text box enters a typed space as a non-breaking space and swaps it for a normal one
+  // as soon as the next character follows. Both count as the same space here, so that swap no
+  // longer sends Backspace + space again for every space (fewer key presses over Bluetooth).
+  const SPACES = /[\u00A0\u2007\u2009\u200A\u202F\u205F\u3000]/g;
   function sync() {
-    const now = field.value.replace(/\n/g, "");
-    if (now !== field.value) field.value = now;
+    const raw = field.value.replace(/\n/g, "");
+    if (raw !== field.value) field.value = raw;
+    const now = raw.replace(SPACES, " ");
     let p = 0; const n = Math.min(prev.length, now.length);
     while (p < n && prev[p] === now[p]) p++;
     for (let i = 0; i < prev.length - p; i++) send({ t: "a", n: "BACKSPACE" });
@@ -408,6 +431,7 @@
     field.scrollLeft = field.scrollWidth;
   }
   field.addEventListener("input", () => { note.textContent = ""; sync(); });
+
   field.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); send({ t: "a", n: "ENTER" }); resetField(); }
     else if (e.key === "Backspace" && field.value === "") { e.preventDefault(); send({ t: "a", n: "BACKSPACE" }); }
@@ -425,8 +449,8 @@
   });
   // ---------------------------------------------------------------- one-tap typing + auto-hide
   // The optional PC helper reports when a text field on the PC gets or loses the focus. The remote
-  // only opens its keyboard for a tap on the text box, so: PC text field focused -> the type bar
-  // shows and glows, one tap types; PC focus leaves the text field -> the keyboard closes.
+  // opens its keyboard for a tap on the text box (or HOME on firmware 2.15+), so: PC text field
+  // focused -> the type bar shows and glows, one tap types; PC focus leaves the field -> the keyboard closes.
   let hideT = null;
   function pcFocus(m) {
     document.body.classList.add("helper");
@@ -447,14 +471,55 @@
   }
   // A tap on an already focused box may not bring the keyboard back: drop the focus first, so the
   // tap focuses it again itself.
-  field.addEventListener("pointerdown", () => { if (document.activeElement === field && FULL) field.blur(); });
+  let lastFieldTap = 0;
+  field.addEventListener("pointerdown", () => { lastFieldTap = performance.now(); if (document.activeElement === field && FULL) field.blur(); });
+
+  // ---------------------------------------------------------------- keyboard log
+  // Every focus of the box is logged with where it came from (tap, HOME or a button such as OK),
+  // and the first text typed after it shows the keyboard was up. Nothing typed is logged. Read it on
+  // the "PC Trackpad log" sensor.
+  const plog = (s) => send({ t: "log", s });
+  let focusSrc = null, typedSinceFocus = false, lastH = innerHeight;
+  field.addEventListener("focus", () => {
+    const now = performance.now();
+    focusSrc = now - lastFieldTap < 800 ? "tap" : now - lastHome < 800 ? "HOME" : "button/OK";
+    typedSinceFocus = false;
+    if (FULL) plog("box focus via " + focusSrc + (document.body.classList.contains("pctext") ? " (PC text field)" : ""));
+  });
+  field.addEventListener("input", () => {
+    if (FULL && !typedSinceFocus && focusSrc) { typedSinceFocus = true; plog("keyboard was up: typed after focus via " + focusSrc); }
+  });
+  field.addEventListener("blur", () => { if (FULL && focusSrc) plog("box blur" + (typedSinceFocus ? "" : " (nothing typed)")); focusSrc = null; });
+  // If the keyboard resizes the web view rather than covering it, this shows it.
+  addEventListener("resize", () => {
+    if (FULL && Math.abs(innerHeight - lastH) > 40) plog("view height " + lastH + "→" + innerHeight + (document.activeElement === field ? " (box focused)" : ""));
+    lastH = innerHeight;
+  });
+
+  // HOME (firmware 2.15+, when the integration hands it to the page) toggles the keyboard: it
+  // focuses the text box from inside the button's own key event, which counts as a user action,
+  // and closes it again while typing. Press and hold HOME still goes to the remote's home screen.
+  let lastHome = 0;
+  function homeKey(e) {
+    if (e.key !== "BrowserHome" && e.key !== "GoHome") return false;
+    e.preventDefault();
+    if (e.repeat) return true;
+    if (document.activeElement === field) { field.blur(); plog("HOME: keyboard closed"); return true; }
+    if (!FULL) return true;
+    document.body.classList.add("typing");                  // the type bar may be hidden: show it first
+    lastHome = performance.now();
+    field.focus({ preventScroll: true });
+    try { field.click(); } catch (_) {}
+    if (document.activeElement !== field) { document.body.classList.remove("typing"); plog("HOME: box would not take the focus"); }
+    return true;
+  }
   if (FULL) {
     document.addEventListener("visibilitychange", () => { if (!document.hidden) resetField(); });
   }
 
   // Physical d-pad and OK, when the page gets them as keys, go to the PC.
   const KEYS = { ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Enter: "ENTER", Escape: "ESC" };
-  addEventListener("keydown", (e) => { if (chKey(e, true)) return; const n = KEYS[e.key]; if (n) { send({ t: "a", n }); e.preventDefault(); } });
+  addEventListener("keydown", (e) => { if (homeKey(e) || chKey(e, true)) return; const n = KEYS[e.key]; if (n) { send({ t: "a", n }); e.preventDefault(); } });
   addEventListener("keyup", (e) => { chKey(e, false); });
   document.addEventListener("touchmove", (e) => { if (e.target !== field) e.preventDefault(); }, { passive: false });
 })();

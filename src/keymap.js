@@ -71,16 +71,27 @@ function ch() { // Swiss German (QWERTZ)
 
 const LAYOUTS = { us: us(), uk: uk(), ch: ch() };
 
-// Returns { cmds, skipped } for a string; characters the layout cannot type are skipped.
+// On-screen keyboards and autocorrect like to insert look-alikes: non-breaking and thin spaces,
+// curly quotes, dashes, an ellipsis. They are typed as their plain versions.
+const LOOKALIKES = {
+  "\u00A0": " ", "\u2007": " ", "\u2009": " ", "\u200A": " ", "\u202F": " ", "\u205F": " ", "\u3000": " ",
+  "\u2018": "'", "\u2019": "'", "\u201A": "'", "\u2032": "'", "\u201C": "\"", "\u201D": "\"", "\u201E": "\"", "\u2033": "\"",
+  "\u2013": "-", "\u2014": "-", "\u2212": "-", "\u2026": "...",
+};
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;   // zero-width characters: dropped
+
+// Returns { cmds, skipped, skippedChars } for a string; characters the layout cannot type are skipped.
 function textToCommands(text, layout) {
   const map = LAYOUTS[layout] || LAYOUTS.us;
-  const cmds = []; let skipped = 0;
-  for (const raw of String(text).normalize("NFC")) {
-    const c = raw === "\r" ? "\n" : raw;
-    const k = map[c];
-    if (k) cmds.push(...k); else skipped++;
+  const cmds = []; let skipped = 0; const skippedChars = [];
+  for (const raw0 of String(text).normalize("NFC").replace(INVISIBLE, "")) {
+    for (const raw of LOOKALIKES[raw0] || raw0) {
+      const c = raw === "\r" ? "\n" : raw;
+      const k = map[c];
+      if (k) cmds.push(...k); else { skipped++; skippedChars.push(c); }
+    }
   }
-  return { cmds, skipped };
+  return { cmds, skipped, skippedChars };
 }
 
 module.exports = { LAYOUTS, textToCommands };

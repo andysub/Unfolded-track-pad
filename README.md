@@ -18,6 +18,13 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
 - **Scroll strip** on the right edge, and **hold CH+ or CH− while sliding** to scroll in any mode
   (full-screen view); a short press scrolls three notches.
+- **Zoom without pinching** – hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
+  (Ctrl + / Ctrl − on the PC). Each slide picks scroll or zoom by its first movement.
+- **HOME opens the keyboard** (firmware 2.15 or later, full-screen view) – a short press opens the
+  remote's keyboard on the type bar, a second press closes it. Press and hold HOME still goes to the
+  home screen. The integration checks the firmware and only takes HOME over on 2.15+.
+- **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
+  dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.
 - **Touch slider scrolling** – point the Remote 3's touch slider at the *PC Scroll* entity.
 - Subtle visuals: a glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring.
 - **Typing with the remote's keyboard** – open the full-screen view and tap the text box; whatever you type,
@@ -38,7 +45,7 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
 
 ## Requirements
 
-- Unfolded Circle **Remote 3** with firmware that supports **web views** (tested on 2.14 beta) and
+- Unfolded Circle **Remote 3** with firmware that supports **web views** (tested on 2.14 and 2.15 beta) and
   custom integrations.
 - The remote paired with your PC as a **Bluetooth peripheral** (Remote settings → Bluetooth → add a device
   profile, then pair it from the PC). Note the entity id of the profile, normally `uc_bt.main.profile1`.
@@ -107,12 +114,20 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   scroll strip, CH-hold scrolling and Circle mode instead of two-finger gestures.
 - No click-and-drag (the Bluetooth API sends clicks, not button down/up).
 - Characters that the selected keyboard layout can't produce are skipped (the page tells you how many).
-- The remote won't pop its keyboard up by itself (a page can't focus it without a tap); with the helper,
-  one tap on the type bar opens it, and it closes by itself when the PC leaves the text field.
+- The remote won't pop its keyboard up by itself (a page can't open it without a tap or a button press):
+  on firmware 2.15+ HOME opens it, otherwise one tap on the type bar does; with the helper it closes by
+  itself when the PC leaves the text field.
 - Physical buttons only reach the page in the full-screen view; in the small panel the activity's own
   button mapping applies.
 
 ## Troubleshooting
+
+- **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it
+  came from – `via tap`, `via HOME`, `via button/OK` – skipped characters with their code points, firmware)
+  plus the last 3 PC focus changes (app and the label of the focused field; nothing you type is logged).
+  The full history (last 300 lines) is at
+  `http://<remote-ip>:10778/log` with the header `X-Agent-Token: <PC helper token>`, e.g.
+  `curl.exe -H "X-Agent-Token: <token>" http://<remote-ip>:10778/log`.
 
 - **The pad is red.** The page has lost its link to the integration (for example right after the remote
   woke up) or the PC isn't reachable over Bluetooth – the status line says which. It reconnects by itself;

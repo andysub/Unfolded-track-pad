@@ -6,7 +6,8 @@
   "main": "src/driver.js",
   "license": "MIT",
   "scripts": {
-    "build": "bash build.sh"
+    "build": "bash build.sh",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
     "@unfoldedcircle/integration-api": "0.6.0",
@@ -14,5 +15,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

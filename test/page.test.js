@@ -1,0 +1,62 @@
+"use strict";
+// Drives the real page in Chrome, the way a finger and the remote's keyboard would.
+const test = require("node:test"), assert = require("node:assert/strict");
+const { chromium } = require("playwright-core");
+const { start, helper, sleep, COOKIE, PORT } = require("./helpers");
+
+async function withPage(fn, { path = "/type", drag = false } = {}) {
+  const app = await start(); const h = drag ? helper(app) : null; if (h) await sleep(200);
+  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ["--no-sandbox"] } : { channel: "chrome" });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 480, height: 850 } });
+    await ctx.addCookies([{ name: "tpk", value: COOKIE, domain: "127.0.0.1", path: "/" }]);
+    const p = await ctx.newPage(), errors = []; p.on("pageerror", (e) => errors.push(String(e)));
+    await p.goto(`http://127.0.0.1:${PORT}${path}`); await sleep(500);
+    const cdp = await ctx.newCDPSession(p);
+    p.key = async (k) => { for (const type of ["rawKeyDown", "keyUp"]) await cdp.send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: 172 }); };
+    p.box = (v) => p.evaluate((s) => { const f = document.getElementById("field"); f.value = s; f.dispatchEvent(new InputEvent("input", { inputType: "insertText" })); }, v);
+    p.slide = async (dx, dy, { hold = 0, up = true } = {}) => {
+      const b = await p.locator("#pad").boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await p.mouse.move(x, y); await p.mouse.down(); if (hold) await sleep(hold);
+      for (let i = 1; i <= 15; i++) { await p.mouse.move(x + dx * i / 15, y + dy * i / 15); await sleep(15); }
+      if (up) await p.mouse.up();
+    };
+    await fn(p, app, h); assert.deepEqual(errors, []);
+  } finally { if (h) h.stopped = true; await browser.close(); await app.stop(); }
+}
+const total = (cmds, axis) => cmds.reduce((s, c) => s + Number((c.match(new RegExp("MOUSE_" + axis + "_(-?\\d+)")) || [0, 0])[1]), 0);
+
+test("typing: spaces, corrections, clicks and closing", () => withPage(async (p, app) => {
+  await p.key("BrowserHome"); await p.keyboard.type("a b"); await p.box("a b\u00A0"); await p.box("a b c");
+  assert.deepEqual(await app.take(), ["KEY_A", "KEY_SPACE", "KEY_B", "KEY_SPACE", "KEY_C"]);
+  await p.locator("#pad").click(); assert.deepEqual(await app.take(), ["MOUSE_BTN_1"]);
+  await p.box("d"); assert.deepEqual(await app.take(), ["KEY_D"]);
+  await p.key("BrowserHome"); await p.box("e"); assert.deepEqual(await app.take(), []);
+}));
+test("pointer speed changes how far the pointer goes", () => withPage(async (p, app) => {
+  await p.slide(100, 0); const normal = total(await app.take(), "X");
+  for (let i = 0; i < 2; i++) { await p.locator("#speedBtn").click(); await sleep(100); }
+  assert.equal(await p.innerText("#speedBtn"), "Speed 5");
+  await p.slide(100, 0); const fast = total(await app.take(), "X");
+  assert.ok(Math.abs(fast / normal - 1.8) < 0.15, `${normal} -> ${fast}`);
+}));
+test("browser shortcuts, hidden while typing", () => withPage(async (p, app) => {
+  for (const b of ["BACKNAV", "FWDNAV", "REFRESH", "NEXTTAB", "NEWTAB", "CLOSETAB"]) await p.locator(`button[data-a=${b}]`).click();
+  assert.deepEqual(await app.take(), ["LALT+KEY_LEFT_ARROW", "LALT+KEY_RIGHT_ARROW", "KEY_F5", "LCTRL+KEY_TAB", "LCTRL+KEY_T", "LCTRL+KEY_W"]);
+  await p.key("BrowserHome"); assert.equal(await p.locator("#quick2").isVisible(), false);
+}));
+test("without the helper, holding is a right-click at once", () => withPage(async (p, app) => {
+  await p.slide(0, 0, { hold: 700, up: false }); assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]);
+  await p.mouse.up(); assert.deepEqual(await app.take(), []);
+}));
+test("with the helper: hold and let go, or hold and drag", () => withPage(async (p, app, h) => {
+  await p.slide(0, 0, { hold: 700 }); assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]); assert.equal(h.changes.length, 0);
+  await p.slide(80, 40, { hold: 700 }); await sleep(200); assert.equal(h.down, true);
+  await p.slide(80, 40); await sleep(200); assert.equal(h.down, true, "second stroke goes on");
+  await sleep(700); assert.equal(h.down, false); assert.equal(h.changes.length, 2);
+  const c = await app.take(); assert.ok(total(c, "X") > 150); assert.ok(c.every((x) => /^MOUSE_[XY]/.test(x)), c.join());
+  await p.locator("#pad").click(); assert.deepEqual(await app.take(), ["MOUSE_BTN_1"]);
+}, { drag: true }));
+test("an idle page asks for no frames", () => withPage(async (p) => {
+  assert.equal(await p.evaluate(async () => { let n = 0; const o = requestAnimationFrame; window.requestAnimationFrame = (f) => { n++; return o(f); }; await new Promise((r) => setTimeout(r, 1000)); return n; }), 0);
+}));

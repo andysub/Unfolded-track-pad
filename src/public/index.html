@@ -28,6 +28,7 @@
   #pad.active, #strip.active { border-color:var(--accent); }
   #pad.hold { border-color:#e5a83b; }
   #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; border-radius:18px; }
+  #pad.drag { border-color:#3ccf7a; }
   #pad.shift { border-color:#e5a83b; }
   #modes { margin-left:auto; display:flex; gap:3px; }
   #modes button { font-size:11px; padding:2px 7px; height:20px; border-radius:8px; color:var(--dim); }
@@ -38,8 +39,8 @@
     font-size:14px; padding:0; touch-action:manipulation; }
   button:active { background:#1b2030; border-color:var(--accent); }
   #buttons { grid-template-columns:repeat(4,1fr); height:50px; }
-  #quick { grid-template-columns:repeat(6,1fr); height:40px; }
-  #quick button { font-size:13px; }
+  #quick, #quick2 { grid-template-columns:repeat(6,1fr); height:40px; }
+  #quick button, #quick2 button { font-size:13px; }
   #typebar { display:flex; gap:6px; height:52px; flex:none; }
   #field { flex:1; min-width:0; resize:none; background:var(--pad); color:var(--text); border:1px solid var(--line);
     border-radius:14px; padding:13px 12px; font:inherit; font-size:18px; line-height:1.3; outline:none; overflow:hidden;
@@ -49,7 +50,7 @@
   #typebar button { width:52px; flex:none; }
 
   /* Panel on the activity page: trackpad + 4 buttons. */
-  body:not(.full) #quick, body:not(.full) #typebar { display:none; }
+  body:not(.full) #quick, body:not(.full) #quick2, body.typing #quick2, body:not(.full) #typebar { display:none; }
   /* Full screen: quick keys on top, trackpad, type bar at the bottom. */
   body.full #buttons { display:none; }
   /* While typing, the type bar and quick keys move to the top, so the remote's keyboard never covers
@@ -69,7 +70,7 @@
 <body>
 <div id="app">
   <div id="status"><span id="dot" class="wait"></span><span id="stxt">Connecting…</span><span id="note"></span>
-    <span id="modes"><button tabindex="-1" data-m="pointer">Pointer</button><button tabindex="-1" data-m="swipe">Swipe</button><button tabindex="-1" data-m="circle">Circle</button></span></div>
+    <span id="modes"><button tabindex="-1" data-m="pointer">Pointer</button><button tabindex="-1" data-m="swipe">Swipe</button><button tabindex="-1" data-m="circle">Circle</button><button tabindex="-1" id="speedBtn">Speed 3</button></span></div>
   <div id="typebar">
     <textarea id="field" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       placeholder="Tap to type…"></textarea>
@@ -84,6 +85,14 @@
     <button tabindex="-1" data-a="ALTTAB">Alt⇥</button>
     <button tabindex="-1" data-a="COPY">Copy</button>
     <button tabindex="-1" data-a="PASTE">Paste</button>
+  </div>
+  <div id="quick2" class="row">
+    <button tabindex="-1" data-a="BACKNAV" title="Back">←</button>
+    <button tabindex="-1" data-a="FWDNAV" title="Forward">→</button>
+    <button tabindex="-1" data-a="REFRESH">Reload</button>
+    <button tabindex="-1" data-a="NEXTTAB">Next tab</button>
+    <button tabindex="-1" data-a="NEWTAB">New tab</button>
+    <button tabindex="-1" data-a="CLOSETAB">Close tab</button>
   </div>
   <div id="main">
     <div id="pad"><canvas id="fx"></canvas><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
@@ -103,6 +112,9 @@
   // ("/type"). The remote only shows its own keyboard in full screen, so typing lives there.
   const FULL = location.pathname === "/type";
   document.body.classList.toggle("full", FULL);
+  // Pointer speed 1–5, chosen on the page and kept by the integration.
+  const SPEEDS = [0, 0.6, 0.8, 1, 1.35, 1.8];
+  let speed = 3, dragOK = false;
   let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", ACC = "0,140,255";
   const $ = (id) => document.getElementById(id);
   const dot = $("dot"), stxt = $("stxt"), note = $("note"), field = $("field");
@@ -118,7 +130,7 @@
   }
   function status(s) {
     const ok = s === "ready", err = s.startsWith("error");
-    stxt.textContent = ok ? "PC ready (Bluetooth)" : s === "idle" ? "Reconnecting…" :
+    stxt.textContent = ok ? "PC ready" : s === "idle" ? "Reconnecting…" :
       s === "error: key" ? "API key not accepted – re-run the integration setup" :
       s === "error: pc" ? "PC not connected over Bluetooth" :
       err ? "PC not reachable – is Bluetooth connected?" : s;
@@ -135,6 +147,8 @@
       if (m.t === "status") status(m.s);
       else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + layout.toUpperCase();
+      else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; }
+      else if (m.t === "drag") { dragOK = m.on; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
       else if (m.t === "caret") pcFocus(m);
     } catch (_) {} };
@@ -204,17 +218,19 @@
   // In full screen, holding CH+ or CH− turns sliding into scrolling in every mode; a short press scrolls 3 notches.
   const pad = $("pad"), cv = $("fx"), cx2 = cv.getContext("2d");
   const MODES = ["pointer", "swipe", "circle"];
-  const HINTS = { pointer: "Slide to move · tap to click · hold for right-click",
+  // With the PC helper: hold, then slide = drag; hold and let go = right-click.
+  const HINTS = { pointer: "Slide to move · tap to click · hold for right-click", drag: "Tap to click · hold for right-click · hold and slide to drag",
     swipe: "Swipe for arrows · hold to repeat · tap = Enter · double tap = Esc",
     circle: "Draw circles to scroll · clockwise = down" };
   let mode = "pointer";
   try { const m = localStorage.getItem("tp_mode"); if (MODES.includes(m)) mode = m; } catch (_) {}
   function setMode(m) {
     mode = m; try { localStorage.setItem("tp_mode", m); } catch (_) {}
-    document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
-    $("hint").textContent = HINTS[m]; pad.dataset.mode = m;
+    document.querySelectorAll("#modes button[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+    hint(); pad.dataset.mode = m;
   }
-  document.querySelectorAll("#modes button").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); setMode(b.dataset.m); }));
+  function hint() { $("hint").textContent = HINTS[mode === "pointer" && dragOK ? "drag" : mode]; }
+  document.querySelectorAll("#modes button[data-m]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); setMode(b.dataset.m); }));
 
   // --- visuals: a soft glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring
   const fx = { trail: [], ripples: [], arrows: [], finger: null, ring: 0, ringFlash: 0, running: false };
@@ -308,21 +324,23 @@
   setInterval(() => { if (shiftHeld && performance.now() - shiftHeld.last > 700) { shiftHeld = null; pad.classList.remove("shift"); } }, 200);
 
   // --- the gesture engine
-  let g = null, lastTapAt = 0, tapTimer = null;
+  let g = null, dropT = null, lastTapAt = 0, tapTimer = null;
   const turn = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   pad.addEventListener("pointerdown", (e) => {
     if (g) return;
+    const again = dropT !== null; clearTimeout(dropT); dropT = null;    // back within the pause: the drag goes on
     e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (_) {}
     keepAwake();
     if (shiftHeld) { shiftHeld.axis = null; shiftHeld.ax = shiftHeld.ay = shiftHeld.zx = 0; }   // each slide picks its own direction
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), travel: 0, held: false,
-      dir: null, turned: 0, swipe: null, lastMove: performance.now() };
+      dir: null, turned: 0, swipe: null, lastMove: performance.now(), armed: false, drag: again };
+    if (again) { g.held = true; pad.classList.add("drag"); }
     pad.classList.add("active");
     fx.finger = local(e.clientX, e.clientY); kick();
     g.holdT = setTimeout(() => {
-      if (!g || g.travel >= TAP_PX || shiftHeld) return;
+      if (!g || g.drag || g.travel >= TAP_PX || shiftHeld) return;
       g.held = true; pad.classList.add("hold");
-      if (mode === "pointer") act("RCLICK"); else if (mode === "swipe") act("MENU");
+      if (mode === "pointer") { if (dragOK) g.armed = true; else act("RCLICK"); } else if (mode === "swipe") act("MENU");
       ripple(g.x, g.y, "rgba(229,168,59,");
     }, HOLD_MS);
   });
@@ -353,7 +371,11 @@
       return;
     }
     if (mode === "pointer") {
-      const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
+      if (g.armed && !g.drag) {
+        if (g.travel < TAP_PX) return;                         // a resting finger trembles a little
+        g.drag = true; pad.classList.add("drag"); act0(); send({ t: "drag", on: true });
+      }
+      const v = Math.hypot(dx, dy), f = SENS * SPEEDS[speed] * (1 + Math.min(v, 40) * ACCEL);
       accX += dx * f; accY += dy * f; moved();
     } else if (mode === "circle") {
       if (Math.hypot(dx, dy) < 1.5) return;
@@ -386,7 +408,12 @@
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.holdT);
     const tap = !g.held && performance.now() - g.t0 < TAP_MS && g.travel < TAP_PX && !shiftHeld;
-    if (tap && mode === "pointer") { act("LCLICK"); ripple(g.x, g.y); }
+    if (g.drag) {
+      // A short pause before letting go, so a long drag can be done in several strokes. A tap drops at once.
+      const drop = () => { dropT = null; pad.classList.remove("drag"); send({ t: "drag", on: false }); };
+      if (g.travel < TAP_PX) drop(); else dropT = setTimeout(drop, 500);
+    } else if (g.armed) act("RCLICK");
+    else if (tap && mode === "pointer") { act("LCLICK"); ripple(g.x, g.y); }
     else if (tap && mode === "swipe") {
       const now = performance.now(), x = g.x, y = g.y;
       if (now - lastTapAt < 320) { clearTimeout(tapTimer); lastTapAt = 0; act("ESC"); ripple(x, y, "rgba(229,83,59,"); }
@@ -420,7 +447,8 @@
   // Clicks, arrows, Tab, app switches and so on may move the PC's cursor. The box then no longer
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
-  function act(n) { send({ t: "a", n }); if (field.value || prev) resetField(); }
+  function act0() { if (field.value || prev) resetField(); }
+  function act(n) { send({ t: "a", n }); act0(); }
   // Whatever changed in the box is replayed on the PC: deletions as Backspace, new text as key
   // presses. This also copes with the remote keyboard's corrections and suggestions.
   // The remote's text box enters a typed space as a non-breaking space and swaps it for a normal one
@@ -455,6 +483,7 @@
     if (b.dataset.k === "BACKSPACE" && field.value) { field.value = Array.from(field.value).slice(0, -1).join(""); sync(true); }
     else { send({ t: "a", n: b.dataset.k }); if (b.dataset.k === "ENTER") resetField(); }
   }));
+  press($("speedBtn"), () => send({ t: "speed", v: speed % 5 + 1 }));
   press($("layoutBtn"), () => {
     const L = ["uk", "us", "ch"]; send({ t: "layout", v: L[(L.indexOf(layout) + 1) % L.length] });
   });

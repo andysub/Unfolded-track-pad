@@ -16,13 +16,14 @@ const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
 const CORE_HOSTS = ["127.0.0.1", "localhost"]; // the Core API listens on port 80 on the remote
 const KEY_NAME = "PC Trackpad";
-const COMBINE_XY = false; // set true if "MOUSE_X_n+MOUSE_Y_n" turns out to move both axes in one call
+const CORE_PORT = Number(process.env.UC_CORE_PORT) || 80; // only the tests change this
+let combineXY = true; // "MOUSE_X_n+MOUSE_Y_n" moves both axes in one request; switched off if the firmware refuses it
 const LOG = (...a) => console.log(new Date().toISOString(), "[pc-trackpad]", ...a);
 
 const driver = new uc.IntegrationAPI();
 const cfgFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad.json");
 
-let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk" };
+let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk", speed: 3 };
 function loadCfg() {
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(cfgFile(), "utf8")); cfg = Object.assign(cfg, saved); } catch (_) {}
@@ -30,7 +31,7 @@ function loadCfg() {
   if ("labs" in cfg || "kb_autopop" in cfg) { delete cfg.labs; delete cfg.kb_autopop; saveCfg(); }
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
   // A separate, low-privilege token for the optional PC helper: it can report the PC's focused
-  // control and read the log (/log), never type, click or open anything.
+  // control, learn when to hold the left button for a drag, and read the log (/log), never type or open anything.
   if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
 }
 function saveCfg() {
@@ -46,7 +47,7 @@ function core(method, apiPath, { body, basicPin, host } = {}) {
     if (data) { headers["Content-Type"] = "application/json"; headers["Content-Length"] = data.length; }
     if (basicPin) headers.Authorization = "Basic " + Buffer.from("web-configurator:" + basicPin).toString("base64");
     else if (cfg.api_key) headers.Authorization = "Bearer " + cfg.api_key;
-    const req = http.request({ host: host || cfg.core_host || CORE_HOSTS[0], port: 80, path: "/api" + apiPath,
+    const req = http.request({ host: host || cfg.core_host || CORE_HOSTS[0], port: CORE_PORT, path: "/api" + apiPath,
       method, headers, agent, timeout: 4000 }, (res) => {
       const chunks = [];
       res.on("data", (c) => chunks.push(c));
@@ -105,10 +106,11 @@ setInterval(() => { if (clients.size && !hid.busy) refreshStatus(); }, 5000).unr
 // ---------------------------------------------------------------- Bluetooth HID sender
 // Pointer movement is accumulated and sent one request at a time, so a slow request never
 // builds a backlog: whatever moved in the meantime goes out in the next request.
+const clamp = (v) => Math.max(-127, Math.min(127, Math.trunc(v)));
 const QUEUE_MAX = 6000;
 const REPEATS = new Set(["KEY_UP_ARROW", "KEY_DOWN_ARROW", "KEY_LEFT_ARROW", "KEY_RIGHT_ARROW", "LCTRL+KEY_EQUAL", "LCTRL+KEY_MINUS"]);
 const hid = {
-  accX: 0, accY: 0, accW: 0, queue: [], busy: false, status: "idle",
+  accX: 0, accY: 0, accW: 0, queue: [], busy: false, status: "idle", moves: 0, moveMs: 0,
   move(dx, dy) { this.accX += dx; this.accY += dy; this.pump(); },
   wheel(n) { this.accW += n; this.pump(); },
   // Repeating gestures (arrows, zoom) must not run on long after the finger stopped, so at most 20
@@ -124,6 +126,26 @@ const hid = {
     for (const c of cmds) this.queue.push(c);
     this.pump();
   },
+  // Runs a step in order with the keys and movement: everything that moved before it goes out first.
+  step(fn) {
+    while (Math.trunc(this.accX) || Math.trunc(this.accY)) {
+      const dx = clamp(this.accX), dy = clamp(this.accY); this.accX -= dx; this.accY -= dy;
+      this.queue.push(() => this.sendMove(dx, dy));
+    }
+    this.queue.push(fn); this.pump();
+  },
+  async sendMove(dx, dy) {
+    const t0 = Date.now();
+    if (dx && dy && combineXY) {
+      try { await this.send(`MOUSE_X_${dx}+MOUSE_Y_${dy}`); }
+      catch (e) {
+        if (!(e.status >= 400 && e.status < 500) || e.status === 401 || e.status === 403) throw e;
+        combineXY = false; evlog("combined movement refused (" + e.status + "), sending X and Y separately");
+        return this.sendMove(dx, dy);
+      }
+    } else { if (dx) await this.send(`MOUSE_X_${dx}`); if (dy) await this.send(`MOUSE_Y_${dy}`); }
+    this.moves++; this.moveMs += Date.now() - t0;
+  },
   async send(command) {
     const r = await core("PUT", "/entities/" + encodeURIComponent(cfg.bt_entity) + "/command",
       { body: { cmd_id: "remote.send_cmd", params: { command } } });
@@ -132,15 +154,13 @@ const hid = {
   async pump() {
     if (this.busy) return;
     this.busy = true;
-    const clamp = (v) => Math.max(-127, Math.min(127, Math.trunc(v)));
     try {
       for (;;) {
-        if (this.queue.length) { await this.send(this.queue.shift()); continue; }
+        if (this.queue.length) { const q = this.queue.shift(); if (typeof q === "function") await q(); else await this.send(q); continue; }
         const dx = clamp(this.accX), dy = clamp(this.accY);
         if (dx || dy) {
           this.accX -= dx; this.accY -= dy;
-          if (COMBINE_XY && dx && dy) await this.send(`MOUSE_X_${dx}+MOUSE_Y_${dy}`);
-          else { if (dx) await this.send(`MOUSE_X_${dx}`); if (dy) await this.send(`MOUSE_Y_${dy}`); }
+          await this.sendMove(dx, dy);
           continue;
         }
         const w = clamp(this.accW);
@@ -150,10 +170,60 @@ const hid = {
       if (pcConnected) setStatus("ready");
     } catch (e) {
       this.accX = this.accY = this.accW = 0; this.queue.length = 0;
+      drag.release();                                      // never leave the button held
       setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message);
     } finally { this.busy = false; }
   },
 };
+
+// ---------------------------------------------------------------- drag (through the PC helper)
+// The remote's Bluetooth can only click, not hold a button. The PC helper can: it keeps one request
+// to /button open, which is answered when the left button should go down or up. That is all it can
+// be asked to do. The button is released when the page closes, goes quiet or a command fails, and
+// the helper releases it by itself when it hears nothing for a few seconds.
+const drag = {
+  want: false, have: false, owner: null, polls: new Set(), seen: 0, acks: [], shown: null,
+  available() { return this.polls.size > 0 || Date.now() - this.seen < 3000; },
+  announce() { const on = this.available(); if (on !== this.shown) { this.shown = on; toPages({ t: "drag", on }); } },
+  set(down) { this.want = down; for (const p of [...this.polls]) p(); },
+  release() { this.owner = null; if (this.want) this.set(false); },
+  start(ws) {
+    if (!this.available() || this.owner) return;
+    this.owner = ws; ws.heard = Date.now();
+    hid.step(async () => {
+      if (this.owner !== ws) return;
+      this.set(true);
+      if (!await this.ack(true)) { evlog("drag: no answer from the PC helper"); this.release(); }
+    });
+  },
+  end(ws) { if (this.owner !== ws) return; hid.step(async () => { this.release(); await this.ack(false); }); },
+  ack(down) {
+    if (this.have === down) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => done(false), 1000);
+      const done = (ok) => { clearTimeout(t); this.acks = this.acks.filter((a) => a !== check); resolve(ok); };
+      const check = () => { if (this.have === down) done(true); };
+      this.acks.push(check);
+    });
+  },
+};
+function buttonRequest(req, res) {
+  if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
+  drag.have = /[?&]have=1/.test(req.url); drag.seen = Date.now();
+  for (const a of [...drag.acks]) a();
+  const answer = () => {
+    clearTimeout(t); drag.polls.delete(answer); drag.seen = Date.now();
+    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want })); }
+  };
+  const t = setTimeout(answer, drag.want ? 1500 : 8000);
+  res.on("close", () => { clearTimeout(t); drag.polls.delete(answer); });
+  drag.polls.add(answer); drag.announce();
+  if (drag.have !== drag.want) answer();
+}
+setInterval(() => {
+  drag.announce();
+  if (drag.owner && Date.now() - drag.owner.heard > 5000) { evlog("drag: page went quiet, button released"); drag.release(); }
+}, 1000).unref();
 
 // Named actions the page may ask for (nothing else is forwarded).
 const ACTIONS = {
@@ -165,8 +235,6 @@ const ACTIONS = {
   ALTTAB: "LALT+KEY_TAB", COPY: "LCTRL+KEY_C", PASTE: "LCTRL+KEY_V",
   DESKTOP: "LGUI+KEY_D", ZOOMIN: "LCTRL+KEY_EQUAL", ZOOMOUT: "LCTRL+KEY_MINUS",
   MENU: "KEY_APPLICATION",
-  // Windows Mouse Keys: numpad 0 (Ins) locks the mouse button down, numpad . (Del) releases it.
-  MKLOCK: "KEYPAD_0", MKREL: "KEYPAD_DOT",
   // browser / shape gestures
   BACKNAV: "LALT+KEY_LEFT_ARROW", FWDNAV: "LALT+KEY_RIGHT_ARROW", REFRESH: "KEY_F5",
   CLOSETAB: "LCTRL+KEY_W", NEWTAB: "LCTRL+KEY_T", NEXTTAB: "LCTRL+KEY_TAB",
@@ -188,6 +256,7 @@ function authorised(req) {
 const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/caret") return caretRequest(req, res);
+  if (req.method === "GET" && req.url.split("?")[0] === "/button") return buttonRequest(req, res);
   if (req.method === "GET" && req.url === "/log") return logRequest(req, res);
   if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
   if (req.url === "/" || req.url.startsWith("/?")) {
@@ -213,14 +282,19 @@ wss.on("connection", (ws, req) => {
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
+  ws.send(JSON.stringify({ t: "speed", v: cfg.speed }));
+  ws.send(JSON.stringify({ t: "drag", on: drag.available() }));
   refreshStatus();
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
+    ws.heard = Date.now();
     if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
     const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
     else if (m.t === "s") hid.wheel(num(m.n));
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) hid.cmd(ACTIONS[m.n]);
+    else if (m.t === "drag") { if (m.on) drag.start(ws); else drag.end(ws); }
+    else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
     else if (m.t === "txt" && typeof m.s === "string") {
@@ -240,7 +314,12 @@ wss.on("connection", (ws, req) => {
       for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
     }
   });
-  ws.on("close", () => { clients.delete(ws); evlog("page closed:", ws.page); });
+  ws.on("close", () => {
+    clients.delete(ws); evlog("page closed:", ws.page);
+    if (drag.owner === ws) drag.release();
+    if (hid.moves > 20) evlog("movement:", hid.moves, "requests, average", Math.round(hid.moveMs / hid.moves) + " ms");
+    hid.moves = hid.moveMs = 0;
+  });
 });
 
 // Opens the full-screen typing page, where the remote shows its own keyboard.
@@ -398,7 +477,7 @@ function infoEntities() {
       deviceClass: uc.SensorDeviceClasses.Custom,
       attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evText().join(" | ") || "-" },
     }),
-    // the PC helper's token, so the helper can be set up later too; it allows focus reports and reading the log
+    // the PC helper's token, so the helper can be set up later too; it allows focus reports, drag and reading the log
     new uc.Sensor("pc_lab_agent", { en: "PC helper token" }, {
       deviceClass: uc.SensorDeviceClasses.Custom,
       attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: cfg.agent_token },
@@ -485,9 +564,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function helperScreen() {
   return new uc.RequestUserInput({ en: "Optional: one-tap typing" }, [
     { id: "helper", label: { en: "PC helper token" }, field: { label: { value: { en:
-      "To make the type bar appear when you click into a text field on the PC, run the small helper from the " +
+      "To make the type bar appear when you click into a text field on the PC, and to drag with the trackpad, run the small helper from the " +
       "project's tools folder on the PC (see the README) with this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nThe token lets the helper report which control has the focus and lets you read this integration's log; it can't type or click. " +
+      cfg.agent_token + "\n\nWith it the helper reports which control has the focus and holds the left mouse button while you drag; the token also opens this integration's log. It can't type or click on the PC by itself. " +
       "Without the helper everything else works as usual." } } } },
   ]);
 }

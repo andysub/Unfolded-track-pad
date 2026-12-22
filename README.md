@@ -1,7 +1,7 @@
 # PC Trackpad for the Unfolded Circle Remote 3
 
 Turn the Remote 3's touchscreen into a **trackpad and keyboard for your PC** – nothing to install on the PC
-(an optional helper adds one-tap typing).
+(an optional helper adds one-tap typing and click-and-drag).
 
 The Remote 3 can pair with a computer as a Bluetooth keyboard and mouse. This custom integration adds a
 web view page to the remote that turns finger movement into Bluetooth mouse moves, clicks and scrolling,
@@ -13,9 +13,13 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
 
 - **Three trackpad modes**, switched at the top right and remembered:
   - **Pointer** – slide to move (with pointer acceleration), tap to click, hold for right-click.
+    With the [PC helper](#optional-one-tap-typing-and-drag-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
+    briefly to carry on dragging with another stroke; tap to drop at once.
   - **Swipe** – swipe for arrow keys (keep sliding or rest your finger to repeat), tap = Enter,
     double tap = Esc, long press = menu key. Made for Steam Big Picture, media centres and menus.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
+- **Pointer speed** – the *Speed* button at the top right steps through five speeds and is remembered.
+- **Browser shortcuts** in the full-screen view: back, forward, reload, next tab, new tab, close tab.
 - **Scroll strip** on the right edge, and **hold CH+ or CH− while sliding** to scroll in any mode
   (full-screen view); a short press scrolls three notches.
 - **Zoom without pinching** – hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
@@ -67,7 +71,7 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
 6. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button that runs
    `webview.open` on *PC Keyboard*. The full-screen view is the one to use for typing and CH-hold scrolling.
 
-### One-tap typing: the optional PC helper (Windows)
+### Optional: one-tap typing and drag (Windows)
 
 The remote only opens its keyboard when you tap a text box, so it can't pop up by itself. What it *can* do
 is know when you click into a text field on the PC – then the type bar shows up and one tap is enough.
@@ -79,8 +83,10 @@ is know when you click into a text field on the PC – then the type bar shows u
    sign-in (a per-user scheduled task, no administrator rights). `-Uninstall` removes it again.
 
 The helper uses Windows UI Automation to check four times a second which control has the keyboard focus
-and reports changes (control type, name, app) to the integration on your network. Its token allows
-that and reading the integration's log (see Troubleshooting): it can't type, click or open anything. Chrome, Edge, Electron apps (Discord, Slack, …) and
+and reports changes (control type, name, app) to the integration on your network. For dragging it
+keeps one request open to the integration, which answers when the left button should go down or up. That one
+button is all the remote can ask for, and the helper lets go by itself if the remote goes quiet for 4 seconds;
+start it with `-NoDrag` to switch dragging off. The token also opens the integration's log. Chrome, Edge, Electron apps (Discord, Slack, …) and
 Windows' own text boxes are recognised; most games aren't.
 
 ### Updating
@@ -104,15 +110,21 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 - Pointer movement is accumulated and sent one request at a time, so a slow request never builds a
   backlog – whatever moved in the meantime goes out in the next one. Moves are clamped to the HID range
   (±127 per report).
-- Mouse moves are `MOUSE_X_n` / `MOUSE_Y_n`, clicks `MOUSE_BTN_1/2/3`, scrolling `MOUSE_WHEEL_n`, keys
+- Mouse moves are `MOUSE_X_n+MOUSE_Y_n` (both axes in one request; separately if the firmware refuses that), clicks `MOUSE_BTN_1/2/3`, scrolling `MOUSE_WHEEL_n`, keys
   `KEY_…` with `LSHIFT+` / `RALT+` modifiers, all through `remote.send_cmd` on the Bluetooth entity.
 - The remote only shows its own keyboard in the **full-screen** web view, which is why typing opens there.
+
+## Development
+
+`npm install && npm run build && npm test` runs the tests against a stand-in for the remote's Core API; the page
+tests need Chrome. GitHub runs them for every pull request.
 
 ## Limitations
 
 - The web view is single-touch (tested: one touch point, no motion sensors, no vibration) – hence the
   scroll strip, CH-hold scrolling and Circle mode instead of two-finger gestures.
-- No click-and-drag (the Bluetooth API sends clicks, not button down/up).
+- Click-and-drag needs the PC helper: the remote's Bluetooth sends clicks, not button down/up. It can't drag
+  windows that run as administrator (Windows blocks that).
 - Characters that the selected keyboard layout can't produce are skipped (the page tells you how many).
 - The remote won't pop its keyboard up by itself (a page can't open it without a tap or a button press):
   on firmware 2.15+ HOME opens it, otherwise one tap on the type bar does; with the helper it closes by

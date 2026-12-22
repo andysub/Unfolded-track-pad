@@ -79,8 +79,8 @@ is know when you click into a text field on the PC – then the type bar shows u
    sign-in (a per-user scheduled task, no administrator rights). `-Uninstall` removes it again.
 
 The helper uses Windows UI Automation to check four times a second which control has the keyboard focus
-and reports changes (control type, name, app) to the integration on your network. Its token can only do
-that: it can't type, click or open anything else. Chrome, Edge, Electron apps (Discord, Slack, …) and
+and reports changes (control type, name, app) to the integration on your network. Its token allows
+that and reading the integration's log (see Troubleshooting): it can't type, click or open anything. Chrome, Edge, Electron apps (Discord, Slack, …) and
 Windows' own text boxes are recognised; most games aren't.
 
 ### Updating
@@ -127,7 +127,8 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   plus the last 3 PC focus changes (app and the label of the focused field; nothing you type is logged).
   The full history (last 300 lines) is at
   `http://<remote-ip>:10778/log` with the header `X-Agent-Token: <PC helper token>`, e.g.
-  `curl.exe -H "X-Agent-Token: <token>" http://<remote-ip>:10778/log`.
+  `curl.exe -H "X-Agent-Token: <token>" http://<remote-ip>:10778/log`. It survives restarts, except for the
+  PC focus changes, which are only kept in memory.
 
 - **The pad is red.** The page has lost its link to the integration (for example right after the remote
   woke up) or the PC isn't reachable over Bluetooth – the status line says which. It reconnects by itself;

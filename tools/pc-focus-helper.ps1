@@ -4,7 +4,8 @@
 # and tells the integration on the remote whenever it changes. While a text field has the focus,
 # the trackpad shows its type bar, and one tap opens the remote's keyboard.
 #
-# The token only lets this script report the focused control. It can't type, click or change anything. Stop the script with Ctrl+C.
+# The token lets this script report the focused control (and can read the integration's log). It can't
+# type, click or change anything. Stop the script with Ctrl+C.
 #
 # Run: right-click > Run with PowerShell, or:  powershell -ExecutionPolicy Bypass -File pc-focus-helper.ps1
 param(

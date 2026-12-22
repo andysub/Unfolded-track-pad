@@ -58,9 +58,9 @@
   /* One-tap typing: with the PC helper running, the type bar only shows while a text field on the
      PC has the focus (or while typing), and glows to invite the one tap the keyboard needs. */
   body.full.helper:not(.pctext):not(.typing) #typebar { display:none; }
-  body.pctext #field { border-color:var(--accent); animation:invite 1.6s ease-in-out infinite; }
+  body.pctext #field { border-color:var(--accent); animation:invite 1.6s ease-in-out 4; }
   body.pctext.typing #field { animation:none; }
-  body.pctext #typeBtn { border-color:var(--accent); color:#fff; animation:invite 1.6s ease-in-out infinite; }
+  body.pctext #typeBtn { border-color:var(--accent); color:#fff; animation:invite 1.6s ease-in-out 4; }
   @keyframes invite { 0%,100% { box-shadow:0 0 0 0 rgba(0,140,255,0); } 50% { box-shadow:0 0 0 4px rgba(0,140,255,.28); } }
   #typebar { animation:slidein .18s ease-out; }
   @keyframes slidein { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
@@ -120,6 +120,7 @@
     const ok = s === "ready", err = s.startsWith("error");
     stxt.textContent = ok ? "PC ready (Bluetooth)" : s === "idle" ? "Reconnecting…" :
       s === "error: key" ? "API key not accepted – re-run the integration setup" :
+      s === "error: pc" ? "PC not connected over Bluetooth" :
       err ? "PC not reachable – is Bluetooth connected?" : s;
     dot.className = ok ? "ok" : err ? "err" : "wait";
     link(ok, err);
@@ -134,6 +135,7 @@
       if (m.t === "status") status(m.s);
       else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + layout.toUpperCase();
+      else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
       else if (m.t === "caret") pcFocus(m);
     } catch (_) {} };
     sock.onclose = () => { if (ws !== sock) return; status("idle"); setTimeout(connect, 1000); };
@@ -157,15 +159,17 @@
   connect();
 
   // ---------------------------------------------------------------- trackpad
-  // Movement is accumulated and flushed once per frame; the driver coalesces further.
+  // Movement is accumulated and flushed once per frame; the driver coalesces further. A frame is
+  // only asked for when something moved, so an idle page does no work.
+  let flushing = false;
+  const moved = () => { if (!flushing) { flushing = true; requestAnimationFrame(flush); } };
   function flush() {
+    flushing = false;
     const dx = Math.trunc(accX), dy = Math.trunc(accY);
     if (dx || dy) { send({ t: "m", dx, dy }); accX -= dx; accY -= dy; }
     const n = Math.trunc(accS / WHEEL_PX);
     if (n) { send({ t: "s", n }); accS -= n * WHEEL_PX; }
-    requestAnimationFrame(flush);
   }
-  requestAnimationFrame(flush);
 
   // preventDefault on pointerdown keeps the focus in the text box, so the keyboard stays open
   // while the trackpad is used.
@@ -318,7 +322,7 @@
     g.holdT = setTimeout(() => {
       if (!g || g.travel >= TAP_PX || shiftHeld) return;
       g.held = true; pad.classList.add("hold");
-      if (mode === "pointer") send({ t: "a", n: "RCLICK" }); else if (mode === "swipe") send({ t: "a", n: "MENU" });
+      if (mode === "pointer") act("RCLICK"); else if (mode === "swipe") act("MENU");
       ripple(g.x, g.y, "rgba(229,168,59,");
     }, HOLD_MS);
   });
@@ -340,7 +344,7 @@
         if (shiftHeld.ax + shiftHeld.ay > 14) shiftHeld.axis = shiftHeld.ax > shiftHeld.ay * 1.3 ? "zoom" : "scroll";
         return;
       }
-      if (shiftHeld.axis === "scroll") { accS -= dy; return; }
+      if (shiftHeld.axis === "scroll") { accS -= dy; moved(); return; }
       shiftHeld.zx += dx;                                       // right = zoom in, left = zoom out
       while (Math.abs(shiftHeld.zx) >= ZOOM_PX) {
         const zin = shiftHeld.zx > 0; shiftHeld.zx -= zin ? ZOOM_PX : -ZOOM_PX;
@@ -350,7 +354,7 @@
     }
     if (mode === "pointer") {
       const v = Math.hypot(dx, dy), f = SENS * (1 + Math.min(v, 40) * ACCEL);
-      accX += dx * f; accY += dy * f;
+      accX += dx * f; accY += dy * f; moved();
     } else if (mode === "circle") {
       if (Math.hypot(dx, dy) < 1.5) return;
       const dir = Math.atan2(dy, dx);
@@ -365,7 +369,7 @@
       const tx = g.x - g.x0, ty = g.y - g.y0;
       if (!g.swipe && Math.hypot(tx, ty) > 40) {
         g.swipe = Math.abs(tx) > Math.abs(ty) ? (tx > 0 ? "RIGHT" : "LEFT") : (ty > 0 ? "DOWN" : "UP");
-        send({ t: "a", n: g.swipe }); arrow(g.swipe); g.sx = g.x; g.sy = g.y; g.lastMove = now;
+        act(g.swipe); arrow(g.swipe); g.sx = g.x; g.sy = g.y; g.lastMove = now;
       } else if (g.swipe) {
         const along = g.swipe === "RIGHT" ? g.x - g.sx : g.swipe === "LEFT" ? g.sx - g.x : g.swipe === "DOWN" ? g.y - g.sy : g.sy - g.y;
         if (along > 60) { send({ t: "a", n: g.swipe }); arrow(g.swipe); g.sx = g.x; g.sy = g.y; }
@@ -382,11 +386,11 @@
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.holdT);
     const tap = !g.held && performance.now() - g.t0 < TAP_MS && g.travel < TAP_PX && !shiftHeld;
-    if (tap && mode === "pointer") { send({ t: "a", n: "LCLICK" }); ripple(g.x, g.y); }
+    if (tap && mode === "pointer") { act("LCLICK"); ripple(g.x, g.y); }
     else if (tap && mode === "swipe") {
       const now = performance.now(), x = g.x, y = g.y;
-      if (now - lastTapAt < 320) { clearTimeout(tapTimer); lastTapAt = 0; send({ t: "a", n: "ESC" }); ripple(x, y, "rgba(229,83,59,"); }
-      else { lastTapAt = now; tapTimer = setTimeout(() => { lastTapAt = 0; send({ t: "a", n: "ENTER" }); ripple(x, y); }, 320); }
+      if (now - lastTapAt < 320) { clearTimeout(tapTimer); lastTapAt = 0; act("ESC"); ripple(x, y, "rgba(229,83,59,"); }
+      else { lastTapAt = now; tapTimer = setTimeout(() => { lastTapAt = 0; act("ENTER"); ripple(x, y); }, 320); }
     }
     g = null; fx.finger = null; kick(); pad.classList.remove("active", "hold");
   }
@@ -395,15 +399,15 @@
   setMode(mode);
   if (mode === "circle") drawIdleRing();
   // Finger up on the strip scrolls the page up, like a touchpad with natural scrolling off.
-  track($("strip"), (dx, dy) => { accS += -dy; });
+  track($("strip"), (dx, dy) => { accS += -dy; moved(); });
 
   // Buttons act on pointerdown and cancel it, so they never take the focus from the text box.
   function press(b, fn) { b.addEventListener("pointerdown", (e) => { e.preventDefault(); fn(); }); }
-  document.querySelectorAll("button[data-a]").forEach((b) => press(b, () => send({ t: "a", n: b.dataset.a })));
+  document.querySelectorAll("button[data-a]").forEach((b) => press(b, () => act(b.dataset.a)));
   // Type while the link is down: remember the tap and open the keyboard once it is back (15 s).
   press($("typeBtn"), () => {
     // the link answers every second: silent for 1.5 s means it died (e.g. the remote just woke)
-    const fresh = ws && ws.readyState === 1 && performance.now() - lastPong < 1500 && !document.body.classList.contains("offline");
+    const fresh = ws && ws.readyState === 1 && performance.now() - lastPong < 1500;
     if (fresh) { send({ t: "open_kb" }); return; }
     pendingKb = performance.now();
     if (ws && ws.readyState === 1 && performance.now() - lastPong >= 1500) reconnectNow();
@@ -413,20 +417,27 @@
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";
   const resetField = () => { field.value = ""; prev = ""; note.textContent = ""; };
+  // Clicks, arrows, Tab, app switches and so on may move the PC's cursor. The box then no longer
+  // matches the text in front of it, so it starts afresh and a later correction can't delete
+  // something in the wrong place.
+  function act(n) { send({ t: "a", n }); if (field.value || prev) resetField(); }
   // Whatever changed in the box is replayed on the PC: deletions as Backspace, new text as key
   // presses. This also copes with the remote keyboard's corrections and suggestions.
   // The remote's text box enters a typed space as a non-breaking space and swaps it for a normal one
   // as soon as the next character follows. Both count as the same space here, so that swap no
   // longer sends Backspace + space again for every space (fewer key presses over Bluetooth).
+  const chunks = (s) => { const c = Array.from(s), out = []; for (let i = 0; i < c.length; i += 500) out.push(c.slice(i, i + 500).join("")); return out; };
   const SPACES = /[\u00A0\u2007\u2009\u200A\u202F\u205F\u3000]/g;
-  function sync() {
+  function sync(byButton) {
+    // The remote's keyboard can stay up for a moment after the box closed: that text is not for the PC.
+    if (!byButton && document.activeElement !== field) { resetField(); note.textContent = "Press HOME or tap the box to type"; return; }
     const raw = field.value.replace(/\n/g, "");
     if (raw !== field.value) field.value = raw;
     const now = raw.replace(SPACES, " ");
     let p = 0; const n = Math.min(prev.length, now.length);
     while (p < n && prev[p] === now[p]) p++;
-    for (let i = 0; i < prev.length - p; i++) send({ t: "a", n: "BACKSPACE" });
-    if (now.length > p) send({ t: "txt", s: now.slice(p) });
+    for (const s of chunks(prev.slice(p))) send({ t: "del", s });
+    for (const s of chunks(now.slice(p))) send({ t: "txt", s });
     prev = now;
     field.scrollLeft = field.scrollWidth;
   }
@@ -436,12 +447,12 @@
     if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); send({ t: "a", n: "ENTER" }); resetField(); }
     else if (e.key === "Backspace" && field.value === "") { e.preventDefault(); send({ t: "a", n: "BACKSPACE" }); }
     else if (e.key === "Tab") { e.preventDefault(); send({ t: "a", n: "TAB" }); resetField(); }
-    else if (e.key.startsWith("Arrow")) { e.preventDefault(); e.stopPropagation(); send({ t: "a", n: e.key.slice(5).toUpperCase() }); }
+    else if (e.key.startsWith("Arrow")) { e.preventDefault(); e.stopPropagation(); act(e.key.slice(5).toUpperCase()); }
   });
   field.addEventListener("focus", () => document.body.classList.add("typing"));
   field.addEventListener("blur", () => { document.body.classList.remove("typing"); resetField(); });
   document.querySelectorAll("button[data-k]").forEach((b) => press(b, () => {
-    if (b.dataset.k === "BACKSPACE" && field.value) { field.value = field.value.slice(0, -1); sync(); }
+    if (b.dataset.k === "BACKSPACE" && field.value) { field.value = Array.from(field.value).slice(0, -1).join(""); sync(true); }
     else { send({ t: "a", n: b.dataset.k }); if (b.dataset.k === "ENTER") resetField(); }
   }));
   press($("layoutBtn"), () => {
@@ -505,7 +516,8 @@
     e.preventDefault();
     if (e.repeat) return true;
     if (document.activeElement === field) { field.blur(); plog("HOME: keyboard closed"); return true; }
-    if (!FULL) return true;
+    // Only full screen passes HOME on, so this is the trackpad opened full screen: go to the typing page.
+    if (!FULL) { plog("HOME on the trackpad: opening the keyboard page"); send({ t: "open_kb" }); return true; }
     document.body.classList.add("typing");                  // the type bar may be hidden: show it first
     lastHome = performance.now();
     field.focus({ preventScroll: true });
@@ -519,7 +531,7 @@
 
   // Physical d-pad and OK, when the page gets them as keys, go to the PC.
   const KEYS = { ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Enter: "ENTER", Escape: "ESC" };
-  addEventListener("keydown", (e) => { if (homeKey(e) || chKey(e, true)) return; const n = KEYS[e.key]; if (n) { send({ t: "a", n }); e.preventDefault(); } });
+  addEventListener("keydown", (e) => { if (homeKey(e) || chKey(e, true)) return; const n = KEYS[e.key]; if (n) { act(n); e.preventDefault(); } });
   addEventListener("keyup", (e) => { chKey(e, false); });
   document.addEventListener("touchmove", (e) => { if (e.target !== field) e.preventDefault(); }, { passive: false });
 })();

@@ -80,18 +80,19 @@ const LOOKALIKES = {
 };
 const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;   // zero-width characters: dropped
 
-// Returns { cmds, skipped, skippedChars } for a string; characters the layout cannot type are skipped.
+// Returns { cmds, typed, skipped, skippedChars } for a string; characters the layout cannot type are
+// skipped. typed is how many characters appear on the PC, so also how many Backspaces remove them.
 function textToCommands(text, layout) {
   const map = LAYOUTS[layout] || LAYOUTS.us;
-  const cmds = []; let skipped = 0; const skippedChars = [];
+  const cmds = []; let skipped = 0, typed = 0; const skippedChars = [];
   for (const raw0 of String(text).normalize("NFC").replace(INVISIBLE, "")) {
     for (const raw of LOOKALIKES[raw0] || raw0) {
       const c = raw === "\r" ? "\n" : raw;
       const k = map[c];
-      if (k) cmds.push(...k); else { skipped++; skippedChars.push(c); }
+      if (k) { cmds.push(...k); typed++; } else { skipped++; skippedChars.push(c); }
     }
   }
-  return { cmds, skipped, skippedChars };
+  return { cmds, typed, skipped, skippedChars };
 }
 
 module.exports = { LAYOUTS, textToCommands };

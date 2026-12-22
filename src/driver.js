@@ -29,8 +29,8 @@ function loadCfg() {
   // settings of the removed test labs (1.6.x)
   if ("labs" in cfg || "kb_autopop" in cfg) { delete cfg.labs; delete cfg.kb_autopop; saveCfg(); }
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
-  // A separate, low-privilege token for the optional PC helper: it can only report the PC's
-  // focused control, never type, click or open anything.
+  // A separate, low-privilege token for the optional PC helper: it can report the PC's focused
+  // control and read the log (/log), never type, click or open anything.
   if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
 }
 function saveCfg() {
@@ -86,22 +86,44 @@ async function createApiKey(pin) {
   return r.json.api_key;
 }
 
+// The entity also says whether the PC is really connected; firmware that doesn't report it counts as connected.
+let pcConnected = true;
 async function checkAccess() {
   const r = await core("GET", "/entities/" + encodeURIComponent(cfg.bt_entity));
-  if (r.status === 200) return r.json;
+  if (r.status === 200) { pcConnected = r.json?.attributes?.connected !== false; return r.json; }
   const err = new Error(r.status === 401 || r.status === 403 ? "API key not accepted" : "BT entity " + r.status);
   err.status = r.status; throw err;
 }
 
+async function refreshStatus() {
+  try { await checkAccess(); setStatus(pcConnected ? "ready" : "error: pc"); }
+  catch (e) { setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message); }
+}
+// While a page is open, keep an eye on the Bluetooth connection.
+setInterval(() => { if (clients.size && !hid.busy) refreshStatus(); }, 5000).unref();
+
 // ---------------------------------------------------------------- Bluetooth HID sender
 // Pointer movement is accumulated and sent one request at a time, so a slow request never
 // builds a backlog: whatever moved in the meantime goes out in the next request.
+const QUEUE_MAX = 6000;
+const REPEATS = new Set(["KEY_UP_ARROW", "KEY_DOWN_ARROW", "KEY_LEFT_ARROW", "KEY_RIGHT_ARROW", "LCTRL+KEY_EQUAL", "LCTRL+KEY_MINUS"]);
 const hid = {
   accX: 0, accY: 0, accW: 0, queue: [], busy: false, status: "idle",
   move(dx, dy) { this.accX += dx; this.accY += dy; this.pump(); },
   wheel(n) { this.accW += n; this.pump(); },
-  cmd(c) { if (this.queue.length < 20) this.queue.push(c); this.pump(); },
-  type(cmds) { if (this.queue.length + cmds.length <= 600) this.queue.push(...cmds); this.pump(); },
+  // Repeating gestures (arrows, zoom) must not run on long after the finger stopped, so at most 20
+  // of the same one wait. Everything else, above all Enter and Backspace, is never dropped quietly.
+  cmd(c) {
+    if (REPEATS.has(c) && this.queue.filter((q) => q === c).length >= 20) return;
+    this.type([c]);
+  },
+  type(cmds) {
+    if (this.queue.length + cmds.length > QUEUE_MAX) {
+      evlog("too much waiting, dropped", cmds.length, "keys"); toPages({ t: "full" }); return;
+    }
+    for (const c of cmds) this.queue.push(c);
+    this.pump();
+  },
   async send(command) {
     const r = await core("PUT", "/entities/" + encodeURIComponent(cfg.bt_entity) + "/command",
       { body: { cmd_id: "remote.send_cmd", params: { command } } });
@@ -125,7 +147,7 @@ const hid = {
         if (w) { this.accW -= w; await this.send(`MOUSE_WHEEL_${w}`); continue; }
         break;
       }
-      setStatus("ready");
+      if (pcConnected) setStatus("ready");
     } catch (e) {
       this.accX = this.accY = this.accW = 0; this.queue.length = 0;
       setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message);
@@ -152,10 +174,11 @@ const ACTIONS = {
 
 // ---------------------------------------------------------------- page server
 const clients = new Set();
+function toPages(o) { for (const c of clients) { try { c.send(JSON.stringify(o)); } catch (_) {} } }
 function setStatus(s) {
   if (hid.status === s) return;
-  hid.status = s; LOG("status", s);
-  for (const c of clients) { try { c.send(JSON.stringify({ t: "status", s })); } catch (_) {} }
+  hid.status = s; evlog("status", s);
+  toPages({ t: "status", s });
 }
 function authorised(req) {
   const ck = req.headers.cookie || "";
@@ -190,8 +213,7 @@ wss.on("connection", (ws, req) => {
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
-  checkAccess().then(() => setStatus("ready"))
-    .catch((e) => setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message));
+  refreshStatus();
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
     if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
@@ -202,7 +224,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
     else if (m.t === "txt" && typeof m.s === "string") {
-      const { cmds, skipped, skippedChars } = textToCommands(m.s.slice(0, 200), cfg.layout);
+      const { cmds, skipped, skippedChars } = textToCommands(m.s.slice(0, 2000), cfg.layout);
       hid.type(cmds);
       if (skipped) {
         ws.send(JSON.stringify({ t: "skipped", n: skipped }));
@@ -210,6 +232,9 @@ wss.on("connection", (ws, req) => {
         evlog("skipped in", cfg.layout.toUpperCase() + ":", [...new Set(skippedChars)].slice(0, 6)
           .map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" "));
       }
+    } else if (m.t === "del" && typeof m.s === "string") {
+      // text removed from the box: one Backspace for each character that really reached the PC
+      hid.type(Array(textToCommands(m.s.slice(0, 2000), cfg.layout).typed).fill(ACTIONS.BACKSPACE));
     } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
       cfg.layout = m.v; saveCfg();
       for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
@@ -337,9 +362,21 @@ function evlog(...a) {
   list.unshift({ s, at: now.getTime() }); list.length = Math.min(list.length, pc ? PC_SHOWN : EV_SHOWN);
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   evAll.unshift(day + " " + s); evAll.length = Math.min(evAll.length, EV_KEPT);
+  if (!pc && !logTimer) logTimer = setTimeout(saveLog, 30000);
   LOG("ev", a.join(" "));
   driver.updateEntityAttributes("pc_lab_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evText().join(" | ").slice(0, 4000) });
 }
+// The history survives restarts. PC focus lines (app and field names) stay in memory only.
+let logTimer = null;
+const logFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad_log.json");
+function saveLog() {
+  clearTimeout(logTimer); logTimer = null;
+  try { fs.writeFileSync(logFile(), JSON.stringify(evAll.filter((l) => !/^\S+ \S+ PC /.test(l)))); } catch (e) { LOG("log not saved", e.message); }
+}
+function loadLog() {
+  try { const l = JSON.parse(fs.readFileSync(logFile(), "utf8")); if (Array.isArray(l)) evAll.push(...l.map(String).slice(0, EV_KEPT)); } catch (_) {}
+}
+for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { saveLog(); process.exit(0); });
 function logRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
   res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
@@ -361,7 +398,7 @@ function infoEntities() {
       deviceClass: uc.SensorDeviceClasses.Custom,
       attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: evText().join(" | ") || "-" },
     }),
-    // the PC helper's token, so the helper can be set up later too; it only allows focus reports
+    // the PC helper's token, so the helper can be set up later too; it allows focus reports and reading the log
     new uc.Sensor("pc_lab_agent", { en: "PC helper token" }, {
       deviceClass: uc.SensorDeviceClasses.Custom,
       attributes: { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: cfg.agent_token },
@@ -450,7 +487,7 @@ function helperScreen() {
     { id: "helper", label: { en: "PC helper token" }, field: { label: { value: { en:
       "To make the type bar appear when you click into a text field on the PC, run the small helper from the " +
       "project's tools folder on the PC (see the README) with this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nThe token only lets the helper report which control has the focus; it can't type or click. " +
+      cfg.agent_token + "\n\nThe token lets the helper report which control has the focus and lets you read this integration's log; it can't type or click. " +
       "Without the helper everything else works as usual." } } } },
   ]);
 }
@@ -487,6 +524,7 @@ async function setupHandler(msg) {
 }
 
 loadCfg();
+loadLog();
 driver.init(path.join(__dirname, "driver.json"), setupHandler);
 if (cfg.api_key) {
   driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
@@ -498,4 +536,5 @@ driver.on(uc.Events.Connect, async () => {
   if (cfg.api_key) checkFirmware();   // again on every connect: the firmware may have been updated
 });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });
+evlog("started", JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version);
 server.listen(PAGE_PORT, "0.0.0.0", () => LOG("trackpad page on port", PAGE_PORT));

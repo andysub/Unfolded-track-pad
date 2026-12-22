@@ -52,11 +52,18 @@ test("without the helper, holding is a right-click at once", () => withPage(asyn
 test("with the helper: hold and let go, or hold and drag", () => withPage(async (p, app, h) => {
   await p.slide(0, 0, { hold: 700 }); assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]); assert.equal(h.changes.length, 0);
   await p.slide(80, 40, { hold: 700 }); await sleep(200); assert.equal(h.down, true);
+  assert.equal(await p.innerText("#cue"), "Touch to keep dragging");
   await p.slide(80, 40); await sleep(200); assert.equal(h.down, true, "second stroke goes on");
-  await sleep(700); assert.equal(h.down, false); assert.equal(h.changes.length, 2);
+  await sleep(700); assert.equal(await p.innerText("#cue"), "Dropped"); await sleep(400); assert.equal(h.down, false); assert.equal(h.changes.length, 2);
   const c = await app.take(); assert.ok(total(c, "X") > 150); assert.ok(c.every((x) => /^MOUSE_[XY]/.test(x)), c.join());
   await p.locator("#pad").click(); assert.deepEqual(await app.take(), ["MOUSE_BTN_1"]);
 }, { drag: true }));
 test("an idle page asks for no frames", () => withPage(async (p) => {
   assert.equal(await p.evaluate(async () => { let n = 0; const o = requestAnimationFrame; window.requestAnimationFrame = (f) => { n++; return o(f); }; await new Promise((r) => setTimeout(r, 1000)); return n; }), 0);
 }));
+test("holding shows what letting go or sliding will do", () => withPage(async (p, app) => {
+  await p.slide(0, 0, { hold: 50, up: false }); assert.equal(await p.innerText("#cue"), "", "not held long enough yet");
+  await sleep(600); assert.match(await p.innerText("#cue"), /Slide to drag/); await p.mouse.up();
+  assert.equal(await p.innerText("#cue"), "Right-click"); await sleep(900); assert.equal(await p.innerText("#cue"), "");
+  await p.locator("#pad").click(); assert.equal(await p.innerText("#cue"), "", "a tap shows no label");
+}, { drag: true }));

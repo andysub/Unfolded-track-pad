@@ -15,6 +15,7 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
   - **Pointer** – slide to move (with pointer acceleration), tap to click, hold for right-click.
     With the [PC helper](#optional-one-tap-typing-and-drag-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
     briefly to carry on dragging with another stroke; tap to drop at once.
+    A ring around the finger and a label at the top of the pad show each stage: amber = held, green = dragging.
   - **Swipe** – swipe for arrow keys (keep sliding or rest your finger to repeat), tap = Enter,
     double tap = Esc, long press = menu key. Made for Steam Big Picture, media centres and menus.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
@@ -121,7 +122,7 @@ tests need Chrome. GitHub runs them for every pull request.
 
 ## Limitations
 
-- The web view is single-touch (tested: one touch point, no motion sensors, no vibration) – hence the
+- The web view is single-touch (tested: one touch point, no motion sensors, no vibration or sound) – hence the
   scroll strip, CH-hold scrolling and Circle mode instead of two-finger gestures.
 - Click-and-drag needs the PC helper: the remote's Bluetooth sends clicks, not button down/up. It can't drag
   windows that run as administrator (Windows blocks that).

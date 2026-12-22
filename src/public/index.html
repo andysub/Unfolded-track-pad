@@ -28,7 +28,12 @@
   #pad.active, #strip.active { border-color:var(--accent); }
   #pad.hold { border-color:#e5a83b; }
   #fx { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; border-radius:18px; }
-  #pad.drag { border-color:#3ccf7a; }
+  /* Hold and drag, stage by stage: amber = held, green = dragging. The label sits at the top, clear of the hand. */
+  #pad.hold { background-color:#211b10; }
+  #pad.drag { border-color:#3ccf7a; background-color:#0f2118; }
+  #cue { position:absolute; top:14px; left:50%; transform:translateX(-50%); padding:8px 16px; border-radius:12px; font-size:17px;
+    white-space:nowrap; pointer-events:none; color:#0b0d12; background:#e5a83b; }
+  #cue:empty { display:none; } #cue.go { background:#3ccf7a; } #cue.bad { background:#e5533b; color:#fff; }
   #pad.shift { border-color:#e5a83b; }
   #modes { margin-left:auto; display:flex; gap:3px; }
   #modes button { font-size:11px; padding:2px 7px; height:20px; border-radius:8px; color:var(--dim); }
@@ -95,7 +100,7 @@
     <button tabindex="-1" data-a="CLOSETAB">Close tab</button>
   </div>
   <div id="main">
-    <div id="pad"><canvas id="fx"></canvas><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
+    <div id="pad"><canvas id="fx"></canvas><div id="cue"></div><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
     <div id="strip" title="Scroll"></div>
   </div>
   <div id="buttons" class="row">
@@ -148,6 +153,7 @@
       else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + layout.toUpperCase();
       else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; }
+      else if (m.t === "dragfail") { pad.classList.remove("drag"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
       else if (m.t === "caret") pcFocus(m);
@@ -233,7 +239,7 @@
   document.querySelectorAll("#modes button[data-m]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); setMode(b.dataset.m); }));
 
   // --- visuals: a soft glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring
-  const fx = { trail: [], ripples: [], arrows: [], finger: null, ring: 0, ringFlash: 0, running: false };
+  const fx = { trail: [], ripples: [], arrows: [], finger: null, ring: 0, ringFlash: 0, running: false, drop: null };
   function sizeCanvas() {
     const r = pad.getBoundingClientRect(), d = devicePixelRatio || 1;
     cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); cx2.setTransform(d, 0, 0, d, 0, 0);
@@ -273,6 +279,19 @@
       gr.addColorStop(0, shiftHeld ? "rgba(229,168,59,0.35)" : "rgba(" + ACC + ",0.30)"); gr.addColorStop(1, "rgba(" + ACC + ",0)");
       cx2.fillStyle = gr; cx2.beginPath(); cx2.arc(f.x, f.y, 46, 0, Math.PI * 2); cx2.fill(); busy = true;
     }
+    // Ring around the finger: fills up while holding, stays while dragging, and runs out after lifting
+    // (until it is empty, another touch carries on the drag). It starts late, so taps don't flash.
+    const ringAt = (x, y, part, col) => {
+      cx2.lineWidth = 7; cx2.lineCap = "round"; cx2.strokeStyle = "rgba(255,255,255,.10)";
+      cx2.beginPath(); cx2.arc(x, y, 64, 0, Math.PI * 2); cx2.stroke();
+      cx2.strokeStyle = col; cx2.beginPath(); cx2.arc(x, y, 64, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part); cx2.stroke(); busy = true;
+    };
+    if (g && fx.finger && !shiftHeld) {
+      const held = now - g.t0;
+      if (g.drag) ringAt(fx.finger.x, fx.finger.y, 1, "#3ccf7a");
+      else if (g.held) ringAt(fx.finger.x, fx.finger.y, 1, "#e5a83b");
+      else if (mode !== "circle" && g.travel < TAP_PX && held > 150) ringAt(fx.finger.x, fx.finger.y, Math.min(1, (held - 150) / (HOLD_MS - 150)), "#e5a83b");
+    } else if (fx.drop) ringAt(fx.drop.x, fx.drop.y, Math.max(0, 1 - (now - fx.drop.t) / DROP_MS), "#3ccf7a");
     // ripples
     fx.ripples = fx.ripples.filter((r) => now - r.t < 380);
     for (const r of fx.ripples) {
@@ -296,6 +315,14 @@
   }
   const ripple = (x, y, c) => { const p = local(x, y); fx.ripples.push({ x: p.x, y: p.y, t: performance.now(), c }); kick(); };
   const arrow = (dir) => { const d = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] }[dir]; fx.arrows.push({ dx: d[0], dy: d[1], t: performance.now() }); kick(); };
+
+  // --- the label for hold and drag; the web view can neither vibrate nor play a sound
+  const DROP_MS = 800;
+  let cueT = null;
+  function cue(text, cls, ms) {
+    clearTimeout(cueT); $("cue").textContent = text; $("cue").className = cls || "";
+    if (ms) cueT = setTimeout(() => cue(""), ms);
+  }
 
   // --- keep the remote's screen on while the trackpad is in use (if the web view allows it)
   let wake = null, wakeIdle = null;
@@ -334,13 +361,14 @@
     if (shiftHeld) { shiftHeld.axis = null; shiftHeld.ax = shiftHeld.ay = shiftHeld.zx = 0; }   // each slide picks its own direction
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), travel: 0, held: false,
       dir: null, turned: 0, swipe: null, lastMove: performance.now(), armed: false, drag: again };
-    if (again) { g.held = true; pad.classList.add("drag"); }
+    if (again) { g.held = true; pad.classList.add("drag"); fx.drop = null; cue("Dragging", "go"); }
     pad.classList.add("active");
     fx.finger = local(e.clientX, e.clientY); kick();
     g.holdT = setTimeout(() => {
       if (!g || g.drag || g.travel >= TAP_PX || shiftHeld) return;
       g.held = true; pad.classList.add("hold");
-      if (mode === "pointer") { if (dragOK) g.armed = true; else act("RCLICK"); } else if (mode === "swipe") act("MENU");
+      if (mode === "pointer") { if (dragOK) { g.armed = true; cue("Slide to drag · let go to right-click"); } else { act("RCLICK"); cue("Right-click", "", 700); } }
+      else if (mode === "swipe") { act("MENU"); cue("Menu", "", 700); }
       ripple(g.x, g.y, "rgba(229,168,59,");
     }, HOLD_MS);
   });
@@ -373,7 +401,7 @@
     if (mode === "pointer") {
       if (g.armed && !g.drag) {
         if (g.travel < TAP_PX) return;                         // a resting finger trembles a little
-        g.drag = true; pad.classList.add("drag"); act0(); send({ t: "drag", on: true });
+        g.drag = true; pad.classList.add("drag"); cue("Dragging", "go"); act0(); send({ t: "drag", on: true });
       }
       const v = Math.hypot(dx, dy), f = SENS * SPEEDS[speed] * (1 + Math.min(v, 40) * ACCEL);
       accX += dx * f; accY += dy * f; moved();
@@ -410,9 +438,14 @@
     const tap = !g.held && performance.now() - g.t0 < TAP_MS && g.travel < TAP_PX && !shiftHeld;
     if (g.drag) {
       // A short pause before letting go, so a long drag can be done in several strokes. A tap drops at once.
-      const drop = () => { dropT = null; pad.classList.remove("drag"); send({ t: "drag", on: false }); };
-      if (g.travel < TAP_PX) drop(); else dropT = setTimeout(drop, 500);
-    } else if (g.armed) act("RCLICK");
+      const at = { x: g.x, y: g.y };
+      const drop = () => {
+        dropT = null; fx.drop = null; pad.classList.remove("drag"); send({ t: "drag", on: false });
+        cue("Dropped", "go", 700); ripple(at.x, at.y, "rgba(60,207,122,");
+      };
+      if (g.travel < TAP_PX) drop();
+      else { dropT = setTimeout(drop, DROP_MS); fx.drop = { ...local(at.x, at.y), t: performance.now() }; cue("Touch to keep dragging", "go"); }
+    } else if (g.armed) { act("RCLICK"); cue("Right-click", "", 700); ripple(g.x, g.y, "rgba(229,168,59,"); }
     else if (tap && mode === "pointer") { act("LCLICK"); ripple(g.x, g.y); }
     else if (tap && mode === "swipe") {
       const now = performance.now(), x = g.x, y = g.y;

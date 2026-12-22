@@ -100,8 +100,13 @@ async function refreshStatus() {
   try { await checkAccess(); setStatus(pcConnected ? "ready" : "error: pc"); }
   catch (e) { setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message); }
 }
-// While a page is open, keep an eye on the Bluetooth connection.
-setInterval(() => { if (clients.size && !hid.busy) refreshStatus(); }, 5000).unref();
+// While a page is open, keep an eye on the Bluetooth connection: every 5 s, and every second while it's
+// down, since the remote needs a few seconds to reconnect after standby.
+let statusTick = 0;
+setInterval(() => {
+  statusTick++;
+  if (clients.size && !hid.busy && (hid.status !== "ready" || statusTick % 5 === 0)) refreshStatus();
+}, 1000).unref();
 
 // ---------------------------------------------------------------- Bluetooth HID sender
 // Pointer movement is accumulated and sent one request at a time, so a slow request never
@@ -144,7 +149,11 @@ const hid = {
         return this.sendMove(dx, dy);
       }
     } else { if (dx) await this.send(`MOUSE_X_${dx}`); if (dy) await this.send(`MOUSE_Y_${dy}`); }
-    this.moves++; this.moveMs += Date.now() - t0;
+    this.moved = Date.now(); this.moves++; this.moveMs += Date.now() - t0;
+  },
+  logMoves() {
+    if (this.moves > 20) evlog("movement:", this.moves, "requests, average", Math.round(this.moveMs / this.moves) + " ms");
+    this.moves = this.moveMs = 0;
   },
   async send(command) {
     const r = await core("PUT", "/entities/" + encodeURIComponent(cfg.bt_entity) + "/command",
@@ -189,14 +198,15 @@ const drag = {
   release() { this.owner = null; if (this.want) this.set(false); },
   start(ws) {
     if (!this.available() || this.owner) return;
-    this.owner = ws; ws.heard = Date.now();
+    this.owner = ws; ws.heard = Date.now(); const t0 = Date.now();
     hid.step(async () => {
       if (this.owner !== ws) return;
       this.set(true);
-      if (!await this.ack(true)) { evlog("drag: no answer from the PC helper"); this.release(); }
+      if (await this.ack(true)) evlog("drag: button held after", Date.now() - t0, "ms");
+      else { evlog("drag: no answer from the PC helper"); this.release(); try { ws.send('{"t":"dragfail"}'); } catch (_) {} }
     });
   },
-  end(ws) { if (this.owner !== ws) return; hid.step(async () => { this.release(); await this.ack(false); }); },
+  end(ws) { if (this.owner !== ws) return; hid.step(async () => { const held = this.want; this.release(); if (await this.ack(false) && held) evlog("drag: released"); }); },
   ack(down) {
     if (this.have === down) return Promise.resolve(true);
     return new Promise((resolve) => {
@@ -222,6 +232,7 @@ function buttonRequest(req, res) {
 }
 setInterval(() => {
   drag.announce();
+  if (hid.moves && Date.now() - hid.moved > 10000) hid.logMoves();
   if (drag.owner && Date.now() - drag.owner.heard > 5000) { evlog("drag: page went quiet, button released"); drag.release(); }
 }, 1000).unref();
 
@@ -317,8 +328,7 @@ wss.on("connection", (ws, req) => {
   ws.on("close", () => {
     clients.delete(ws); evlog("page closed:", ws.page);
     if (drag.owner === ws) drag.release();
-    if (hid.moves > 20) evlog("movement:", hid.moves, "requests, average", Math.round(hid.moveMs / hid.moves) + " ms");
-    hid.moves = hid.moveMs = 0;
+    hid.logMoves();
   });
 });
 

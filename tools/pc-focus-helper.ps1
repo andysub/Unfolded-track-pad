@@ -1,20 +1,24 @@
-# PC focus helper for the PC Trackpad's one-tap typing (optional, Windows).
+# PC helper for the PC Trackpad: one-tap typing and click-and-drag (optional, Windows).
 #
-# Watches which control has the keyboard focus on this PC (Windows UI Automation, 4 times a second)
-# and tells the integration on the remote whenever it changes. While a text field has the focus,
-# the trackpad shows its type bar, and one tap opens the remote's keyboard.
+# 1. Watches which control has the keyboard focus on this PC (Windows UI Automation, 4 times a second)
+#    and tells the integration on the remote whenever it changes. While a text field has the focus,
+#    the trackpad shows its type bar, and one tap opens the remote's keyboard.
+# 2. Holds the left mouse button while you drag on the trackpad, because the remote's Bluetooth can only
+#    click. Pressing and releasing that one button is all the remote can ask for: no typing, no moving,
+#    no other buttons. It lets go by itself if the remote goes quiet for 4 seconds. -NoDrag turns it off.
 #
-# The token lets this script report the focused control (and can read the integration's log). It can't
-# type, click or change anything. Stop the script with Ctrl+C.
+# The token also opens the integration's log. Stop the script with Ctrl+C.
 #
 # Run: right-click > Run with PowerShell, or:  powershell -ExecutionPolicy Bypass -File pc-focus-helper.ps1
 param(
   [string]$Remote = "REMOTE_IP",
-  [string]$Token  = "AGENT_TOKEN"
+  [string]$Token  = "AGENT_TOKEN",
+  [int]$Port = 10778,
+  [switch]$NoDrag
 )
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Net.Http
 $A = [System.Windows.Automation.AutomationElement]
-$url = "http://${Remote}:10778/caret"
+$url = "http://${Remote}:${Port}/caret"
 $last = ""
 Write-Host "Watching the focused control. Reporting to $url  (Ctrl+C to stop)"
 
@@ -34,22 +38,64 @@ function Describe($e) {
   [ordered]@{ editable = [bool]$editable; ctype = $ctype; name = [string]$c.Name; cls = [string]$c.ClassName; proc = $proc }
 }
 
-while ($true) {
+function Report-Focus {
+  $e = $A::FocusedElement
+  if (-not $e) { return }
+  $d = Describe $e
+  $key = "$($d.editable)|$($d.ctype)|$($d.name)|$($d.proc)"
+  if ($key -eq $script:last) { return }
+  $script:last = $key
+  $mark = if ($d.editable) { "TEXT " } else { "     " }
+  Write-Host ("{0} {1,-10} {2,-14} {3}" -f $mark, $d.ctype, $d.proc, $d.name)
   try {
-    $e = $A::FocusedElement
-    if ($e) {
-      $d = Describe $e
-      $key = "$($d.editable)|$($d.ctype)|$($d.name)|$($d.proc)"
-      if ($key -ne $last) {
-        $last = $key
-        $mark = if ($d.editable) { "TEXT " } else { "     " }
-        Write-Host ("{0} {1,-10} {2,-14} {3}" -f $mark, $d.ctype, $d.proc, $d.name)
-        try {
-          Invoke-RestMethod -Uri $url -Method Post -TimeoutSec 2 -ContentType 'application/json' `
-            -Headers @{ 'X-Agent-Token' = $Token } -Body ($d | ConvertTo-Json -Compress) | Out-Null
-        } catch { Write-Host "   (remote not reachable: $($_.Exception.Message))" }
+    Invoke-RestMethod -Uri $url -Method Post -TimeoutSec 2 -ContentType 'application/json' `
+      -Headers @{ 'X-Agent-Token' = $Token } -Body ($d | ConvertTo-Json -Compress) | Out-Null
+  } catch { Write-Host "   (remote not reachable: $($_.Exception.Message))" }
+}
+
+# ---- drag: one request stays open at the integration and is answered when the button should change
+$script:down = $false
+$poll = $null; $retryAt = [DateTime]::MinValue; $heard = [DateTime]::UtcNow
+if (-not $NoDrag) {
+  Add-Type -Namespace PcTrackpad -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);'
+  $http = New-Object System.Net.Http.HttpClient
+  $http.Timeout = [TimeSpan]::FromSeconds(11)
+  $http.DefaultRequestHeaders.Add('X-Agent-Token', $Token)
+}
+function Set-Button([bool]$want) {
+  if ($want -eq $script:down) { return }
+  $flag = if ($want) { 2 } else { 4 }                        # left button down / up
+  [PcTrackpad.Mouse]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero)
+  $script:down = $want
+  Write-Host $(if ($want) { "DRAG  button held" } else { "DRAG  button released" })
+}
+
+$nextFocus = [DateTime]::UtcNow
+try {
+  while ($true) {
+    $now = [DateTime]::UtcNow
+    if (-not $NoDrag) {
+      if ($script:down -and ($now - $heard).TotalSeconds -gt 4) { Set-Button $false }
+      if ($poll -and $poll.IsCompleted) {
+        if ($poll.Status -eq 'RanToCompletion') {
+          $heard = $now
+          try { Set-Button ([bool]($poll.Result | ConvertFrom-Json).down) } catch {}
+        } else {
+          # remote asleep, or an integration older than 1.8: let go and try again later
+          $null = $poll.Exception; Set-Button $false; $retryAt = $now.AddSeconds(3)
+        }
+        $poll = $null
+      }
+      if (-not $poll -and $now -ge $retryAt) {
+        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$([int]$script:down)")
       }
     }
-  } catch {}
-  Start-Sleep -Milliseconds 250
-}
+    if ($now -ge $nextFocus) {
+      try { Report-Focus } catch {}
+      $nextFocus = [DateTime]::UtcNow.AddMilliseconds(250)
+    }
+    # Wait for the next look at the focus, but answer the button straight away.
+    $ms = [int][Math]::Max(1, ($nextFocus - [DateTime]::UtcNow).TotalMilliseconds)
+    if ($poll) { try { $null = $poll.Wait($ms) } catch {} } else { Start-Sleep -Milliseconds $ms }
+  }
+} finally { if (-not $NoDrag) { Set-Button $false } }

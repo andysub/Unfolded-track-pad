@@ -1,0 +1,69 @@
+"use strict";
+const test = require("node:test"), assert = require("node:assert/strict");
+const { start, get, page, helper, sleep } = require("./helpers");
+
+async function withApp(opts, fn) { const app = await start(opts); try { await fn(app); } finally { await app.stop(); } }
+
+test("movement goes out on both axes in one request", () => withApp({}, async (app) => {
+  const ws = await page(); ws.say({ t: "m", dx: 10, dy: -7 });
+  assert.deepEqual(await app.take(), ["MOUSE_X_10+MOUSE_Y_-7"]);
+  ws.say({ t: "m", dx: 300, dy: 0 });
+  assert.deepEqual(await app.take(), ["MOUSE_X_127", "MOUSE_X_127", "MOUSE_X_46"]); ws.close();
+}));
+test("firmware that refuses combined movement gets X and Y separately", () => withApp({ refuseCombined: true }, async (app) => {
+  const ws = await page(); ws.say({ t: "m", dx: 5, dy: 6 });
+  assert.deepEqual(await app.take(), ["MOUSE_X_5", "MOUSE_Y_6"]);
+  assert.equal(ws.last("status").s, "ready"); ws.close();
+}));
+test("keys are never dropped, repeating gestures are capped", () => withApp({}, async (app) => {
+  const ws = await page();
+  ws.say({ t: "txt", s: "a".repeat(40) }); ws.say({ t: "a", n: "ENTER" });
+  const c = await app.take(1000); assert.equal(c.length, 41); assert.equal(c[40], "KEY_RETURN");
+  for (let i = 0; i < 100; i++) ws.say({ t: "a", n: "DOWN" });
+  assert.ok((await app.take(1000)).length < 30); ws.close();
+}));
+test("only known actions are forwarded", () => withApp({}, async (app) => {
+  const ws = await page();
+  for (const n of ["KEY_POWER", "constructor", "nope"]) ws.say({ t: "a", n });
+  ws.say({ t: "a", n: "BACKNAV" });
+  assert.deepEqual(await app.take(), ["LALT+KEY_LEFT_ARROW"]); ws.close();
+}));
+test("speed is checked, shared and kept", () => withApp({}, async (app) => {
+  const a = await page(), b = await page("panel");
+  a.say({ t: "speed", v: 5 }); await sleep(100); assert.equal(b.last("speed").v, 5);
+  for (const v of [0, 6, 2.5, "3"]) a.say({ t: "speed", v });
+  await sleep(100); assert.equal(b.last("speed").v, 5);
+  a.close(); b.close(); await app.restart();
+  const c = await page(); assert.equal(c.last("speed").v, 5); c.close();
+}));
+test("drag: held before the movement, released after it", () => withApp({ delay: 20 }, async (app) => {
+  const h = helper(app); await sleep(200); const ws = await page(); assert.equal(ws.last("drag").on, true);
+  ws.say({ t: "drag", on: true }); ws.say({ t: "m", dx: 300, dy: 300 }); ws.say({ t: "drag", on: false });
+  const c = await app.take(1000);
+  assert.deepEqual(c, ["MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_46+MOUSE_Y_46"]);
+  assert.deepEqual(h.changes, [{ down: true, after: 0 }, { down: false, after: 3 }]);
+  h.stopped = true; ws.close();
+}));
+test("drag: the button is released when the page closes or goes quiet", () => withApp({}, async (app) => {
+  const h = helper(app); await sleep(200); let ws = await page();
+  ws.say({ t: "drag", on: true }); await sleep(300); assert.equal(h.down, true);
+  ws.terminate(); await sleep(300); assert.equal(h.down, false);
+  ws = await page(); ws.say({ t: "drag", on: true }); await sleep(300); assert.equal(h.down, true);
+  await sleep(6500); assert.equal(h.down, false); h.stopped = true; ws.close();
+}));
+test("drag: nothing is held without the helper", () => withApp({}, async (app) => {
+  const ws = await page(); assert.equal(ws.last("drag").on, false);
+  ws.say({ t: "drag", on: true }); ws.say({ t: "m", dx: 3, dy: 3 });
+  assert.deepEqual(await app.take(), ["MOUSE_X_3+MOUSE_Y_3"]); ws.close();
+}));
+test("pages, log and button need their own secret", () => withApp({}, async () => {
+  for (const p of ["/log", "/button", "/", "/type"]) assert.equal((await get(p, {})).status, 403, p);
+  assert.equal((await get("/log")).status, 200);
+  assert.equal((await get("/type")).status, 403);
+}));
+test("the log survives a restart without the PC's app and field names", () => withApp({}, async (app) => {
+  const ws = await page();
+  await new Promise((r) => { const q = require("http").request({ host: "127.0.0.1", port: 10778, path: "/caret", method: "POST", headers: { "X-Agent-Token": "helper-token" } }, (s) => { s.resume(); s.on("end", r); }); q.end(JSON.stringify({ editable: true, name: "SecretField" })); });
+  assert.match((await get("/log")).body, /SecretField/); ws.close(); await sleep(100); await app.restart();
+  const l = (await get("/log")).body; assert.match(l, /page open: type/); assert.doesNotMatch(l, /SecretField/);
+}));

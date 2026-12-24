@@ -304,6 +304,7 @@ wss.on("connection", (ws, req) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
     ws.heard = Date.now();
     if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
+    if (["m", "s", "a", "drag", "txt", "del"].includes(m.t)) health.used = Date.now();
     const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
     else if (m.t === "s") hid.wheel(num(m.n));
@@ -488,8 +489,8 @@ function pageLog(s) {
   evlog("page:", s.replace(/[^\x20-\x7E\u2190-\u21FF]/g, "").slice(0, 120));
 }
 // Battery and, where the firmware shows it, the temperature: when a page opens and closes, and every
-// 5 minutes in between, to see what using the trackpad costs. What the remote refuses is not asked again.
-const health = { at: 0, battery: true };
+// 5 minutes while it is being used (not while the page just sits open on the dock), to see what using the trackpad costs. What the remote refuses is not asked again.
+const health = { at: 0, used: 0, battery: true }, HEALTH_MS = Number(process.env.HEALTH_MS) || 5 * 60000;
 function temperature() {
   const base = "/sys/class/thermal"; let max = null;
   try {
@@ -513,7 +514,7 @@ async function logHealth(minGap) {
   if (t !== null) parts.push("chip " + Math.round(t) + " C");
   if (parts.length) evlog("health:", parts.join(", "));
 }
-setInterval(() => { if (clients.size) logHealth(5 * 60000 - 5000); }, 30000).unref();
+setInterval(() => { if (clients.size && health.used > health.at) logHealth(HEALTH_MS * 0.98); }, HEALTH_MS / 10).unref();
 
 // Entity ids are kept from 1.6.x (pc_lab_*), so remotes that already have them keep them.
 function infoEntities() {

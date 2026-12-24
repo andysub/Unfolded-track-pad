@@ -70,6 +70,17 @@ test("battery in the log; a refusal is noted once", async () => {
   await withApp({}, async () => { const ws = await page(); await sleep(200); assert.match((await get("/log")).body, /health: battery 80% discharging/); ws.close(); });
   await withApp({ battery: 0 }, async () => { const ws = await page(); await sleep(200); assert.match((await get("/log")).body, /battery level not available \(403\)/); ws.close(); });
 });
+test("the battery is only logged again while the trackpad is used", async () => {
+  process.env.HEALTH_MS = "500";
+  try {
+    await withApp({}, async () => {
+      const lines = async () => ((await get("/log")).body.match(/health:/g) || []).length;
+      const ws = await page(); await sleep(1800); assert.equal(await lines(), 1, "a page that just sits there adds nothing");
+      ws.say({ t: "m", dx: 5, dy: 0 }); await sleep(900); assert.equal(await lines(), 2);
+      await sleep(1200); assert.equal(await lines(), 2); ws.close();
+    });
+  } finally { delete process.env.HEALTH_MS; }
+});
 test("drag: nothing is held without the helper", () => withApp({}, async (app) => {
   const ws = await page(); assert.equal(ws.last("drag").on, false);
   ws.say({ t: "drag", on: true }); ws.say({ t: "m", dx: 3, dy: 3 });

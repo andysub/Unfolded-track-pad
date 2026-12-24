@@ -15,7 +15,10 @@ and lets you type on the PC with the **remote's own on-screen keyboard**.
   - **Pointer** – slide to move (with pointer acceleration), tap to click, hold for right-click.
     With the [PC helper](#optional-one-tap-typing-and-drag-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
     briefly to carry on dragging with another stroke; tap to drop at once.
-    A ring around the finger and a label at the top of the pad show each stage: amber = held, green = dragging.
+    **Keep holding** about a second longer, until the pad turns violet, and slide to drag with the **right** button
+    (needs the helper from 1.8.2 or newer).
+    A ring around the finger and a label at the top of the pad show each stage: amber = held, green = dragging,
+    violet = right button. The finger needn't be perfectly still, and the pointer stays put while you hold.
   - **Swipe** – swipe for arrow keys (keep sliding or rest your finger to repeat), tap = Enter,
     double tap = Esc, long press = menu key. Made for Steam Big Picture, media centres and menus.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
@@ -85,8 +88,8 @@ is know when you click into a text field on the PC – then the type bar shows u
 
 The helper uses Windows UI Automation to check four times a second which control has the keyboard focus
 and reports changes (control type, name, app) to the integration on your network. For dragging it
-keeps one request open to the integration, which answers when the left button should go down or up. That one
-button is all the remote can ask for, and the helper lets go by itself if the remote goes quiet for 4 seconds;
+keeps one request open to the integration, which answers when the left or right button should go down or up. Those two
+buttons are all the remote can ask for, and the helper lets go by itself if the remote goes quiet for 4 seconds;
 start it with `-NoDrag` to switch dragging off. The token also opens the integration's log. Chrome, Edge, Electron apps (Discord, Slack, …) and
 Windows' own text boxes are recognised; most games aren't.
 
@@ -136,7 +139,8 @@ tests need Chrome. GitHub runs them for every pull request.
 ## Troubleshooting
 
 - **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it
-  came from – `via tap`, `via HOME`, `via button/OK` – skipped characters with their code points, firmware)
+  came from – `via tap`, `via HOME`, `via button/OK` – skipped characters with their code points, firmware,
+  how often holding worked or was missed, battery level and chip temperature where the remote gives them)
   plus the last 3 PC focus changes (app and the label of the focused field; nothing you type is logged).
   The full history (last 300 lines) is at
   `http://<remote-ip>:10778/log` with the header `X-Agent-Token: <PC helper token>`, e.g.
@@ -149,6 +153,8 @@ tests need Chrome. GitHub runs them for every pull request.
 - **The pointer jumps back or moves erratically.** Restart the remote – a stuck touch state on the remote
   once reported bogus touch positions. The trackpad also ignores touch reports that jump further than a
   finger can move between two events.
+- **Updating the helper.** Replace `pc-focus-helper.ps1` with the new version (address and token filled in) and run
+  the installer again. An older helper keeps working, without the right-button drag.
 - **No type bar when clicking into a PC text field.** Check that the helper runs (Task Scheduler →
   "PC Trackpad focus helper", or a hidden `powershell.exe` running `pc-focus-helper.ps1`) and that the
   token matches the one from the setup screen.

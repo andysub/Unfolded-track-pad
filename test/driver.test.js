@@ -51,6 +51,25 @@ test("drag: the button is released when the page closes or goes quiet", () => wi
   ws = await page(); ws.say({ t: "drag", on: true }); await sleep(300); assert.equal(h.down, true);
   await sleep(6500); assert.equal(h.down, false); h.stopped = true; ws.close();
 }));
+test("drag: the right button, only with a helper that knows it", () => withApp({}, async (app) => {
+  let h = helper(app); await sleep(200); let ws = await page(); assert.equal(ws.last("drag").right, true);
+  ws.say({ t: "drag", on: true, right: true }); await sleep(200); assert.deepEqual([h.down, h.right], [true, true]);
+  ws.say({ t: "drag", on: false }); await sleep(200); assert.equal(h.down, false); h.stopped = true; ws.close(); await sleep(200);
+}));
+test("drag: an older helper still drags left, and is never asked for right", () => withApp({}, async (app) => {
+  const h = helper(app, { old: true }); await sleep(200); const ws = await page();
+  assert.deepEqual([ws.last("drag").on, ws.last("drag").right], [true, false]);
+  ws.say({ t: "drag", on: true, right: true }); await sleep(200); assert.equal(h.down, false);
+  ws.say({ t: "drag", on: true }); await sleep(200); assert.equal(h.down, true); h.stopped = true; ws.close();
+}));
+test("a click lands after the movement before it", () => withApp({ delay: 20 }, async (app) => {
+  const ws = await page(); ws.say({ t: "m", dx: 300, dy: 0 }); ws.say({ t: "a", n: "RCLICK" });
+  assert.deepEqual(await app.take(500), ["MOUSE_X_127", "MOUSE_X_127", "MOUSE_X_46", "MOUSE_BTN_2"]); ws.close();
+}));
+test("battery in the log; a refusal is noted once", async () => {
+  await withApp({}, async () => { const ws = await page(); await sleep(200); assert.match((await get("/log")).body, /health: battery 80% discharging/); ws.close(); });
+  await withApp({ battery: 0 }, async () => { const ws = await page(); await sleep(200); assert.match((await get("/log")).body, /battery level not available \(403\)/); ws.close(); });
+});
 test("drag: nothing is held without the helper", () => withApp({}, async (app) => {
   const ws = await page(); assert.equal(ws.last("drag").on, false);
   ws.say({ t: "drag", on: true }); ws.say({ t: "m", dx: 3, dy: 3 });

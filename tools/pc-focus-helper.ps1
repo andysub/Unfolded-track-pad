@@ -3,9 +3,9 @@
 # 1. Watches which control has the keyboard focus on this PC (Windows UI Automation, 4 times a second)
 #    and tells the integration on the remote whenever it changes. While a text field has the focus,
 #    the trackpad shows its type bar, and one tap opens the remote's keyboard.
-# 2. Holds the left mouse button while you drag on the trackpad, because the remote's Bluetooth can only
-#    click. Pressing and releasing that one button is all the remote can ask for: no typing, no moving,
-#    no other buttons. It lets go by itself if the remote goes quiet for 4 seconds. -NoDrag turns it off.
+# 2. Holds the left or right mouse button while you drag on the trackpad, because the remote's Bluetooth can only
+#    click. Pressing and releasing one of those two is all the remote can ask for: no typing, no
+#    moving. It lets go by itself if the remote goes quiet for 4 seconds. -NoDrag turns it off.
 #
 # The token also opens the integration's log. Stop the script with Ctrl+C.
 #
@@ -54,7 +54,7 @@ function Report-Focus {
 }
 
 # ---- drag: one request stays open at the integration and is answered when the button should change
-$script:down = $false
+$script:down = 0                                             # 0 = nothing held, 1 = left, 2 = right button
 $poll = $null; $retryAt = [DateTime]::MinValue; $heard = [DateTime]::UtcNow
 if (-not $NoDrag) {
   Add-Type -Namespace PcTrackpad -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);'
@@ -62,12 +62,15 @@ if (-not $NoDrag) {
   $http.Timeout = [TimeSpan]::FromSeconds(11)
   $http.DefaultRequestHeaders.Add('X-Agent-Token', $Token)
 }
-function Set-Button([bool]$want) {
+function Set-Button([int]$want) {
   if ($want -eq $script:down) { return }
-  $flag = if ($want) { 2 } else { 4 }                        # left button down / up
-  [PcTrackpad.Mouse]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero)
+  $none = [UIntPtr]::Zero
+  if ($script:down -eq 1) { [PcTrackpad.Mouse]::mouse_event(4, 0, 0, 0, $none) }       # left up
+  if ($script:down -eq 2) { [PcTrackpad.Mouse]::mouse_event(16, 0, 0, 0, $none) }      # right up
+  if ($want -eq 1) { [PcTrackpad.Mouse]::mouse_event(2, 0, 0, 0, $none) }              # left down
+  if ($want -eq 2) { [PcTrackpad.Mouse]::mouse_event(8, 0, 0, 0, $none) }              # right down
   $script:down = $want
-  Write-Host $(if ($want) { "DRAG  button held" } else { "DRAG  button released" })
+  Write-Host $(if ($want -eq 2) { "DRAG  right button held" } elseif ($want) { "DRAG  button held" } else { "DRAG  button released" })
 }
 
 $nextFocus = [DateTime]::UtcNow
@@ -75,19 +78,22 @@ try {
   while ($true) {
     $now = [DateTime]::UtcNow
     if (-not $NoDrag) {
-      if ($script:down -and ($now - $heard).TotalSeconds -gt 4) { Set-Button $false }
+      if ($script:down -and ($now - $heard).TotalSeconds -gt 4) { Set-Button 0 }
       if ($poll -and $poll.IsCompleted) {
         if ($poll.Status -eq 'RanToCompletion') {
           $heard = $now
-          try { Set-Button ([bool]($poll.Result | ConvertFrom-Json).down) } catch {}
+          try {
+            $r = $poll.Result | ConvertFrom-Json
+            Set-Button $(if (-not $r.down) { 0 } elseif ($r.right) { 2 } else { 1 })
+          } catch {}
         } else {
           # remote asleep, or an integration older than 1.8: let go and try again later
-          $null = $poll.Exception; Set-Button $false; $retryAt = $now.AddSeconds(3)
+          $null = $poll.Exception; Set-Button 0; $retryAt = $now.AddSeconds(3)
         }
         $poll = $null
       }
       if (-not $poll -and $now -ge $retryAt) {
-        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$([int]$script:down)")
+        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$($script:down)&v=2")
       }
     }
     if ($now -ge $nextFocus) {
@@ -98,4 +104,4 @@ try {
     $ms = [int][Math]::Max(1, ($nextFocus - [DateTime]::UtcNow).TotalMilliseconds)
     if ($poll) { try { $null = $poll.Wait($ms) } catch {} } else { Start-Sleep -Milliseconds $ms }
   }
-} finally { if (-not $NoDrag) { Set-Button $false } }
+} finally { if (-not $NoDrag) { Set-Button 0 } }

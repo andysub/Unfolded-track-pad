@@ -539,7 +539,7 @@
 
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";
-  const resetField = () => { field.value = ""; prev = ""; undo = gap = null; doneTo = 0; hideChip(); note.textContent = ""; };
+  const resetField = () => { tail = false; field.value = ""; prev = ""; undo = gap = null; doneTo = 0; hideChip(); note.textContent = ""; };
   // Clicks, arrows, Tab, app switches and so on may move the PC's cursor. The box then no longer
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
@@ -568,14 +568,35 @@
   field.addEventListener("input", (e) => {
     note.textContent = ""; const before = prev; tally2.keys++; if (e.isComposing) tally2.composing++;
     if (performance.now() - lastTouch < 250) tally2.touches++;
+    if (tail) atEnd(before);
     sync(); typed(before);
   });
+  // The remote's keyboard keeps its own cursor position. After the page changed the text (a tapped suggestion),
+  // its next letters land a little before the end: "withc " for "with " and c. Put them where they belong.
+  let tail = false;
+  function atEnd(before) {
+    const now = field.value.replace(/\n/g, "").replace(SPACES, " ");
+    let p = 0, q = 0; const n = Math.min(before.length, now.length);
+    while (p < n && before[p] === now[p]) p++;
+    while (q < n - p && before[before.length - 1 - q] === now[now.length - 1 - q]) q++;
+    if (!q) return;                                              // it was at the end
+    const gone = before.length - p - q, more = now.slice(p, now.length - q);
+    if (gone && more) return;
+    field.value = gone ? before.slice(0, -gone) : before + more; tally2.moved++;
+    toEnd();
+  }
+  // now, and once more after the keyboard has set its cursor
+  function toEnd() {
+    const end = () => field.setSelectionRange(field.value.length, field.value.length);
+    end(); setTimeout(() => { if (tail && document.activeElement === field) end(); }, 20);
+  }
+  field.addEventListener("pointerdown", () => { tail = false; });   // the cursor was moved on purpose
 
   // ---------------------------------------------------------------- spelling suggestions
   // One word on a button, or nothing. The text only changes when it is tapped, and Backspace straight
   // after puts back what was typed. Going back to a word with Backspace offers it again.
   const chip = $("chip"); let sug = null, undo = null, gap = null, asked = null, askId = 0, askT = null, doneTo = 0, lastTouch = -1e9;
-  const none2 = () => ({ asked: 0, known: 0, unsure: 0, quiet: 0, again: 0, shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
+  const none2 = () => ({ asked: 0, known: 0, unsure: 0, quiet: 0, again: 0, moved: 0, shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
   let tally2 = none2();
   addEventListener("pointerdown", () => { lastTouch = performance.now(); }, true);
   function hideChip() { sug = null; asked = null; clearTimeout(askT); chip.hidden = true; }
@@ -628,7 +649,7 @@
     offer({ w: a.w, at: a.at, s: m.s });
   }
   function offer(o) { sug = o; tally2.shown++; chip.textContent = o.s; chip.hidden = false; field.scrollLeft = field.scrollWidth; }
-  function put(text) { field.value = text; field.setSelectionRange(text.length, text.length); sync(true); }
+  function put(text) { tail = true; field.value = text; toEnd(); sync(true); }
   press(chip, () => {
     if (!sug) return;
     const { w, at, s } = sug, before = prev, rest = before.slice(at + w.length), after = before.slice(0, at) + s + (rest || " ");
@@ -636,7 +657,7 @@
   });
   function logSuggestions() {
     const c = tally2; tally2 = none2(); if (!c.keys) return;
-    plog(`typing: ${c.keys} changes, touches seen ${c.touches}, composing ${c.composing}`);
+    plog(`typing: ${c.keys} changes, touches seen ${c.touches}, composing ${c.composing}, put back at the end ${c.moved}`);
     if (sugOn) plog(`words: ${c.asked} checked, ${c.known} fine, ${c.unsure} unsure, ${c.quiet} kept quiet, ${c.again} gone back to`);
     if (sugOn) plog(`suggestions: ${c.shown} shown, ${c.taken} taken, ${c.ignored} ignored, ${c.undone} undone, slowest answer ${c.slowest} ms`);
   }
@@ -651,7 +672,7 @@
   field.addEventListener("focus", () => document.body.classList.add("typing"));
   field.addEventListener("blur", () => { document.body.classList.remove("typing"); resetField(); logSuggestions(); });
   document.querySelectorAll("button[data-k]").forEach((b) => press(b, () => {
-    if (b.dataset.k === "BACKSPACE" && field.value) { const before = prev; field.value = Array.from(field.value).slice(0, -1).join(""); sync(true); typed(before); }
+    if (b.dataset.k === "BACKSPACE" && field.value) { const before = prev; put(Array.from(field.value).slice(0, -1).join("")); typed(before); }
     else { if (b.dataset.k === "ENTER") ignore(); send({ t: "a", n: b.dataset.k }); if (b.dataset.k === "ENTER") resetField(); }
   }));
   press($("speedBtn"), () => send({ t: "speed", v: speed % 5 + 1 }));

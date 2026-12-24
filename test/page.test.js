@@ -179,3 +179,17 @@ test("a tapped suggestion leaves one space, and going back to a word offers it a
   assert.equal(await chip(), null); await p.box("wuth i"); await p.box("wuth "); assert.equal(await chip(), "with", "back after the space");
   await p.box("wuth"); assert.equal(await chip(), "with"); await p.locator("#chip").click(); assert.equal(await text(), "with ");
 }));
+test("the remote's keyboard keeps its own cursor: letters still land after a corrected word", () => withPage(async (p, app) => {
+  const { get } = require("./helpers"), text = () => p.inputValue("#field"); let pos = 0;   // where the keyboard thinks the cursor is
+  const edit = async (del, c) => { pos = await p.evaluate(([pos, del, c]) => { const f = document.getElementById("field"), v = f.value; pos = Math.min(pos, v.length);
+    f.value = v.slice(0, pos - del) + c + v.slice(pos); pos += c.length - del; f.dispatchEvent(new InputEvent("input", { inputType: del ? "deleteContentBackward" : "insertText" }));
+    setTimeout(() => f.setSelectionRange(pos, pos), 0); return pos; }, [pos, del, c]); await sleep(40); };
+  const type = async (s) => { for (const c of s) await edit(0, c); };
+  await p.key("BrowserHome"); await type("wuth"); await sleep(600); await p.locator("#chip").click(); await app.take();
+  await type("care and ");
+  assert.equal(await text(), "with care and "); assert.ok(!(await app.take()).includes("KEY_BACKSPACE"), "nothing is typed twice on the PC");
+  await edit(1, ""); await edit(1, ""); assert.equal(await text(), "with care an");
+  await type("d dont"); await sleep(600); assert.equal(await p.innerText("#chip"), "don't"); await p.locator("#chip").click(); assert.equal(await text(), "with care and don't ");
+  await edit(1, ""); assert.equal(await text(), "with care and dont", "Backspace still takes it back"); await p.locator("#chip").click(); await type("go"); assert.equal(await text(), "with care and don't go");
+  await p.locator("#layoutBtn").click(); await sleep(100); assert.match((await get("/log")).body, /put back at the end [1-9]/);
+}));

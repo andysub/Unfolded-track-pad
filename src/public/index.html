@@ -539,7 +539,7 @@
 
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";
-  const resetField = () => { field.value = ""; prev = ""; undo = null; hideChip(); note.textContent = ""; };
+  const resetField = () => { field.value = ""; prev = ""; undo = null; doneTo = 0; hideChip(); note.textContent = ""; };
   // Clicks, arrows, Tab, app switches and so on may move the PC's cursor. The box then no longer
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
@@ -574,8 +574,8 @@
   // ---------------------------------------------------------------- spelling suggestions
   // One word on a button, or nothing. The text only changes when it is tapped, and Backspace straight
   // after puts back what was typed.
-  const chip = $("chip"); let sug = null, undo = null, asked = null, askId = 0, askT = null, lastTouch = -1e9;
-  const none2 = () => ({ shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
+  const chip = $("chip"); let sug = null, undo = null, asked = null, askId = 0, askT = null, doneTo = 0, lastTouch = -1e9;
+  const none2 = () => ({ asked: 0, known: 0, unsure: 0, quiet: 0, shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
   let tally2 = none2();
   addEventListener("pointerdown", () => { lastTouch = performance.now(); }, true);
   function hideChip() { sug = null; asked = null; clearTimeout(askT); chip.hidden = true; }
@@ -594,16 +594,23 @@
     if (!sugOn) return;
     if (sug && now.slice(sug.at, sug.at + sug.w.length) !== sug.w) hideChip();                       // corrected by hand
     if (sug && /[A-Za-z']/.test(now[sug.at + sug.w.length] || "")) hideChip();                        // the word goes on
-    if (now.length <= before.length || field.selectionStart < field.value.length) return;
-    let m = /(?:^|[\s("])([A-Za-z'\u2019]+)[.,;:!?)]{0,2}\s$/.exec(now);
-    if (m) { const at = now.indexOf(m[1], m.index); if (sug && sug.at === at) return; ignore(); ask(m[1], at, true); return; }
+    if (now.length < doneTo) doneTo = now.length;
+    // Only for text added at the end. The caret says nothing yet: the remote's keyboard moves it after this event.
+    if (now.length <= before.length || !now.startsWith(before)) return;
+    // the last finished word, also when the space and the next letter arrive together
+    let m = /(?:^|[\s("])([A-Za-z'\u2019]+)[.,;:!?)]{0,2}\s+[^\s]*$/.exec(now);
+    if (m) {
+      const at = now.indexOf(m[1], m.index), end = at + m[1].length;
+      if (end > doneTo) { doneTo = end; if (sug && sug.at === at) return; ignore(); ask(m[1], at, true); return; }
+    }
     // no space yet: it may be the last word before Enter
     m = /(?:^|[\s("])([A-Za-z'\u2019]+)$/.exec(now);
-    if (m) { const at = now.length - m[1].length; askT = setTimeout(() => { if (!sug && prev === now) ask(m[1], at, false); }, 500); }
+    if (m) { const at = now.length - m[1].length; askT = setTimeout(() => { if (!sug && !asked && prev === now) ask(m[1], at, false); }, 500); }
   }
   function suggested(m) {
     if (!asked || m.id !== asked.id) return;
     const a = asked; asked = null; tally2.slowest = Math.max(tally2.slowest, Math.round(performance.now() - a.t));
+    if (a.done) { tally2.asked++; if (m.why) tally2[m.why]++; }
     if (!m.s || !sugOn || (a.done ? !prev.startsWith(a.text) : prev !== a.text)) return;
     sug = { w: a.w, at: a.at, s: m.s }; tally2.shown++; chip.textContent = m.s; chip.hidden = false; field.scrollLeft = field.scrollWidth;
   }
@@ -616,6 +623,7 @@
   function logSuggestions() {
     const c = tally2; tally2 = none2(); if (!c.keys) return;
     plog(`typing: ${c.keys} changes, touches seen ${c.touches}, composing ${c.composing}`);
+    if (sugOn) plog(`words: ${c.asked} checked, ${c.known} fine, ${c.unsure} unsure, ${c.quiet} kept quiet`);
     if (sugOn) plog(`suggestions: ${c.shown} shown, ${c.taken} taken, ${c.ignored} ignored, ${c.undone} undone, slowest answer ${c.slowest} ms`);
   }
 

@@ -156,3 +156,14 @@ test("a word waved away twice is learned; the switch and forgetting are in the l
   await p.key("BrowserHome"); await p.box("teh "); assert.equal(await chip(), null, "switched off");
   assert.ok(!/sonar|teh/.test((await get("/log")).body), "no words in the log");
 }, { drag: true }));
+test("suggestions with the remote's keyboard: caret moved late, odd spaces, keys arriving together", () => withPage(async (p, app) => {
+  const shown = [], seen = async () => { if (await p.locator("#chip").isVisible()) { const s = await p.innerText("#chip"); if (shown.at(-1) !== s) shown.push(s); } };
+  const late = (v) => p.evaluate((v) => { const f = document.getElementById("field"); f.value = v; f.setSelectionRange(v.length - 1, v.length - 1);
+    f.dispatchEvent(new InputEvent("input", { inputType: "insertText" })); setTimeout(() => f.setSelectionRange(v.length, v.length), 0); }, v);
+  await p.key("BrowserHome"); const text = "teh keybaord dont sonarr wuth it ";
+  for (let i = 1; i <= text.length; i++) { await late(text.slice(0, i).replace(/ $/, "\u00A0")); await sleep(60); await seen(); }
+  assert.deepEqual(shown, ["the", "keyboard", "don't", "sonar", "with"]);
+  await p.locator("#layoutBtn").click(); await p.mouse.click(240, 4); await p.key("BrowserHome"); shown.length = 0;
+  for (const v of ["this i", "this is te", "this is teh c"]) { await late(v); await sleep(60); await seen(); } assert.deepEqual(shown, ["the"], "space and next letter in one go");
+  const { get } = require("./helpers"); assert.match((await get("/log")).body, /words: 6 checked, 1 fine, 0 unsure, 0 kept quiet/);
+}));

@@ -330,7 +330,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
     else if (m.t === "word") spell.answer(ws, m);
     else if (m.t === "ignored" || m.t === "undone") spell.learn(m.w, m.t === "undone");
-    else if (m.t === "suggest" && typeof m.on === "boolean") { cfg.suggest = m.on; saveCfg(); spell.tell(); if (m.on) setTimeout(speller.load, 50); }
+    else if (m.t === "suggest" && typeof m.on === "boolean") { cfg.suggest = m.on; saveCfg(); evlog("suggestions switched", m.on ? "on" : "off"); spell.tell(); if (m.on) setTimeout(speller.load, 50); }
     else if (m.t === "forget") spell.forget();
     else if (m.t === "txt" && typeof m.s === "string") {
       const { cmds, skipped, skippedChars } = textToCommands(m.s.slice(0, 2000), cfg.layout);
@@ -345,7 +345,7 @@ wss.on("connection", (ws, req) => {
       // text removed from the box: one Backspace for each character that really reached the PC
       hid.type(Array(textToCommands(m.s.slice(0, 2000), cfg.layout).typed).fill(ACTIONS.BACKSPACE));
     } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
-      cfg.layout = m.v; saveCfg();
+      cfg.layout = m.v; saveCfg(); evlog("layout", m.v);
       for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
       spell.tell();
     }
@@ -388,20 +388,23 @@ const spell = {
   // Only the helper knows what the text goes into. Without it nothing is written down.
   field() { return drag.available() && lastCaret ? lastCaret : null; },
   answer(ws, m) {
-    const f = this.field(); let s = null;
+    const f = this.field(); let s = null, why = "quiet";            // why nothing is offered, for the counts in the log
     if (this.on() && typeof m.w === "string" && m.w.length <= 30 && !(f && (f.password || QUIET_IN.test(f.proc)))) {
       s = speller.suggest(m.w, { start: m.start === true, done: m.done === true, learned: this.learned });
+      const fine = speller.isKnown(m.w) || this.learned.has(m.w.toLowerCase()); why = s ? "" : fine ? "known" : "unsure";
       if (m.done && m.w.length > 2) {
-        // mostly words that aren't English: another language, or not text at all
-        ws.strange = [...(ws.strange || []), !speller.isKnown(m.w)].slice(-4);
-        if (ws.strange.filter(Boolean).length >= 3) s = null;
+        // mostly words that are neither English nor close to it: another language, or not text at all
+        ws.strange = [...(ws.strange || []), !s && !fine].slice(-4);
+        if (s && ws.strange.filter(Boolean).length >= 2) { s = null; why = "quiet"; }
       }
     }
-    try { ws.send(JSON.stringify({ t: "sug", id: m.id, s })); } catch (_) {}
+    try { ws.send(JSON.stringify({ t: "sug", id: m.id, s, why })); } catch (_) {}
   },
   learn(word, now) {
     const w = String(word).slice(0, 30).toLowerCase(), f = this.field();
     if (!/^[a-z']{2,}$/.test(w) || this.learned.has(w)) return;
+    // Waving away "teh" may just mean it wasn't noticed: only Backspace teaches a slip of a very common word.
+    if (!now) { const s = speller.suggest(w); if (s && (s.includes("'") || speller.words.get(s.toLowerCase()) >= 8)) return; }
     const n = (this.waved.get(w) || 0) + 1; this.waved.set(w, n); if (this.waved.size > 500) this.waved.delete(this.waved.keys().next().value);
     if (n < 2 && !now) return;
     this.waved.delete(w); this.learned.add(w); if (this.learned.size > LEARNED_MAX) this.learned.delete(this.learned.values().next().value);

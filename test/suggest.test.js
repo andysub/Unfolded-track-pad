@@ -45,5 +45,6 @@ test("words are written down only when the helper vouches for the field", () => 
   const h = helper(app); await sleep(200); await focus({ password: true }); ws.say({ t: "undone", w: "hunterr" }); await sleep(80); assert.ok(!fs.existsSync(file), "password field");
   await focus({}); ws.say({ t: "ignored", w: "radarr" }); await sleep(80); assert.ok(!fs.existsSync(file)); ws.say({ t: "ignored", w: "radarr" }); await sleep(80);
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), ["radarr"]);
+  for (let i = 0; i < 3; i++) ws.say({ t: "ignored", w: "teh" }); await sleep(80); assert.equal(await ask(ws, "teh"), "the", "common words stay");
   ws.say({ t: "forget" }); await sleep(80); assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), []); assert.equal(await ask(ws, "radarr"), "radar"); h.stopped = true; ws.close();
 }));

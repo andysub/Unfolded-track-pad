@@ -154,14 +154,14 @@ function Describe($e) {
               (($ctype -eq 'ComboBox') -and ($ro -eq $false))
   $proc = ""
   try { $proc = (Get-Process -Id $c.ProcessId -ErrorAction Stop).ProcessName } catch {}
-  [ordered]@{ editable = [bool]$editable; ctype = $ctype; name = [string]$c.Name; cls = [string]$c.ClassName; proc = $proc }
+  [ordered]@{ editable = [bool]$editable; ctype = $ctype; name = [string]$c.Name; cls = [string]$c.ClassName; proc = $proc; password = [bool]$c.IsPassword }
 }
 
 function Report-Focus {
   $e = $A::FocusedElement
   if (-not $e) { return }
   $d = Describe $e
-  $key = "$($d.editable)|$($d.ctype)|$($d.name)|$($d.proc)"
+  $key = "$($d.editable)|$($d.ctype)|$($d.name)|$($d.proc)|$($d.password)"
   if ($key -eq $script:last) { return }
   $script:last = $key
   $mark = if ($d.editable) { "TEXT " } else { "     " }

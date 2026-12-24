@@ -49,6 +49,12 @@ function get(p, headers = { "X-Agent-Token": TOKEN }) {
     q.on("error", reject);
   });
 }
+function post(p, o) {
+  return new Promise((resolve, reject) => {
+    const q = http.request({ host: "127.0.0.1", port: PORT, path: p, method: "POST", headers: { "X-Agent-Token": TOKEN }, agent: false }, (s) => { s.resume(); s.on("end", resolve); });
+    q.on("error", reject); q.end(JSON.stringify(o));
+  });
+}
 async function page(kind = "type") {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?p=${kind}`, { headers: { Cookie: "tpk=" + COOKIE } });
   ws.msgs = []; ws.on("message", (d) => ws.msgs.push(JSON.parse(d)));
@@ -76,4 +82,4 @@ function helper(app, { old = false } = {}) {
   })();
   return h;
 }
-module.exports = { start, get, page, helper, sleep, COOKIE, PORT };
+module.exports = { start, get, post, page, helper, sleep, COOKIE, PORT };

@@ -46,7 +46,7 @@
   button:active { background:#1b2030; border-color:var(--accent); }
   #picker { position:fixed; inset:0; z-index:5; padding:16px; background:rgba(11,13,18,.94); display:grid; grid-template-columns:1fr 1fr;
     gap:10px; align-content:center; } #picker[hidden] { display:none; }
-  #picker button { height:62px; font-size:16px; } #picker button.on { border-color:var(--accent); background:#0d2a45; color:#fff; }
+  #picker button { height:62px; font-size:16px; } #picker .wide { grid-column:1 / -1; } #picker button.on { border-color:var(--accent); background:#0d2a45; color:#fff; }
   #buttons { grid-template-columns:repeat(4,1fr); height:50px; }
   #quick, #quick2 { grid-template-columns:repeat(6,1fr); height:40px; }
   #quick button, #quick2 button { font-size:13px; }
@@ -57,6 +57,9 @@
   #field:focus { border-color:var(--accent); }
   #field::placeholder { color:var(--dim); font-size:15px; }
   #typebar button { width:52px; flex:none; }
+  /* takes its room from the text box, so the buttons beside it stay where they are */
+  #typebar #chip { width:auto; max-width:45%; padding:0 14px; font-size:17px; border-color:var(--accent); background:#0d2a45; color:#fff;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #chip[hidden] { display:none; }
 
   /* Panel on the activity page: trackpad + 4 buttons. */
   body:not(.full) #quick, body:not(.full) #quick2, body.typing #quick2, body:not(.full) #typebar { display:none; }
@@ -83,6 +86,7 @@
   <div id="typebar">
     <textarea id="field" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       placeholder="Tap to type…"></textarea>
+    <button tabindex="-1" id="chip" hidden></button>
     <button tabindex="-1" data-k="BACKSPACE">⌫</button>
     <button tabindex="-1" data-k="ENTER">⏎</button>
     <button tabindex="-1" id="layoutBtn" title="Windows keyboard layout">UK</button>
@@ -129,7 +133,7 @@
   // Pointer speed 1–5, chosen on the page and kept by the integration.
   const SPEEDS = [0, 0.6, 0.8, 1, 1.35, 1.8];
   let speed = 3, dragOK = false, rightOK = false;
-  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", layouts = {}, ACC = "0,140,255";
+  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", layouts = {}, sugOn = false, learned = 0, ACC = "0,140,255";
   const $ = (id) => document.getElementById(id);
   const dot = $("dot"), stxt = $("stxt"), note = $("note"), field = $("field");
 
@@ -160,6 +164,8 @@
       lastPong = performance.now();
       if (m.t === "status") status(m.s);
       else if (m.t === "layouts") layouts = m.v;
+      else if (m.t === "suggest") { sugOn = m.on; learned = m.learned; if (!sugOn) hideChip(); }
+      else if (m.t === "sug") suggested(m);
       else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + (layouts[layout] || layout);
       else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; }
@@ -533,7 +539,7 @@
 
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";
-  const resetField = () => { field.value = ""; prev = ""; note.textContent = ""; };
+  const resetField = () => { field.value = ""; prev = ""; undo = null; hideChip(); note.textContent = ""; };
   // Clicks, arrows, Tab, app switches and so on may move the PC's cursor. The box then no longer
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
@@ -559,19 +565,71 @@
     prev = now;
     field.scrollLeft = field.scrollWidth;
   }
-  field.addEventListener("input", () => { note.textContent = ""; sync(); });
+  field.addEventListener("input", (e) => {
+    note.textContent = ""; const before = prev; tally2.keys++; if (e.isComposing) tally2.composing++;
+    if (performance.now() - lastTouch < 250) tally2.touches++;
+    sync(); typed(before);
+  });
+
+  // ---------------------------------------------------------------- spelling suggestions
+  // One word on a button, or nothing. The text only changes when it is tapped, and Backspace straight
+  // after puts back what was typed.
+  const chip = $("chip"); let sug = null, undo = null, asked = null, askId = 0, askT = null, lastTouch = -1e9;
+  const none2 = () => ({ shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
+  let tally2 = none2();
+  addEventListener("pointerdown", () => { lastTouch = performance.now(); }, true);
+  function hideChip() { sug = null; asked = null; clearTimeout(askT); chip.hidden = true; }
+  function ignore() { if (sug) { tally2.ignored++; send({ t: "ignored", w: sug.w }); } hideChip(); }
+  function ask(w, at, done) {
+    const head = prev.slice(0, at).trim();
+    asked = { id: ++askId, w, at, done, text: prev, t: performance.now() };
+    send({ t: "word", id: askId, w, done, start: !head || /[.!?]["')]*$/.test(head) });
+  }
+  function typed(before) {
+    const now = prev; clearTimeout(askT);
+    if (undo && before === undo.after && now === before.slice(0, -1)) {
+      tally2.undone++; send({ t: "undone", w: undo.w }); const back = undo.before; undo = null; hideChip(); put(back); return;
+    }
+    undo = null;
+    if (!sugOn) return;
+    if (sug && now.slice(sug.at, sug.at + sug.w.length) !== sug.w) hideChip();                       // corrected by hand
+    if (sug && /[A-Za-z']/.test(now[sug.at + sug.w.length] || "")) hideChip();                        // the word goes on
+    if (now.length <= before.length || field.selectionStart < field.value.length) return;
+    let m = /(?:^|[\s("])([A-Za-z'\u2019]+)[.,;:!?)]{0,2}\s$/.exec(now);
+    if (m) { const at = now.indexOf(m[1], m.index); if (sug && sug.at === at) return; ignore(); ask(m[1], at, true); return; }
+    // no space yet: it may be the last word before Enter
+    m = /(?:^|[\s("])([A-Za-z'\u2019]+)$/.exec(now);
+    if (m) { const at = now.length - m[1].length; askT = setTimeout(() => { if (!sug && prev === now) ask(m[1], at, false); }, 500); }
+  }
+  function suggested(m) {
+    if (!asked || m.id !== asked.id) return;
+    const a = asked; asked = null; tally2.slowest = Math.max(tally2.slowest, Math.round(performance.now() - a.t));
+    if (!m.s || !sugOn || (a.done ? !prev.startsWith(a.text) : prev !== a.text)) return;
+    sug = { w: a.w, at: a.at, s: m.s }; tally2.shown++; chip.textContent = m.s; chip.hidden = false; field.scrollLeft = field.scrollWidth;
+  }
+  function put(text) { field.value = text; field.setSelectionRange(text.length, text.length); sync(true); }
+  press(chip, () => {
+    if (!sug) return;
+    const { w, at, s } = sug, before = prev, after = before.slice(0, at) + s + before.slice(at + w.length);
+    tally2.taken++; hideChip(); put(after); undo = { w, before, after };
+  });
+  function logSuggestions() {
+    const c = tally2; tally2 = none2(); if (!c.keys) return;
+    plog(`typing: ${c.keys} changes, touches seen ${c.touches}, composing ${c.composing}`);
+    if (sugOn) plog(`suggestions: ${c.shown} shown, ${c.taken} taken, ${c.ignored} ignored, ${c.undone} undone, slowest answer ${c.slowest} ms`);
+  }
 
   field.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); send({ t: "a", n: "ENTER" }); resetField(); }
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); ignore(); send({ t: "a", n: "ENTER" }); resetField(); }
     else if (e.key === "Backspace" && field.value === "") { e.preventDefault(); send({ t: "a", n: "BACKSPACE" }); }
     else if (e.key === "Tab") { e.preventDefault(); send({ t: "a", n: "TAB" }); resetField(); }
     else if (e.key.startsWith("Arrow")) { e.preventDefault(); e.stopPropagation(); act(e.key.slice(5).toUpperCase()); }
   });
   field.addEventListener("focus", () => document.body.classList.add("typing"));
-  field.addEventListener("blur", () => { document.body.classList.remove("typing"); resetField(); });
+  field.addEventListener("blur", () => { document.body.classList.remove("typing"); resetField(); logSuggestions(); });
   document.querySelectorAll("button[data-k]").forEach((b) => press(b, () => {
-    if (b.dataset.k === "BACKSPACE" && field.value) { field.value = Array.from(field.value).slice(0, -1).join(""); sync(true); }
-    else { send({ t: "a", n: b.dataset.k }); if (b.dataset.k === "ENTER") resetField(); }
+    if (b.dataset.k === "BACKSPACE" && field.value) { const before = prev; field.value = Array.from(field.value).slice(0, -1).join(""); sync(true); typed(before); }
+    else { if (b.dataset.k === "ENTER") ignore(); send({ t: "a", n: b.dataset.k }); if (b.dataset.k === "ENTER") resetField(); }
   }));
   press($("speedBtn"), () => send({ t: "speed", v: speed % 5 + 1 }));
   // All layouts at a glance; a tap beside the list closes it.
@@ -581,10 +639,15 @@
     picker.replaceChildren(...Object.entries(layouts).map(([id, name]) => {
       const b = document.createElement("button"); b.tabIndex = -1; b.textContent = name; b.dataset.l = id; b.className = id === layout ? "on" : ""; return b;
     }));
+    const more = (text, what, on) => { const b = document.createElement("button"); b.tabIndex = -1; b.textContent = text; b.dataset.s = what; b.className = on ? "on wide" : "wide"; picker.append(b); };
+    more("Spelling suggestions (English): " + (sugOn ? "on" : "off"), "toggle", sugOn);
+    if (sugOn && learned) more("Forget " + learned + (learned === 1 ? " learned word" : " learned words"), "forget");
     picker.hidden = false;
   });
   // on click, not on touch: the finger that opened or closes the list must not reach what lies under it
-  picker.addEventListener("click", (e) => { const id = e.target.dataset.l; if (id) send({ t: "layout", v: id }); picker.hidden = true; });
+  picker.addEventListener("click", (e) => { const id = e.target.dataset.l, s = e.target.dataset.s;
+    if (s === "toggle") send({ t: "suggest", on: !sugOn }); else if (s === "forget") send({ t: "forget" });
+    if (id) send({ t: "layout", v: id }); picker.hidden = true; });
   // ---------------------------------------------------------------- one-tap typing + auto-hide
   // The optional PC helper reports when a text field on the PC gets or loses the focus. The remote
   // opens its keyboard for a tap on the text box (or HOME on firmware 2.15+), so: PC text field

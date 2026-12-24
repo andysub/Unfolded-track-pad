@@ -11,6 +11,7 @@ const crypto = require("crypto");
 const WebSocket = require("ws");
 const uc = require("@unfoldedcircle/integration-api");
 const { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands } = require("./keymap");
+const speller = require("./suggest");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
@@ -306,7 +307,7 @@ wss.on("connection", (ws, req) => {
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
-  ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
+  ws.send(JSON.stringify({ t: "layout", v: cfg.layout })); spell.tell([ws]);
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed }));
   ws.send(JSON.stringify(drag.state()));
   refreshStatus();
@@ -327,6 +328,10 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
+    else if (m.t === "word") spell.answer(ws, m);
+    else if (m.t === "ignored" || m.t === "undone") spell.learn(m.w, m.t === "undone");
+    else if (m.t === "suggest" && typeof m.on === "boolean") { cfg.suggest = m.on; saveCfg(); spell.tell(); if (m.on) setTimeout(speller.load, 50); }
+    else if (m.t === "forget") spell.forget();
     else if (m.t === "txt" && typeof m.s === "string") {
       const { cmds, skipped, skippedChars } = textToCommands(m.s.slice(0, 2000), cfg.layout);
       hid.type(cmds);
@@ -342,6 +347,7 @@ wss.on("connection", (ws, req) => {
     } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
       cfg.layout = m.v; saveCfg();
       for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
+      spell.tell();
     }
   });
   ws.on("close", () => {
@@ -365,6 +371,47 @@ const openKeyboard = () => openView(KB_ENTITY);
 // The optional helper on the PC posts the focused control whenever it changes. The pages show
 // the type bar while a text field has the focus.
 let caretWasEditable = false, lastCaret = null;
+// ---------------------------------------------------------------- spelling suggestions
+// The page asks about each finished word and shows the answer as a button; nothing is changed unless it is
+// tapped. Words waved away twice, or put back with Backspace, are left alone from then on.
+const learnedFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad_words.json"), LEARNED_MAX = 1000;
+const QUIET_IN = /^(WindowsTerminal|OpenConsole|conhost|cmd|powershell|pwsh|putty|mintty|wezterm-gui|alacritty|Code|devenv|idea64|sublime_text)$/i;   // terminals and code
+const spell = {
+  learned: new Set(), saved: new Set(), waved: new Map(),            // saved: the learned words that are written down
+  init() {
+    try { this.saved = new Set(JSON.parse(fs.readFileSync(learnedFile(), "utf8")).filter((w) => typeof w === "string").slice(-LEARNED_MAX)); this.learned = new Set(this.saved); } catch (_) {}
+    if (this.on()) setTimeout(() => { const t = Date.now(); speller.load(); evlog("word list loaded in", Date.now() - t, "ms"); }, 1500).unref();
+  },
+  // English only, so by default only on with a layout that suggests English is what's typed
+  on() { return cfg.suggest === undefined ? ["uk", "us", "int"].includes(cfg.layout) : cfg.suggest; },
+  tell(to = clients) { for (const c of to) { try { c.send(JSON.stringify({ t: "suggest", on: this.on(), learned: this.learned.size })); } catch (_) {} } },
+  // Only the helper knows what the text goes into. Without it nothing is written down.
+  field() { return drag.available() && lastCaret ? lastCaret : null; },
+  answer(ws, m) {
+    const f = this.field(); let s = null;
+    if (this.on() && typeof m.w === "string" && m.w.length <= 30 && !(f && (f.password || QUIET_IN.test(f.proc)))) {
+      s = speller.suggest(m.w, { start: m.start === true, done: m.done === true, learned: this.learned });
+      if (m.done && m.w.length > 2) {
+        // mostly words that aren't English: another language, or not text at all
+        ws.strange = [...(ws.strange || []), !speller.isKnown(m.w)].slice(-4);
+        if (ws.strange.filter(Boolean).length >= 3) s = null;
+      }
+    }
+    try { ws.send(JSON.stringify({ t: "sug", id: m.id, s })); } catch (_) {}
+  },
+  learn(word, now) {
+    const w = String(word).slice(0, 30).toLowerCase(), f = this.field();
+    if (!/^[a-z']{2,}$/.test(w) || this.learned.has(w)) return;
+    const n = (this.waved.get(w) || 0) + 1; this.waved.set(w, n); if (this.waved.size > 500) this.waved.delete(this.waved.keys().next().value);
+    if (n < 2 && !now) return;
+    this.waved.delete(w); this.learned.add(w); if (this.learned.size > LEARNED_MAX) this.learned.delete(this.learned.values().next().value);
+    if (f && !f.password) { this.saved.add(w); this.save(); }
+    this.tell();
+  },
+  save() { try { fs.writeFileSync(learnedFile(), JSON.stringify([...this.saved].slice(-LEARNED_MAX))); } catch (e) { LOG("words not saved:", e.message); } },
+  forget() { this.learned.clear(); this.waved.clear(); this.saved.clear(); this.save(); evlog("learned words forgotten"); this.tell(); },
+};
+
 function caretRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
   let body = "";
@@ -372,7 +419,7 @@ function caretRequest(req, res) {
   req.on("end", () => {
     let m = {}; try { m = JSON.parse(body); } catch (_) {}
     const c = { t: "caret", editable: !!m.editable, ctype: String(m.ctype || "").slice(0, 30), name: String(m.name || "").slice(0, 60),
-      cls: String(m.cls || "").slice(0, 40), proc: String(m.proc || "").slice(0, 30) };
+      cls: String(m.cls || "").slice(0, 40), proc: String(m.proc || "").slice(0, 30), password: m.password === true };
     for (const ws of clients) { try { ws.send(JSON.stringify(c)); } catch (_) {} }
     lastCaret = { ...c, at: Date.now() };
     if (c.editable !== caretWasEditable) evlog("PC", c.editable ? "TEXT" : "left text:", c.ctype, c.proc, JSON.stringify(c.name.slice(0, 20)));
@@ -660,7 +707,7 @@ async function setupHandler(msg) {
   }
 }
 
-loadCfg();
+loadCfg(); spell.init();
 loadLog();
 driver.init(path.join(__dirname, "driver.json"), setupHandler);
 if (cfg.api_key) {

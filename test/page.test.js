@@ -106,8 +106,8 @@ test("the log tells how holding went", () => withPage(async (p, app) => {
   const { get } = require("./helpers"); assert.match((await get("/log")).body, /holds: 1 right-click, 0 drag, 0 right drag, 1 missed \(last: \d+ ms, \d+ px\), tremble up to \d+ px/);
 }, { drag: true }));
 test("the layout is picked from a list", () => withPage(async (p, app) => {
-  await p.locator("#layoutBtn").click(); assert.equal(await p.locator("#picker button").count(), 11);
-  assert.equal(await p.locator("#picker button.on").innerText(), "UK");
+  await p.locator("#layoutBtn").click(); assert.equal(await p.locator("#picker button[data-l]").count(), 11);
+  assert.equal(await p.locator("#picker button[data-l].on").innerText(), "UK");
   await p.locator("#picker button[data-l=de]").click(); await sleep(150);
   assert.equal(await p.innerText("#layoutBtn"), "DE"); assert.equal(await p.locator("#picker").isVisible(), false);
   await p.key("BrowserHome"); await p.box("z\u00E4"); assert.deepEqual(await app.take(), ["KEY_Y", "KEY_APOSTROPHE"]);
@@ -125,4 +125,34 @@ test("the PC shows each stage round the pointer", () => withPage(async (p, app, 
 test("a hold may drift up to 21 px, further is a slide", () => withPage(async (p, app, h) => {
   await p.rest(1000, { roll: 20 }); assert.equal((await app.take()).at(-1), "MOUSE_BTN_2");
   await p.rest(1000, { roll: 24 }); assert.ok(!(await app.take()).some((x) => /BTN/.test(x)));
+}, { drag: true }));
+test("a suggestion is a button: tapping corrects, Backspace takes it back and it is not offered again", () => withPage(async (p, app) => {
+  const chip = async () => (await sleep(150), await p.locator("#chip").isVisible() ? p.innerText("#chip") : null);
+  await p.key("BrowserHome"); await p.box("I like teh"); await p.box("I like teh "); assert.equal(await chip(), "the");
+  assert.ok(!(await app.take()).includes("KEY_BACKSPACE"), "nothing changes by itself");
+  await p.locator("#chip").click(); assert.equal(await p.inputValue("#field"), "I like the "); assert.equal(await chip(), null);
+  assert.deepEqual(await app.take(), [...Array(3).fill("KEY_BACKSPACE"), "KEY_H", "KEY_E", "KEY_SPACE"]);
+  await p.box("I like the"); assert.equal(await p.inputValue("#field"), "I like teh ");
+  assert.deepEqual(await app.take(), ["KEY_BACKSPACE", "KEY_BACKSPACE", "KEY_BACKSPACE", "KEY_E", "KEY_H", "KEY_SPACE"]);
+  await p.box("I like teh x"); await p.box("I like teh x teh "); assert.equal(await chip(), null, "learned");
+}));
+test("suggestions stay while the next word is typed, and go after it", () => withPage(async (p, app) => {
+  const chip = async () => (await sleep(150), await p.locator("#chip").isVisible() ? p.innerText("#chip") : null);
+  await p.key("BrowserHome"); await p.box("teh "); assert.equal(await chip(), "the"); await p.box("teh qu"); assert.equal(await chip(), "the");
+  await p.locator("#chip").click(); assert.equal(await p.inputValue("#field"), "the qu");
+  await p.box("the quick "); assert.equal(await chip(), null);
+  await p.box("the quick keybaord"); await sleep(600); assert.equal(await chip(), "keyboard", "the last word, without a space");
+  await p.box("the quick"); assert.equal(await chip(), null, "goes when the text is deleted");
+}));
+test("a word waved away twice is learned; the switch and forgetting are in the list", () => withPage(async (p, app, h) => {
+  const chip = async () => (await sleep(150), await p.locator("#chip").isVisible() ? p.innerText("#chip") : null);
+  const { get } = require("./helpers"); await p.key("BrowserHome");
+  let t = ""; const say = async (w) => { t += w + " "; await p.box(t); };
+  await say("sonarr"); assert.equal(await chip(), "sonar"); await say("is"); await say("good"); await say("sonarr"); assert.equal(await chip(), "sonar"); await say("runs");
+  await say("and"); await say("sonarr"); assert.equal(await chip(), null);
+  await p.locator("#layoutBtn").click(); await p.locator("#picker [data-s=forget]").click(); await sleep(100);
+  await p.key("BrowserHome"); await p.box("sonarr "); assert.equal(await chip(), "sonar");
+  await p.locator("#layoutBtn").click(); await p.locator("#picker [data-s=toggle]").click(); await sleep(100);
+  await p.key("BrowserHome"); await p.box("teh "); assert.equal(await chip(), null, "switched off");
+  assert.ok(!/sonar|teh/.test((await get("/log")).body), "no words in the log");
 }, { drag: true }));

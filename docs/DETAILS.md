@@ -39,6 +39,13 @@ The [README](../README.md) has the short version.
 - **Keyboard layouts** – US, US International, UK, German, Swiss German, French (AZERTY), Spanish, Italian,
   Swedish / Finnish, Norwegian and Danish. The Bluetooth link sends key *positions*, so pick the layout Windows
   uses (the button next to Enter in full screen). Every character is checked against Windows' own layouts.
+- **Spelling suggestions (English)** – after a word that looks mistyped, the likely one appears on a button beside the
+  text box. Tap it to correct the word; Backspace straight after puts yours back. It stays quiet when two words are
+  about as likely, for capitals in the middle of a sentence, for anything with digits, dots or @, when several words
+  in a row aren't English, and – with the PC helper – in password fields, terminals and code editors. A word you wave
+  away twice isn't questioned again. On by default with the UK and US layouts; the switch, and a button to forget
+  the learned words, are in the list behind the layout button. It can't notice a typo that is a word itself
+  ("form" for "from").
 - **Physical buttons** – the d-pad and OK send arrow keys and Enter to the PC; volume buttons stay with
   your AV receiver.
 - **Connection at a glance** – the pad turns red with "Reconnecting…" while it isn't connected, and

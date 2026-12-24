@@ -8,7 +8,8 @@ Nothing to install on the PC; an optional Windows helper adds dragging and one-t
 ## What it does
 
 - **Trackpad:** slide to move, tap to click, hold for right-click. With the helper, hold and slide to drag.
-- **Typing** with the remote's own on-screen keyboard, in 11 keyboard layouts.
+- **Typing** with the remote's own on-screen keyboard, in 11 keyboard layouts. Typos get a one-tap suggestion
+  (English); nothing is ever changed by itself.
 - **Scroll and zoom:** the strip on the right, or hold CH+ / CH− and slide.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
 - **Quick keys** for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs.
@@ -70,6 +71,9 @@ What you trust when you install this:
 - **It isn't encrypted.** The helper and the remote talk plain HTTP on your home network (port 10778), so someone on
   the same network could listen in, including to the token. Don't use the helper on a network you don't trust, and
   never open the port to the internet.
+- **Spelling suggestions** are worked out on the remote. Words you wave away twice are remembered there, but only while
+  the helper confirms that it isn't a password field, and never written to the log. The list behind the layout button
+  clears them.
 - Nothing is sent to the internet.
 
 ## Help
@@ -91,4 +95,4 @@ character against Windows' own keyboard layouts, and installs and removes the he
 Reviews, bug reports and pull requests are very welcome.
 
 Built on the [Unfolded Circle integration API](https://github.com/unfoldedcircle/integration-node-library). Not affiliated
-with Unfolded Circle. MIT licence.
+with Unfolded Circle. MIT licence; the word list has its [own notices](THIRD_PARTY.md).

@@ -17,9 +17,9 @@ try {
   $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
   Check ($s.Remote -eq '127.0.0.1' -and $s.Token -eq 'good' -and -not $s.NoDrag) 'settings saved'
   Start-Sleep 4; Check ((Polls) -gt 0) 'the helper talks to the integration'
-  $first = (Helpers)[0].ProcessId
+  $first = @(Helpers)[0].ProcessId
   Check ((Run @()) -eq 0) 'updates without asking again'
-  $h = Helpers; Check ($h.Count -eq 1 -and $h[0].ProcessId -ne $first) 'one new helper instead of the old one'
+  $h = @(Helpers); Check ($first -and $h.Count -eq 1 -and $h[0].ProcessId -ne $first) 'one new helper instead of the old one'
   # an installation from before 1.9 had the settings inside the helper
   Remove-Item "$dir\settings.json"; Set-Content "$dir\pc-focus-helper.ps1" "param(`n  [string]`$Remote = `"127.0.0.1`",`n  [string]`$Token  = `"good`"`n)"
   Check ((Run @('-NoDrag')) -eq 0) 'updates an installation from before 1.9'
@@ -27,6 +27,6 @@ try {
   Check ($s.Remote -eq '127.0.0.1' -and $s.Token -eq 'good' -and $s.NoDrag) 'its settings were taken over, dragging off'
   $n = Polls; Start-Sleep 4; Check ((Polls) -eq $n) 'with -NoDrag it never asks about the button'
   Check ((Run @() 'Uninstall.cmd') -eq 0) 'uninstalls'
-  Check (-not (Test-Path $dir) -and (Helpers).Count -eq 0 -and -not (Get-ScheduledTask 'PC Trackpad focus helper' -ErrorAction SilentlyContinue)) 'nothing left behind'
+  Check (-not (Test-Path $dir) -and @(Helpers).Count -eq 0 -and -not (Get-ScheduledTask 'PC Trackpad focus helper' -ErrorAction SilentlyContinue)) 'nothing left behind'
 } finally { Stop-Process -Id $node.Id -Force -ErrorAction SilentlyContinue }
 if ($bad) { exit 1 }

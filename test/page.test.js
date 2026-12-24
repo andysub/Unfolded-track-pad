@@ -110,7 +110,7 @@ test("the layout is picked from a list", () => withPage(async (p, app) => {
   assert.equal(await p.locator("#picker button.on").innerText(), "UK");
   await p.locator("#picker button[data-l=de]").click(); await sleep(150);
   assert.equal(await p.innerText("#layoutBtn"), "DE"); assert.equal(await p.locator("#picker").isVisible(), false);
-  await p.box("z\u00E4"); assert.deepEqual(await app.take(), ["KEY_Y", "KEY_APOSTROPHE"]);
+  await p.key("BrowserHome"); await p.box("z\u00E4"); assert.deepEqual(await app.take(), ["KEY_Y", "KEY_APOSTROPHE"]);
   await p.locator("#layoutBtn").click(); await p.mouse.click(240, 4); assert.equal(await p.locator("#picker").isVisible(), false);
   assert.equal(await p.innerText("#layoutBtn"), "DE"); assert.deepEqual(await app.take(), [], "closing the list does nothing on the PC");
 }));

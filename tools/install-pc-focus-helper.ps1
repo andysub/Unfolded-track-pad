@@ -67,7 +67,7 @@ if ($known -and ($askRemote -or $askToken)) { Write-Host 'Updating with your sav
 while ($true) {
   if (-not $Quiet -and -not $known) {
     if ($askRemote) {
-      Write-Host "`nYour remote's address: on the remote, open Settings > About, or use the address of the web configurator."
+      Write-Host "`nYour remote's address: the one you open the web configurator with, e.g. 192.168.1.20"
       $hint = if ($Remote) { " [$Remote]" } else { '' }
       $in = Read-Host "Remote address$hint"; if ($in.Trim()) { $Remote = $in }
     }

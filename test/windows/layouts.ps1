@@ -54,6 +54,8 @@ if ($Dump) {
 
 if ($Keymap) {
   $bad = 0; $n = 0
+  # the check itself: a wrong table has to be noticed (the key marked Z on a US keyboard types y in German)
+  [Kb]::Load($ids['de']); if ([Kb]::Press($sc['Z'], $false, $false) -cne 'y') { Write-Host 'the German layout is not in use, nothing is really checked'; exit 1 }
   $raw = [IO.File]::ReadAllText($Keymap)
   Add-Type -AssemblyName System.Web.Extensions
   $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = 50MB

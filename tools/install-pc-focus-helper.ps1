@@ -1,44 +1,104 @@
-# Installs the PC focus helper so it starts hidden whenever you sign in to Windows.
+# Installs or updates the PC helper of the PC Trackpad. Easiest: double-click Install.cmd next to it.
 #
-# Put this file next to your filled-in pc-focus-helper.ps1 (with your remote's address and token)
-# and run it: right-click > Run with PowerShell. No administrator rights needed.
+# It asks for your remote's address and the helper token (shown at the end of the integration's setup,
+# and in the "PC helper token" sensor), checks them, and starts the helper hidden at every sign-in.
+# Run it again to update: it keeps the settings. No administrator rights needed.
 #
-#   -Uninstall   stops the helper and removes it again.
+#   -Uninstall                    stops the helper and removes everything again
+#   -Remote ADDRESS -Token TOKEN  gives the settings instead of being asked
+#   -NoDrag                       only one-tap typing, the helper never presses a mouse button
+#   -Quiet                        asks nothing (for scripts)
 #
-# What it does: copies the helper to %LOCALAPPDATA%\PC Trackpad, adds a small launcher that runs it
-# without a window, registers a scheduled task "PC Trackpad focus helper" for your user at sign-in,
-# stops any helper window that is already running, and starts the hidden one now.
-param([switch]$Uninstall)
+# What it does: copies pc-focus-helper.ps1 to %LOCALAPPDATA%\PC Trackpad with a settings file and a small
+# launcher that runs it without a window, and registers the scheduled task "PC Trackpad focus helper" for you.
+param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$Uninstall, [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $task = 'PC Trackpad focus helper'
 $dir  = Join-Path $env:LOCALAPPDATA 'PC Trackpad'
+$settingsFile = Join-Path $dir 'settings.json'
+$helper = Join-Path $dir 'pc-focus-helper.ps1'
 
+function Finish([int]$code) { if (-not $Quiet) { Read-Host 'Press Enter to close' | Out-Null }; exit $code }
 function Stop-Helpers {
   Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" |
-    Where-Object { $_.CommandLine -match 'pc-focus-helper' -and $_.ProcessId -ne $PID } |
+    Where-Object { $_.CommandLine -match '-File "?[^"]*\\pc-focus-helper\.ps1' -and $_.ProcessId -ne $PID } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+# "http://192.168.1.20/" -> "192.168.1.20"
+function Clean-Address([string]$a) { (($a -replace '^\s*https?://', '') -replace '[/:].*$', '').Trim() }
+# ok, token (refused) or offline
+function Test-Remote([string]$a, [string]$t) {
+  try {
+    $null = Invoke-WebRequest -Uri "http://${a}:10778/log" -Headers @{ 'X-Agent-Token' = $t } -TimeoutSec 5 -UseBasicParsing
+    return 'ok'
+  } catch {
+    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403) { return 'token' }
+    return 'offline'
+  }
 }
 
 if ($Uninstall) {
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   Stop-Helpers
   Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
-  Write-Host "Removed the PC focus helper."
-  Read-Host "Press Enter to close"; exit
+  Write-Host 'Removed the PC helper.'
+  Finish 0
 }
 
 $src = Join-Path $PSScriptRoot 'pc-focus-helper.ps1'
-if (-not (Test-Path $src)) { Write-Host "pc-focus-helper.ps1 not found next to this script."; Read-Host "Press Enter to close"; exit 1 }
-if ((Get-Content $src -Raw) -match '"REMOTE_IP"|"AGENT_TOKEN"') {
-  Write-Host "Fill in your remote's address and the helper token in pc-focus-helper.ps1 first."; Read-Host "Press Enter to close"; exit 1
+if (-not (Test-Path $src)) { Write-Host 'pc-focus-helper.ps1 is missing. Unzip the whole download first, then run this again.'; Finish 1 }
+
+# Settings from the last installation; before 1.9 they were written into the helper itself.
+$old = @{ Remote = ''; Token = ''; NoDrag = $false }
+if (Test-Path $settingsFile) {
+  try { $s = Get-Content $settingsFile -Raw | ConvertFrom-Json; $old.Remote = "$($s.Remote)"; $old.Token = "$($s.Token)"; $old.NoDrag = [bool]$s.NoDrag } catch {}
+} elseif (Test-Path $helper) {
+  $text = Get-Content $helper -Raw
+  if ($text -match '\$Remote\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'REMOTE_IP') { $old.Remote = $Matches[1] }
+  if ($text -match '\$Token\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'AGENT_TOKEN') { $old.Token = $Matches[1] }
+}
+if (-not $PSBoundParameters.ContainsKey('NoDrag')) { $NoDrag = $old.NoDrag }
+$askRemote = -not $Remote; $askToken = -not $Token
+if ($askRemote) { $Remote = $old.Remote }
+if ($askToken) { $Token = $old.Token }
+$known = $Remote -and $Token
+if ($known -and ($askRemote -or $askToken)) { Write-Host 'Updating with your saved settings.' }
+
+while ($true) {
+  if (-not $Quiet -and -not $known) {
+    if ($askRemote) {
+      Write-Host "`nYour remote's address: on the remote, open Settings > About, or use the address of the web configurator."
+      $hint = if ($Remote) { " [$Remote]" } else { '' }
+      $in = Read-Host "Remote address$hint"; if ($in.Trim()) { $Remote = $in }
+    }
+    if ($askToken) {
+      Write-Host "`nThe helper token: shown at the end of the integration's setup, and by the 'PC helper token' sensor."
+      $hint = if ($Token) { ' [Enter keeps the last one]' } else { '' }
+      $in = Read-Host "Helper token$hint"; if ($in.Trim()) { $Token = $in }
+    }
+  }
+  $Remote = Clean-Address $Remote; $Token = $Token.Trim()
+  if (-not $Remote -or -not $Token) { Write-Host 'Both the address and the token are needed.'; if ($Quiet) { exit 1 }; $known = $false; continue }
+  Write-Host "`nChecking $Remote ..."
+  $r = Test-Remote $Remote $Token
+  if ($r -eq 'ok') { Write-Host 'The remote answers and accepts the token.'; break }
+  if ($r -eq 'token') { Write-Host 'The remote answers, but does not accept this token.'; if ($Quiet) { exit 1 } }
+  else {
+    Write-Host 'No answer. Pick the remote up to wake it, and check the address.'
+    if ($Quiet) { break }                                       # it may just be asleep
+    if ((Read-Host 'Try again? (y = again, i = install anyway)') -match '^\s*i') { break }
+  }
+  $known = $false
 }
 
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-Copy-Item $src (Join-Path $dir 'pc-focus-helper.ps1') -Force
+Copy-Item $src $helper -Force
+Unblock-File $helper -ErrorAction SilentlyContinue
+@{ Remote = $Remote; Token = $Token; NoDrag = [bool]$NoDrag } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
 # wscript runs PowerShell with window style 0, so nothing flashes up at sign-in.
 $vbs = Join-Path $dir 'start-hidden.vbs'
-$cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""' + (Join-Path $dir 'pc-focus-helper.ps1') + '""'
-Set-Content -Path $vbs -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run "' + $cmd + '", 0, False')
+$cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""' + $helper + '""'
+Set-Content -Path $vbs -Encoding Unicode -Value ('CreateObject("WScript.Shell").Run "' + $cmd + '", 0, False')
 
 $action   = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $vbs + '"')
 $me       = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name    # DOMAIN\user, also when env vars are missing
@@ -46,12 +106,16 @@ $trigger  = New-ScheduledTaskTrigger -AtLogOn -User $me
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
-  -Description 'Tells the PC Trackpad integration on the Unfolded Circle remote when a text field has the focus.' -Force | Out-Null
+  -Description 'Tells the PC Trackpad integration on the Unfolded Circle remote when a text field has the focus, and holds the mouse button for drags.' -Force | Out-Null
 
 Stop-Helpers
 Start-ScheduledTask -TaskName $task
-Start-Sleep -Seconds 2
-$running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'pc-focus-helper' }
-Write-Host ("Installed. The helper starts hidden at every sign-in. Running now: {0}" -f [bool]$running)
-Write-Host "To remove it: run this script with -Uninstall."
-Read-Host "Press Enter to close"
+$running = $false
+for ($i = 0; $i -lt 10 -and -not $running; $i++) {
+  Start-Sleep -Seconds 1
+  $running = [bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '-File "?[^"]*\\pc-focus-helper\.ps1' })
+}
+if ($running) { Write-Host "`nDone. The helper is running and starts by itself whenever you sign in." }
+else { Write-Host "`nInstalled, but the helper isn't running yet. Sign out and in again; if that doesn't help, see the README." }
+Write-Host 'To remove it, open Uninstall.cmd.'
+Finish 0

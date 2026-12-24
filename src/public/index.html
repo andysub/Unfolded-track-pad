@@ -44,6 +44,9 @@
   button { background:var(--pad); color:var(--text); border:1px solid var(--line); border-radius:12px; font:inherit;
     font-size:14px; padding:0; touch-action:manipulation; }
   button:active { background:#1b2030; border-color:var(--accent); }
+  #picker { position:fixed; inset:0; z-index:5; padding:16px; background:rgba(11,13,18,.94); display:grid; grid-template-columns:1fr 1fr;
+    gap:10px; align-content:center; } #picker[hidden] { display:none; }
+  #picker button { height:62px; font-size:16px; } #picker button.on { border-color:var(--accent); background:#0d2a45; color:#fff; }
   #buttons { grid-template-columns:repeat(4,1fr); height:50px; }
   #quick, #quick2 { grid-template-columns:repeat(6,1fr); height:40px; }
   #quick button, #quick2 button { font-size:13px; }
@@ -111,6 +114,7 @@
     <button tabindex="-1" id="typeBtn">Type</button>
   </div>
 </div>
+<div id="picker" hidden></div>
 <script>
 (() => {
   const SENS = 1.4, ACCEL = 0.04, TAP_MS = 260, TAP_PX = 12, HOLD_MS = 550, WHEEL_PX = 22;
@@ -125,7 +129,7 @@
   // Pointer speed 1–5, chosen on the page and kept by the integration.
   const SPEEDS = [0, 0.6, 0.8, 1, 1.35, 1.8];
   let speed = 3, dragOK = false, rightOK = false;
-  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", ACC = "0,140,255";
+  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", layouts = {}, ACC = "0,140,255";
   const $ = (id) => document.getElementById(id);
   const dot = $("dot"), stxt = $("stxt"), note = $("note"), field = $("field");
 
@@ -155,8 +159,9 @@
       const m = JSON.parse(e.data);
       lastPong = performance.now();
       if (m.t === "status") status(m.s);
+      else if (m.t === "layouts") layouts = m.v;
       else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
-      else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + layout.toUpperCase();
+      else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + (layouts[layout] || layout);
       else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; }
       else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
@@ -561,9 +566,17 @@
     else { send({ t: "a", n: b.dataset.k }); if (b.dataset.k === "ENTER") resetField(); }
   }));
   press($("speedBtn"), () => send({ t: "speed", v: speed % 5 + 1 }));
+  // All layouts at a glance; a tap beside the list closes it.
+  const picker = $("picker");
   press($("layoutBtn"), () => {
-    const L = ["uk", "us", "ch"]; send({ t: "layout", v: L[(L.indexOf(layout) + 1) % L.length] });
+    if (document.activeElement === field) field.blur();
+    picker.replaceChildren(...Object.entries(layouts).map(([id, name]) => {
+      const b = document.createElement("button"); b.tabIndex = -1; b.textContent = name; b.dataset.l = id; b.className = id === layout ? "on" : ""; return b;
+    }));
+    picker.hidden = false;
   });
+  // on click, not on touch: the finger that opened or closes the list must not reach what lies under it
+  picker.addEventListener("click", (e) => { const id = e.target.dataset.l; if (id) send({ t: "layout", v: id }); picker.hidden = true; });
   // ---------------------------------------------------------------- one-tap typing + auto-hide
   // The optional PC helper reports when a text field on the PC gets or loses the focus. The remote
   // opens its keyboard for a tap on the text box (or HOME on firmware 2.15+), so: PC text field

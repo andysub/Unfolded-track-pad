@@ -9,13 +9,17 @@
 #
 # The token also opens the integration's log. Stop the script with Ctrl+C.
 #
-# Run: right-click > Run with PowerShell, or:  powershell -ExecutionPolicy Bypass -File pc-focus-helper.ps1
-param(
-  [string]$Remote = "REMOTE_IP",
-  [string]$Token  = "AGENT_TOKEN",
-  [int]$Port = 10778,
-  [switch]$NoDrag
-)
+# Install it with Install.cmd. To watch it at work instead, run it in a window:
+#   powershell -ExecutionPolicy Bypass -File pc-focus-helper.ps1 -Remote ADDRESS -Token TOKEN
+param([string]$Remote, [string]$Token, [int]$Port = 10778, [switch]$NoDrag)
+$settingsFile = Join-Path $PSScriptRoot 'settings.json'          # written by the installer
+if (Test-Path $settingsFile) {
+  $s = Get-Content $settingsFile -Raw | ConvertFrom-Json
+  if (-not $Remote) { $Remote = $s.Remote }
+  if (-not $Token) { $Token = $s.Token }
+  if ($s.NoDrag) { $NoDrag = $true }
+}
+if (-not $Remote -or -not $Token) { Write-Host "The remote's address and the token are missing. Run Install.cmd, or use -Remote and -Token."; exit 1 }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Net.Http
 $A = [System.Windows.Automation.AutomationElement]
 $url = "http://${Remote}:${Port}/caret"

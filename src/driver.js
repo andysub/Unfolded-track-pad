@@ -10,7 +10,7 @@ const http = require("http");
 const crypto = require("crypto");
 const WebSocket = require("ws");
 const uc = require("@unfoldedcircle/integration-api");
-const { LAYOUTS, textToCommands } = require("./keymap");
+const { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands } = require("./keymap");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
@@ -121,7 +121,8 @@ const hid = {
   // Repeating gestures (arrows, zoom) must not run on long after the finger stopped, so at most 20
   // of the same one wait. Everything else, above all Enter and Backspace, is never dropped quietly.
   cmd(c) {
-    if (REPEATS.has(c) && this.queue.filter((q) => q === c).length >= 20) return;
+    const repeats = REPEATS.has(c); c = shortcut(c, cfg.layout);
+    if (repeats && this.queue.filter((q) => q === c).length >= 20) return;
     this.type([c]);
   },
   type(cmds) {
@@ -294,6 +295,7 @@ wss.on("connection", (ws, req) => {
   // a page that opens while the PC is already in a text field shows the type bar straight away
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
+  ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed }));
   ws.send(JSON.stringify(drag.state()));
@@ -605,11 +607,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // After the PIN step, one more screen shows the token for the optional PC helper (one-tap typing),
 // so it can be copied from the web configurator.
 function helperScreen() {
-  return new uc.RequestUserInput({ en: "Optional: one-tap typing" }, [
+  return new uc.RequestUserInput({ en: "Optional: PC helper" }, [
     { id: "helper", label: { en: "PC helper token" }, field: { label: { value: { en:
-      "To make the type bar appear when you click into a text field on the PC, and to drag with the trackpad, run the small helper from the " +
-      "project's tools folder on the PC (see the README) with this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nWith it the helper reports which control has the focus and holds the left or right mouse button while you drag; the token also opens this integration's log. It can't type or click on the PC by itself. " +
+      "Windows only. The helper shows the type bar when you click into a text field on the PC, and lets you drag with the trackpad. " +
+      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this token:\n\n" +
+      cfg.agent_token + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can't type, move the pointer or read what you type. The token also opens this integration's log, so keep it to yourself. " +
       "Without the helper everything else works as usual." } } } },
   ]);
 }
@@ -620,6 +622,7 @@ async function setupHandler(msg) {
   const pin = String(msg.setupData.pin || "").trim();
   const ent = String(msg.setupData.bt_entity || "").trim();
   if (ent) cfg.bt_entity = ent;
+  if (Object.prototype.hasOwnProperty.call(LAYOUTS, msg.setupData.layout)) cfg.layout = msg.setupData.layout;
   if (!pin) { LOG("no PIN given"); return new uc.SetupError("AUTHORIZATION_ERROR"); }
   try {
     const host = await findCoreHost(pin);

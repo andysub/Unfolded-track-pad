@@ -102,7 +102,7 @@ test("an older helper: holding longer stays a left drag", () => withPage(async (
   await p.rest(1700, { dx: 80 }); await sleep(200); assert.deepEqual([h.down, h.right], [true, false]);
 }, { drag: true, old: true }));
 test("the log tells how holding went", () => withPage(async (p, app) => {
-  await p.rest(900, { amp: 2 }); await p.rest(900, { amp: 12 }); await sleep(10500);
+  await p.rest(900, { amp: 2 }); await p.rest(900, { amp: 20 }); await sleep(10500);
   const { get } = require("./helpers"); assert.match((await get("/log")).body, /holds: 1 right-click, 0 drag, 0 right drag, 1 missed \(last: \d+ ms, \d+ px\), tremble up to \d+ px/);
 }, { drag: true }));
 test("the layout is picked from a list", () => withPage(async (p, app) => {
@@ -114,3 +114,15 @@ test("the layout is picked from a list", () => withPage(async (p, app) => {
   await p.locator("#layoutBtn").click(); await p.mouse.click(240, 4); assert.equal(await p.locator("#picker").isVisible(), false);
   assert.equal(await p.innerText("#layoutBtn"), "DE"); assert.deepEqual(await app.take(), [], "closing the list does nothing on the PC");
 }));
+test("the PC shows each stage round the pointer", () => withPage(async (p, app, h) => {
+  const rings = async (f) => { h.rings.length = 0; await f(); await sleep(1300); return h.rings.join(); };
+  assert.equal(await rings(() => p.mouse.click(200, 500)), "", "a tap shows nothing");
+  assert.equal(await rings(() => p.slide(120, 0)), "", "moving shows nothing");
+  assert.equal(await rings(() => p.rest(900, { amp: 2 })), "1,2,0");
+  assert.equal(await rings(() => p.rest(900, { amp: 2, dx: 80 })), "1,2,4,0");
+  assert.equal(await rings(() => p.rest(1700, { dx: 80 })), "1,2,3,5,0");
+}, { drag: true }));
+test("a hold may drift up to 21 px, further is a slide", () => withPage(async (p, app, h) => {
+  await p.rest(1000, { roll: 20 }); assert.equal((await app.take()).at(-1), "MOUSE_BTN_2");
+  await p.rest(1000, { roll: 24 }); assert.ok(!(await app.take()).some((x) => /BTN/.test(x)));
+}, { drag: true }));

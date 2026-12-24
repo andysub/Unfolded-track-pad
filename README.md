@@ -40,7 +40,8 @@ curl -u web-configurator -F "file=@uc-intg-pc-trackpad-x.y.z.tar.gz" "http://<re
 
 ### Optional: PC helper (Windows)
 
-Adds two things Bluetooth can't do: **dragging**, and a **type bar that appears** when you click into a text field.
+Adds what Bluetooth can't do: **dragging**, a **ring round the mouse pointer** that shows what letting go or sliding
+will do, and a **type bar that appears** when you click into a text field.
 
 1. Download `pc-trackpad-helper.zip` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases) and unzip it.
 2. Open **`Install.cmd`**. It asks for your remote's address and the helper token (shown at the end of the setup, and by
@@ -48,7 +49,7 @@ Adds two things Bluetooth can't do: **dragging**, and a **type bar that appears*
 
 Windows may warn about it, because the scripts aren't signed. They are plain text, so you can read them first.
 Open `Install.cmd` again to update (it keeps your settings) and `Uninstall.cmd` to remove it.
-`Install.cmd -NoDrag` leaves dragging out.
+`Install.cmd -NoDrag` leaves dragging out, `Install.cmd -NoRing` the ring.
 
 ## Security
 
@@ -62,7 +63,7 @@ What you trust when you install this:
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
 - **The helper** sees which app and field has the focus, and sends their names to the remote. It never sees what you
-  type. The remote can ask it to hold or release the left or right mouse button, nothing else, and it lets go by itself
+  type. The remote can ask it to hold or release the left or right mouse button and to show the ring, nothing else, and it lets go by itself
   after 4 seconds without an answer.
 - **The helper token** also opens the integration's log, which includes those app and field names. Don't share the
   sensor that shows it.

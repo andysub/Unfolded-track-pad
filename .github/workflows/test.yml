@@ -44,3 +44,6 @@ jobs:
       - name: Install, update and remove the PC helper
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\installer.ps1
+      - name: The ring round the mouse pointer
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\ring.ps1 -Out 1

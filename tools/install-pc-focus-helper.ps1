@@ -7,11 +7,12 @@
 #   -Uninstall                    stops the helper and removes everything again
 #   -Remote ADDRESS -Token TOKEN  gives the settings instead of being asked
 #   -NoDrag                       only one-tap typing, the helper never presses a mouse button
+#   -NoRing                       no ring round the mouse pointer (-NoRing:$false brings it back)
 #   -Quiet                        asks nothing (for scripts)
 #
 # What it does: copies pc-focus-helper.ps1 to %LOCALAPPDATA%\PC Trackpad with a settings file and a small
 # launcher that runs it without a window, and registers the scheduled task "PC Trackpad focus helper" for you.
-param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$Uninstall, [switch]$Quiet)
+param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$NoRing, [switch]$Uninstall, [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $task = 'PC Trackpad focus helper'
 $dir  = Join-Path $env:LOCALAPPDATA 'PC Trackpad'
@@ -49,15 +50,16 @@ $src = Join-Path $PSScriptRoot 'pc-focus-helper.ps1'
 if (-not (Test-Path $src)) { Write-Host 'pc-focus-helper.ps1 is missing. Unzip the whole download first, then run this again.'; Finish 1 }
 
 # Settings from the last installation; before 1.9 they were written into the helper itself.
-$old = @{ Remote = ''; Token = ''; NoDrag = $false }
+$old = @{ Remote = ''; Token = ''; NoDrag = $false; NoRing = $false }
 if (Test-Path $settingsFile) {
-  try { $s = Get-Content $settingsFile -Raw | ConvertFrom-Json; $old.Remote = "$($s.Remote)"; $old.Token = "$($s.Token)"; $old.NoDrag = [bool]$s.NoDrag } catch {}
+  try { $s = Get-Content $settingsFile -Raw | ConvertFrom-Json; $old.Remote = "$($s.Remote)"; $old.Token = "$($s.Token)"; $old.NoDrag = [bool]$s.NoDrag; $old.NoRing = [bool]$s.NoRing } catch {}
 } elseif (Test-Path $helper) {
   $text = Get-Content $helper -Raw
   if ($text -match '\$Remote\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'REMOTE_IP') { $old.Remote = $Matches[1] }
   if ($text -match '\$Token\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'AGENT_TOKEN') { $old.Token = $Matches[1] }
 }
 if (-not $PSBoundParameters.ContainsKey('NoDrag')) { $NoDrag = $old.NoDrag }
+if (-not $PSBoundParameters.ContainsKey('NoRing')) { $NoRing = $old.NoRing }
 $askRemote = -not $Remote; $askToken = -not $Token
 if ($askRemote) { $Remote = $old.Remote }
 if ($askToken) { $Token = $old.Token }
@@ -91,10 +93,14 @@ while ($true) {
   $known = $false
 }
 
+if (-not $Quiet -and -not $known -and -not $NoDrag -and -not $PSBoundParameters.ContainsKey('NoRing')) {
+  $NoRing = (Read-Host "`nShow a ring round the mouse pointer while you hold a finger on the trackpad? (Y/n)") -match '^\s*n'
+}
+
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 Copy-Item $src $helper -Force
 Unblock-File $helper -ErrorAction SilentlyContinue
-@{ Remote = $Remote; Token = $Token; NoDrag = [bool]$NoDrag } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
+@{ Remote = $Remote; Token = $Token; NoDrag = [bool]$NoDrag; NoRing = [bool]$NoRing } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
 # wscript runs PowerShell with window style 0, so nothing flashes up at sign-in.
 $vbs = Join-Path $dir 'start-hidden.vbs'
 $cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""' + $helper + '""'

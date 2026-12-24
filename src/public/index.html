@@ -121,7 +121,7 @@
   // Holding: a finger never rests quite still, so what counts is how far it is from where it landed, not the
   // distance it covers trembling. It may roll up to HOLD_PX, and has to have settled (REST) before the hold
   // counts, so a slow slide isn't taken for one. Then DRAG_PX starts a drag; RIGHT_MS longer = right button.
-  const HOLD_PX = 16, REST_PX = 6, REST_MS = 300, DRAG_PX = 14, RIGHT_MS = 900;
+  const HOLD_PX = 22, REST_PX = 6, REST_MS = 300, DRAG_PX = 14, RIGHT_MS = 900;
   // The page runs in the small web view panel of the activity ("/") and in the full-screen web view
   // ("/type"). The remote only shows its own keyboard in full screen, so typing lives there.
   const FULL = location.pathname === "/type";
@@ -370,6 +370,13 @@
     for (const p of g.trace) if (p.t <= now - REST_MS) was = p;
     return Math.hypot(g.x - was.x, g.y - was.y) <= REST_PX;
   }
+  // The PC helper draws the same stages round the pointer. Shown once a tap would be over, so taps don't flash.
+  let told = 0;
+  function tell(n) { if (n === told || !dragOK) return; told = n; send({ t: "hold", s: n }); }
+  function showHold() {
+    if (!g || g.held || g.far >= HOLD_PX || shiftHeld || mode !== "pointer") return;
+    if (rested(performance.now())) tell(1); else g.showT = setTimeout(showHold, 60);
+  }
   function holdCheck() {
     if (!g || g.drag || g.far >= HOLD_PX || shiftHeld) return;
     if (!rested(performance.now())) { g.holdT = setTimeout(holdCheck, 60); return; }
@@ -378,10 +385,10 @@
     if (mode === "pointer") { accX -= g.mx; accY -= g.my; g.mx = g.my = 0; flush(); }
     if (mode === "pointer") {
       if (dragOK) {
-        g.armed = true; cue("Slide to drag \u00b7 let go to right-click");
+        g.armed = true; tell(2); cue("Slide to drag \u00b7 let go to right-click");
         if (rightOK) g.holdT = setTimeout(() => {
           if (!g || !g.armed || g.drag) return;
-          g.right = true; pad.classList.add("right"); cue("Slide to drag with the right button", "right"); ripple(g.x, g.y, "rgba(167,139,250,");
+          g.right = true; tell(3); pad.classList.add("right"); cue("Slide to drag with the right button", "right"); ripple(g.x, g.y, "rgba(167,139,250,");
         }, RIGHT_MS);
       } else { tally.rclick++; act("RCLICK"); cue("Right-click", "", 700); }
     } else if (mode === "swipe") { act("MENU"); cue("Menu", "", 700); }
@@ -412,7 +419,7 @@
     if (again) { g.held = true; pad.classList.add("drag"); fx.drop = null; cue("Dragging", g.right ? "right" : "go"); }
     pad.classList.add("active");
     fx.finger = local(e.clientX, e.clientY); kick();
-    g.holdT = setTimeout(holdCheck, HOLD_MS);
+    g.holdT = setTimeout(holdCheck, HOLD_MS); if (!again) g.showT = setTimeout(showHold, TAP_MS);
   });
   pad.addEventListener("pointermove", (e) => {
     if (!g || e.pointerId !== g.id) return;
@@ -424,6 +431,7 @@
     const backToStart = Math.hypot(g.x - g.x0, g.y - g.y0) < 12 && Math.hypot(dx, dy) > 30 && g.travel > 40;
     if (Math.hypot(dx, dy) > 90 || backToStart) return;
     g.travel += Math.abs(dx) + Math.abs(dy); g.far = Math.max(g.far, Math.hypot(g.x - g.x0, g.y - g.y0));
+    if (told === 1 && g.far >= HOLD_PX) tell(0);
     if (!g.held) { g.trace.push({ t: now, x: g.x, y: g.y }); while (g.trace.length > 2 && g.trace[1].t < now - 2 * REST_MS) g.trace.shift(); }
     const p = local(g.x, g.y); fx.finger = p; fx.trail.push({ x: p.x, y: p.y, t: now }); kick();
     if (shiftHeld) {
@@ -446,7 +454,7 @@
         if (Math.hypot(g.x - g.ax, g.y - g.ay) < DRAG_PX) return;   // still resting: the pointer stays put
         clearTimeout(g.holdT); g.drag = true; pad.classList.add("drag"); cue("Dragging", g.right ? "right" : "go"); act0();
         if (g.right) tally.rdrag++; else tally.drag++;
-        send({ t: "drag", on: true, right: g.right });
+        told = 0; send({ t: "drag", on: true, right: g.right });   // the integration goes on to the dragging ring by itself
       }
       const v = Math.hypot(dx, dy), f = SENS * SPEEDS[speed] * (1 + Math.min(v, 40) * ACCEL);
       accX += dx * f; accY += dy * f; g.mx += dx * f; g.my += dy * f; moved();
@@ -479,7 +487,7 @@
   }, 150);
   function end(e) {
     if (!g || e.pointerId !== g.id) return;
-    clearTimeout(g.holdT);
+    clearTimeout(g.holdT); clearTimeout(g.showT); tell(0);
     const dur = performance.now() - g.t0, tap = !g.held && dur < TAP_MS && g.far < TAP_PX && !shiftHeld;
     if (mode === "pointer" && !g.held && !shiftHeld && dur >= HOLD_MS - 100 && g.far < 40) {
       tally.missed++; tally.last = Math.round(dur) + " ms, " + Math.round(g.far) + " px";

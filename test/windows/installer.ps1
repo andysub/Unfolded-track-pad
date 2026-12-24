@@ -17,6 +17,7 @@ try {
   $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
   Check ($s.Remote -eq '127.0.0.1' -and $s.Token -eq 'good' -and -not $s.NoDrag) 'settings saved'
   Start-Sleep 4; Check ((Polls) -gt 0) 'the helper talks to the integration'
+  Check ([bool](Select-String -Path $seen -Pattern 'ring=2' -Quiet)) 'and shows the ring it is told to'
   $first = @(Helpers)[0].ProcessId
   Check ((Run @()) -eq 0) 'updates without asking again'
   $h = @(Helpers); Check ($first -and $h.Count -eq 1 -and $h[0].ProcessId -ne $first) 'one new helper instead of the old one'

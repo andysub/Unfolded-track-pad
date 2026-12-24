@@ -60,12 +60,13 @@ async function page(kind = "type") {
 // Plays the PC helper: keeps /button open and notes every change with what the PC had received by then.
 // old = a helper from before 1.8.2, which only knows the left button.
 function helper(app, { old = false } = {}) {
-  const h = { down: false, right: false, changes: [], stopped: false };
+  const h = { down: false, right: false, ring: 0, rings: [], changes: [], stopped: false };
   (async () => {
     while (!h.stopped) {
       try {
         const have = h.down ? (h.right ? 2 : 1) : 0;
-        const r = JSON.parse((await get("/button?have=" + have + (old ? "" : "&v=2"))).body), right = !old && !!r.right;
+        const r = JSON.parse((await get("/button?have=" + have + (old ? "" : "&v=2&ring=" + h.ring))).body), right = !old && !!r.right;
+        if (!old && r.ring !== h.ring) { h.ring = r.ring; h.rings.push(r.ring); }
         if (r.down !== h.down || right !== h.right) {
           h.down = r.down; h.right = right;
           h.changes.push({ down: r.down, ...(right ? { right } : {}), after: app.pc.cmds.length });

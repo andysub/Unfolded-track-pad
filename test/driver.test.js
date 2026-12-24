@@ -81,6 +81,10 @@ test("the battery is only logged again while the trackpad is used", async () => 
     });
   } finally { delete process.env.HEALTH_MS; }
 });
+test("the ring goes away with the page", () => withApp({}, async (app) => {
+  const h = helper(app); await sleep(200); const ws = await page(); ws.say({ t: "hold", s: 2 }); await sleep(150); assert.equal(h.ring, 2);
+  ws.close(); await sleep(200); assert.equal(h.ring, 0); assert.equal(h.down, false); h.stopped = true;
+}));
 test("drag: nothing is held without the helper", () => withApp({}, async (app) => {
   const ws = await page(); assert.equal(ws.last("drag").on, false);
   ws.say({ t: "drag", on: true }); ws.say({ t: "m", dx: 3, dy: 3 });

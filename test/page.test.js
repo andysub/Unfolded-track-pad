@@ -4,8 +4,8 @@ const test = require("node:test"), assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 const { start, helper, sleep, COOKIE, PORT } = require("./helpers");
 
-async function withPage(fn, { path = "/type", drag = false } = {}) {
-  const app = await start(); const h = drag ? helper(app) : null; if (h) await sleep(200);
+async function withPage(fn, { path = "/type", drag = false, old = false } = {}) {
+  const app = await start(); const h = drag ? helper(app, { old }) : null; if (h) await sleep(200);
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ["--no-sandbox"] } : { channel: "chrome" });
   try {
     const ctx = await browser.newContext({ viewport: { width: 480, height: 850 } });
@@ -20,6 +20,14 @@ async function withPage(fn, { path = "/type", drag = false } = {}) {
       await p.mouse.move(x, y); await p.mouse.down(); if (hold) await sleep(hold);
       for (let i = 1; i <= 15; i++) { await p.mouse.move(x + dx * i / 15, y + dy * i / 15); await sleep(15); }
       if (up) await p.mouse.up();
+    };
+    // a finger resting on one spot, trembling by amp px; then optionally slides on
+    p.rest = async (ms, { amp = 0, every = 20, dx = 0, roll = 0 } = {}) => {
+      const b = await p.locator("#pad").boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, t0 = Date.now();
+      await p.mouse.move(x, y); await p.mouse.down(); if (roll) await p.mouse.move(x + roll, y);
+      for (let i = 1; Date.now() - t0 < ms; i++) { if (amp) await p.mouse.move(x + roll + (i % 2 ? amp : -amp), y + (i % 3 - 1) * amp); await sleep(every); }
+      if (dx) for (let i = 1; i <= 15; i++) { await p.mouse.move(x + dx * i / 15, y); await sleep(15); }
+      await p.mouse.up();
     };
     await fn(p, app, h); assert.deepEqual(errors, []);
   } finally { if (h) h.stopped = true; await browser.close(); await app.stop(); }
@@ -66,4 +74,33 @@ test("holding shows what letting go or sliding will do", () => withPage(async (p
   await sleep(600); assert.match(await p.innerText("#cue"), /Slide to drag/); await p.mouse.up();
   assert.equal(await p.innerText("#cue"), "Right-click"); await sleep(900); assert.equal(await p.innerText("#cue"), "");
   await p.locator("#pad").click(); assert.equal(await p.innerText("#cue"), "", "a tap shows no label");
+}, { drag: true }));
+test("a trembling finger still right-clicks, on the spot where it landed", () => withPage(async (p, app, h) => {
+  for (const o of [{ amp: 1 }, { amp: 2 }, { amp: 3 }, { amp: 1, every: 60 }, { amp: 1, roll: 8 }]) {
+    await p.rest(1000, o); const c = await app.take();
+    assert.equal(c.at(-1), "MOUSE_BTN_2", JSON.stringify(o) + c.join()); assert.equal(c.filter((x) => /BTN/.test(x)).length, 1);
+    assert.ok(Math.abs(total(c, "X")) <= 1 && Math.abs(total(c, "Y")) <= 1, JSON.stringify(o) + " moved " + total(c, "X") + "," + total(c, "Y"));
+  }
+  assert.equal(h.changes.length, 0, "never a drag");
+}, { drag: true }));
+test("a trembling finger can drag; a slow slide is not a hold", () => withPage(async (p, app, h) => {
+  await p.rest(900, { amp: 2, dx: 80 }); await sleep(1200); assert.deepEqual(h.changes.map((c) => c.down), [true, false]); assert.ok(!h.changes[0].right);
+  const c = await app.take(); assert.ok(total(c, "X") > 60); assert.ok(!c.some((x) => /BTN/.test(x)));
+  const b = await p.locator("#pad").boundingBox(), x = b.x + 100, y = b.y + b.height / 2;
+  await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 60; i++) { await p.mouse.move(x + i * 0.8, y); await sleep(18); } await p.mouse.up();
+  const s = await app.take(1200); assert.ok(total(s, "X") > 40, "slow slide moves"); assert.ok(!s.some((v) => /BTN/.test(v))); assert.equal(h.changes.length, 2);
+}, { drag: true }));
+test("holding longer drags with the right button, also over two strokes", () => withPage(async (p, app, h) => {
+  await p.rest(1700, { amp: 2, dx: 80 }); await sleep(200); assert.deepEqual([h.down, h.right], [true, true]);
+  await p.slide(60, 0); await sleep(200); assert.equal(h.right, true, "second stroke goes on with the right button");
+  await sleep(1000); assert.equal(h.down, false); assert.equal(h.changes.length, 2);
+  await app.take(); await p.rest(1700, { amp: 1 }); assert.equal((await app.take()).at(-1), "MOUSE_BTN_2", "letting go is still a right-click");
+  assert.equal(await p.locator("#pad.right").count(), 0);
+}, { drag: true }));
+test("an older helper: holding longer stays a left drag", () => withPage(async (p, app, h) => {
+  await p.rest(1700, { dx: 80 }); await sleep(200); assert.deepEqual([h.down, h.right], [true, false]);
+}, { drag: true, old: true }));
+test("the log tells how holding went", () => withPage(async (p, app) => {
+  await p.rest(900, { amp: 2 }); await p.rest(900, { amp: 12 }); await sleep(10500);
+  const { get } = require("./helpers"); assert.match((await get("/log")).body, /holds: 1 right-click, 0 drag, 0 right drag, 1 missed \(last: \d+ ms, \d+ px\), tremble up to \d+ px/);
 }, { drag: true }));

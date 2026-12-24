@@ -187,43 +187,45 @@ const hid = {
 
 // ---------------------------------------------------------------- drag (through the PC helper)
 // The remote's Bluetooth can only click, not hold a button. The PC helper can: it keeps one request
-// to /button open, which is answered when the left button should go down or up. That is all it can
+// to /button open, which is answered when the left or right button should go down or up. That is all it can
 // be asked to do. The button is released when the page closes, goes quiet or a command fails, and
 // the helper releases it by itself when it hears nothing for a few seconds.
 const drag = {
-  want: false, have: false, owner: null, polls: new Set(), seen: 0, acks: [], shown: null,
+  want: 0, have: 0, right: false, owner: null, polls: new Set(), seen: 0, acks: [], shown: null,   // 0 = none, 1 = left, 2 = right button
   available() { return this.polls.size > 0 || Date.now() - this.seen < 3000; },
-  announce() { const on = this.available(); if (on !== this.shown) { this.shown = on; toPages({ t: "drag", on }); } },
-  set(down) { this.want = down; for (const p of [...this.polls]) p(); },
-  release() { this.owner = null; if (this.want) this.set(false); },
-  start(ws) {
-    if (!this.available() || this.owner) return;
+  state() { const on = this.available(); return { t: "drag", on, right: on && this.right }; },   // right: the helper is 1.8.2 or newer
+  announce() { const s = this.state(), k = s.on + "/" + s.right; if (k !== this.shown) { this.shown = k; toPages(s); } },
+  set(button) { this.want = button; for (const p of [...this.polls]) p(); },
+  release() { this.owner = null; if (this.want) this.set(0); },
+  start(ws, right) {
+    if (!this.available() || this.owner || (right && !this.right)) return;
+    const button = right ? 2 : 1;
     this.owner = ws; ws.heard = Date.now(); const t0 = Date.now();
     hid.step(async () => {
       if (this.owner !== ws) return;
-      this.set(true);
-      if (await this.ack(true)) evlog("drag: button held after", Date.now() - t0, "ms");
+      this.set(button);
+      if (await this.ack(button)) evlog(right ? "drag: right button held after" : "drag: button held after", Date.now() - t0, "ms");
       else { evlog("drag: no answer from the PC helper"); this.release(); try { ws.send('{"t":"dragfail"}'); } catch (_) {} }
     });
   },
-  end(ws) { if (this.owner !== ws) return; hid.step(async () => { const held = this.want; this.release(); if (await this.ack(false) && held) evlog("drag: released"); }); },
-  ack(down) {
-    if (this.have === down) return Promise.resolve(true);
+  end(ws) { if (this.owner !== ws) return; hid.step(async () => { const held = this.want; this.release(); if (await this.ack(0) && held) evlog("drag: released"); }); },
+  ack(button) {
+    if (this.have === button) return Promise.resolve(true);
     return new Promise((resolve) => {
       const t = setTimeout(() => done(false), 1000);
       const done = (ok) => { clearTimeout(t); this.acks = this.acks.filter((a) => a !== check); resolve(ok); };
-      const check = () => { if (this.have === down) done(true); };
+      const check = () => { if (this.have === button) done(true); };
       this.acks.push(check);
     });
   },
 };
 function buttonRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
-  drag.have = /[?&]have=1/.test(req.url); drag.seen = Date.now();
+  drag.have = Number((/[?&]have=([12])/.exec(req.url) || [0, 0])[1]); drag.right = /[?&]v=2/.test(req.url); drag.seen = Date.now();
   for (const a of [...drag.acks]) a();
   const answer = () => {
     clearTimeout(t); drag.polls.delete(answer); drag.seen = Date.now();
-    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want })); }
+    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2 })); }
   };
   const t = setTimeout(answer, drag.want ? 1500 : 8000);
   res.on("close", () => { clearTimeout(t); drag.polls.delete(answer); });
@@ -288,13 +290,13 @@ server.on("upgrade", (req, sock, head) => {
 wss.on("connection", (ws, req) => {
   clients.add(ws);
   ws.page = ((req && req.url) || "").split("p=")[1] || "?";
-  evlog("page open:", ws.page);
+  evlog("page open:", ws.page); logHealth(60000);
   // a page that opens while the PC is already in a text field shows the type bar straight away
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed }));
-  ws.send(JSON.stringify({ t: "drag", on: drag.available() }));
+  ws.send(JSON.stringify(drag.state()));
   refreshStatus();
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
@@ -303,8 +305,11 @@ wss.on("connection", (ws, req) => {
     const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
     else if (m.t === "s") hid.wheel(num(m.n));
-    else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) hid.cmd(ACTIONS[m.n]);
-    else if (m.t === "drag") { if (m.on) drag.start(ws); else drag.end(ws); }
+    else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) {
+      const c = ACTIONS[m.n];
+      if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c)); else hid.cmd(c);   // a click lands after the movement before it
+    }
+    else if (m.t === "drag") { if (m.on) drag.start(ws, m.right === true); else drag.end(ws); }
     else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
@@ -328,7 +333,7 @@ wss.on("connection", (ws, req) => {
   ws.on("close", () => {
     clients.delete(ws); evlog("page closed:", ws.page);
     if (drag.owner === ws) drag.release();
-    hid.logMoves();
+    hid.logMoves(); if (!clients.size) logHealth(60000);
   });
 });
 
@@ -480,6 +485,34 @@ function pageLog(s) {
   pageLogs.push(now);
   evlog("page:", s.replace(/[^\x20-\x7E\u2190-\u21FF]/g, "").slice(0, 120));
 }
+// Battery and, where the firmware shows it, the temperature: when a page opens and closes, and every
+// 5 minutes in between, to see what using the trackpad costs. What the remote refuses is not asked again.
+const health = { at: 0, battery: true };
+function temperature() {
+  const base = "/sys/class/thermal"; let max = null;
+  try {
+    for (const z of fs.readdirSync(base)) {
+      if (!z.startsWith("thermal_zone")) continue;
+      try { const t = Number(fs.readFileSync(path.join(base, z, "temp"), "utf8")) / 1000; if (t > 0 && t < 150 && (max === null || t > max)) max = t; } catch (_) {}
+    }
+  } catch (_) {}
+  return max;
+}
+async function logHealth(minGap) {
+  if (Date.now() - health.at < minGap) return;
+  health.at = Date.now(); const parts = [], t = temperature();
+  if (health.battery) {
+    try {
+      const r = await core("GET", "/system/power/battery");
+      if (r.status === 200 && r.json && Number.isFinite(r.json.capacity)) parts.push("battery " + r.json.capacity + "%" + (r.json.status ? " " + String(r.json.status).toLowerCase() : ""));
+      else if (r.status >= 400 && r.status < 500) { health.battery = false; parts.push("battery level not available (" + r.status + ")"); }
+    } catch (_) {}
+  }
+  if (t !== null) parts.push("chip " + Math.round(t) + " C");
+  if (parts.length) evlog("health:", parts.join(", "));
+}
+setInterval(() => { if (clients.size) logHealth(5 * 60000 - 5000); }, 30000).unref();
+
 // Entity ids are kept from 1.6.x (pc_lab_*), so remotes that already have them keep them.
 function infoEntities() {
   return [
@@ -576,7 +609,7 @@ function helperScreen() {
     { id: "helper", label: { en: "PC helper token" }, field: { label: { value: { en:
       "To make the type bar appear when you click into a text field on the PC, and to drag with the trackpad, run the small helper from the " +
       "project's tools folder on the PC (see the README) with this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nWith it the helper reports which control has the focus and holds the left mouse button while you drag; the token also opens this integration's log. It can't type or click on the PC by itself. " +
+      cfg.agent_token + "\n\nWith it the helper reports which control has the focus and holds the left or right mouse button while you drag; the token also opens this integration's log. It can't type or click on the PC by itself. " +
       "Without the helper everything else works as usual." } } } },
   ]);
 }

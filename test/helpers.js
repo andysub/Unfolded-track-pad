@@ -6,13 +6,14 @@ const WebSocket = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOKEN = "helper-token", COOKIE = "page-cookie", PORT = 10778;
 
-async function start({ firmware = "2.15.0", refuseCombined = false, delay = 5, cfg = {} } = {}) {
+async function start({ firmware = "2.15.0", refuseCombined = false, delay = 5, cfg = {}, battery = 80 } = {}) {
   const pc = { cmds: [], connected: true };
   const core = http.createServer((q, r) => {
     let b = ""; q.on("data", (c) => { b += c; });
     q.on("end", () => {
       const reply = (o, code = 200) => { r.writeHead(code, { "Content-Type": "application/json" }); r.end(JSON.stringify(o)); };
       if (q.url === "/api/pub/version") return reply({ os: firmware });
+      if (q.url === "/api/system/power/battery") return battery ? reply({ capacity: battery, status: "DISCHARGING" }) : reply({}, 403);
       if (q.method === "GET") return reply({ attributes: { connected: pc.connected } });
       const m = JSON.parse(b), c = m.params ? m.params.command : m.cmd_id;
       if (refuseCombined && /^MOUSE_X.*\+/.test(c)) return reply({ message: "invalid" }, 400);
@@ -57,13 +58,18 @@ async function page(kind = "type") {
   await sleep(100); return ws;
 }
 // Plays the PC helper: keeps /button open and notes every change with what the PC had received by then.
-function helper(app) {
-  const h = { down: false, changes: [], stopped: false };
+// old = a helper from before 1.8.2, which only knows the left button.
+function helper(app, { old = false } = {}) {
+  const h = { down: false, right: false, changes: [], stopped: false };
   (async () => {
     while (!h.stopped) {
       try {
-        const d = JSON.parse((await get("/button?have=" + (h.down ? 1 : 0))).body).down;
-        if (d !== h.down) { h.down = d; h.changes.push({ down: d, after: app.pc.cmds.length }); }
+        const have = h.down ? (h.right ? 2 : 1) : 0;
+        const r = JSON.parse((await get("/button?have=" + have + (old ? "" : "&v=2"))).body), right = !old && !!r.right;
+        if (r.down !== h.down || right !== h.right) {
+          h.down = r.down; h.right = right;
+          h.changes.push({ down: r.down, ...(right ? { right } : {}), after: app.pc.cmds.length });
+        }
       } catch (_) { await sleep(100); }
     }
   })();

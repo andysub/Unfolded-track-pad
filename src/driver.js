@@ -392,7 +392,7 @@ const spell = {
     if (this.on() && typeof m.w === "string" && m.w.length <= 30 && !(f && (f.password || QUIET_IN.test(f.proc)))) {
       s = speller.suggest(m.w, { start: m.start === true, done: m.done === true, learned: this.learned });
       const fine = speller.isKnown(m.w) || this.learned.has(m.w.toLowerCase()); why = s ? "" : fine ? "known" : "unsure";
-      if (m.done && m.w.length > 2) {
+      if (m.done && m.again !== true && m.w.length > 2) {
         // mostly words that are neither English nor close to it: another language, or not text at all
         ws.strange = [...(ws.strange || []), !s && !fine].slice(-4);
         if (s && ws.strange.filter(Boolean).length >= 2) { s = null; why = "quiet"; }

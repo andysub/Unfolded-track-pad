@@ -539,7 +539,7 @@
 
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";
-  const resetField = () => { field.value = ""; prev = ""; undo = null; doneTo = 0; hideChip(); note.textContent = ""; };
+  const resetField = () => { field.value = ""; prev = ""; undo = gap = null; doneTo = 0; hideChip(); note.textContent = ""; };
   // Clicks, arrows, Tab, app switches and so on may move the PC's cursor. The box then no longer
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
@@ -573,28 +573,41 @@
 
   // ---------------------------------------------------------------- spelling suggestions
   // One word on a button, or nothing. The text only changes when it is tapped, and Backspace straight
-  // after puts back what was typed.
-  const chip = $("chip"); let sug = null, undo = null, asked = null, askId = 0, askT = null, doneTo = 0, lastTouch = -1e9;
-  const none2 = () => ({ asked: 0, known: 0, unsure: 0, quiet: 0, shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
+  // after puts back what was typed. Going back to a word with Backspace offers it again.
+  const chip = $("chip"); let sug = null, undo = null, gap = null, asked = null, askId = 0, askT = null, doneTo = 0, lastTouch = -1e9;
+  const none2 = () => ({ asked: 0, known: 0, unsure: 0, quiet: 0, again: 0, shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
   let tally2 = none2();
   addEventListener("pointerdown", () => { lastTouch = performance.now(); }, true);
   function hideChip() { sug = null; asked = null; clearTimeout(askT); chip.hidden = true; }
-  function ignore() { if (sug) { tally2.ignored++; send({ t: "ignored", w: sug.w }); } hideChip(); }
-  function ask(w, at, done) {
+  function ignore() { if (sug) { tally2.ignored++; send({ t: sug.back ? "undone" : "ignored", w: sug.w }); } hideChip(); }
+  function ask(w, at, done, again) {
     const head = prev.slice(0, at).trim();
-    asked = { id: ++askId, w, at, done, text: prev, t: performance.now() };
-    send({ t: "word", id: askId, w, done, start: !head || /[.!?]["')]*$/.test(head) });
+    asked = { id: ++askId, w, at, done, again, text: prev, t: performance.now() };
+    send({ t: "word", id: askId, w, done, again, start: !head || /[.!?]["')]*$/.test(head) });
   }
   function typed(before) {
     const now = prev; clearTimeout(askT);
     if (undo && before === undo.after && now === before.slice(0, -1)) {
-      tally2.undone++; send({ t: "undone", w: undo.w }); const back = undo.before; undo = null; hideChip(); put(back); return;
+      // The typed word is back with its suggestion. Only going on without it teaches the word.
+      const u = undo; undo = gap = null; tally2.undone++; hideChip(); put(u.before); offer({ w: u.w, at: u.at, s: u.s, back: true }); return;
     }
     undo = null;
+    if (gap !== null && before === gap) {                         // the space was added by the button, so don't double it
+      const c = now.slice(gap.length); if (now.startsWith(gap) && /^[ .,;:!?)]$/.test(c)) put(c === " " ? gap : gap.slice(0, -1) + c);
+      gap = null; if (prev !== now) return;
+    }
+    gap = null;
     if (!sugOn) return;
     if (sug && now.slice(sug.at, sug.at + sug.w.length) !== sug.w) hideChip();                       // corrected by hand
     if (sug && /[A-Za-z']/.test(now[sug.at + sug.w.length] || "")) hideChip();                        // the word goes on
     if (now.length < doneTo) doneTo = now.length;
+    if (now.length < before.length && before.startsWith(now)) {   // back at the end of a finished word: offer it again
+      const b = /(?:^|[\s("])([A-Za-z'\u2019]+)([.,;:!?)]{0,2}\s+)?$/.exec(now);
+      if (b && (b[2] || !/[A-Za-z'\u2019]/.test(before[now.length]))) {
+        const at = now.indexOf(b[1], b.index); askT = setTimeout(() => { if (!sug && prev === now) ask(b[1], at, true, true); }, 120);
+      }
+      return;
+    }
     // Only for text added at the end. The caret says nothing yet: the remote's keyboard moves it after this event.
     if (now.length <= before.length || !now.startsWith(before)) return;
     // the last finished word, also when the space and the next letter arrive together
@@ -610,23 +623,25 @@
   function suggested(m) {
     if (!asked || m.id !== asked.id) return;
     const a = asked; asked = null; tally2.slowest = Math.max(tally2.slowest, Math.round(performance.now() - a.t));
-    if (a.done) { tally2.asked++; if (m.why) tally2[m.why]++; }
+    if (a.again) tally2.again++; else if (a.done) { tally2.asked++; if (m.why) tally2[m.why]++; }
     if (!m.s || !sugOn || (a.done ? !prev.startsWith(a.text) : prev !== a.text)) return;
-    sug = { w: a.w, at: a.at, s: m.s }; tally2.shown++; chip.textContent = m.s; chip.hidden = false; field.scrollLeft = field.scrollWidth;
+    offer({ w: a.w, at: a.at, s: m.s });
   }
+  function offer(o) { sug = o; tally2.shown++; chip.textContent = o.s; chip.hidden = false; field.scrollLeft = field.scrollWidth; }
   function put(text) { field.value = text; field.setSelectionRange(text.length, text.length); sync(true); }
   press(chip, () => {
     if (!sug) return;
-    const { w, at, s } = sug, before = prev, after = before.slice(0, at) + s + before.slice(at + w.length);
-    tally2.taken++; hideChip(); put(after); undo = { w, before, after };
+    const { w, at, s } = sug, before = prev, rest = before.slice(at + w.length), after = before.slice(0, at) + s + (rest || " ");
+    tally2.taken++; hideChip(); put(after); undo = { w, at, s, before, after }; gap = rest ? null : after;
   });
   function logSuggestions() {
     const c = tally2; tally2 = none2(); if (!c.keys) return;
     plog(`typing: ${c.keys} changes, touches seen ${c.touches}, composing ${c.composing}`);
-    if (sugOn) plog(`words: ${c.asked} checked, ${c.known} fine, ${c.unsure} unsure, ${c.quiet} kept quiet`);
+    if (sugOn) plog(`words: ${c.asked} checked, ${c.known} fine, ${c.unsure} unsure, ${c.quiet} kept quiet, ${c.again} gone back to`);
     if (sugOn) plog(`suggestions: ${c.shown} shown, ${c.taken} taken, ${c.ignored} ignored, ${c.undone} undone, slowest answer ${c.slowest} ms`);
   }
 
+  setInterval(logSuggestions, 60000);                             // the log can be read while the box is still open
   field.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); ignore(); send({ t: "a", n: "ENTER" }); resetField(); }
     else if (e.key === "Backspace" && field.value === "") { e.preventDefault(); send({ t: "a", n: "BACKSPACE" }); }

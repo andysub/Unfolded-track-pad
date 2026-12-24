@@ -167,3 +167,15 @@ test("suggestions with the remote's keyboard: caret moved late, odd spaces, keys
   for (const v of ["this i", "this is te", "this is teh c"]) { await late(v); await sleep(60); await seen(); } assert.deepEqual(shown, ["the"], "space and next letter in one go");
   const { get } = require("./helpers"); assert.match((await get("/log")).body, /words: 6 checked, 1 fine, 0 unsure, 0 kept quiet/);
 }));
+test("a tapped suggestion leaves one space, and going back to a word offers it again", () => withPage(async (p, app) => {
+  const chip = async () => (await sleep(300), await p.locator("#chip").isVisible() ? p.innerText("#chip") : null), text = () => p.inputValue("#field");
+  await p.key("BrowserHome"); await p.box("wuth"); await sleep(500); assert.equal(await chip(), "with");
+  await p.locator("#chip").click(); assert.equal(await text(), "with ", "space added");
+  await p.box("with  "); assert.equal(await text(), "with ", "not doubled"); await p.box("with c"); assert.equal(await text(), "with c");
+  await p.box(""); await p.box("the "); await p.box("the keybaord"); await sleep(500); await chip(); await p.locator("#chip").click(); await p.box("the keyboard ."); assert.equal(await text(), "the keyboard.");
+  await p.box("the keyboard. teh "); assert.equal(await chip(), "the"); await p.locator("#chip").click(); assert.equal(await text(), "the keyboard. the ", "the space already there is enough");
+  await p.box("the keyboard. the"); assert.equal(await text(), "the keyboard. teh "); assert.equal(await chip(), "the", "offered again after taking it back");
+  await p.box(""); for (const v of ["wuth ", "wuth i", "wuth it ", "wuth it"]) await p.box(v);
+  assert.equal(await chip(), null); await p.box("wuth i"); await p.box("wuth "); assert.equal(await chip(), "with", "back after the space");
+  await p.box("wuth"); assert.equal(await chip(), "with"); await p.locator("#chip").click(); assert.equal(await text(), "with ");
+}));

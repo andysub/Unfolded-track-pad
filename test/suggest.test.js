@@ -48,3 +48,8 @@ test("words are written down only when the helper vouches for the field", () => 
   for (let i = 0; i < 3; i++) ws.say({ t: "ignored", w: "teh" }); await sleep(80); assert.equal(await ask(ws, "teh"), "the", "common words stay");
   ws.say({ t: "forget" }); await sleep(80); assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), []); assert.equal(await ask(ws, "radarr"), "radar"); h.stopped = true; ws.close();
 }));
+test("everyday computer words, rare or missing in books", () => {
+  const { suggest, isKnown } = require("../src/suggest");
+  for (const [a, b] of [["backsapce", "backspace"], ["autocorect", "autocorrect"], ["trackapd", "trackpad"], ["screenhsot", "screenshot"]]) assert.equal(suggest(a), b);
+  for (const w of ["homelab", "youtube", "github", "smartphone", "emoji", "podcast"]) { assert.ok(isKnown(w), w); assert.equal(suggest(w), null); }
+});

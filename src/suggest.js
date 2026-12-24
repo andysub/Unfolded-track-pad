@@ -8,6 +8,15 @@ const offered = new Set(), byLength = {};       // byLength: by length and first
 let sorted = [];
 const letters = (w) => { let m = 0; for (let i = 0; i < w.length; i++) m |= 1 << (w.charCodeAt(i) - 97); return m; };
 const bits = (n) => { let c = 0; while (n) { n &= n - 1; c++; } return c; };
+// Everyday at a computer, but rare or missing in the books the list was counted from.
+const COMPUTER = ("autocorrect autocomplete backspace trackpad touchpad touchscreen screenshot smartphone smartwatch homepage website webpage " +
+  "browser download upload username password passcode login logout malware spyware firmware bluetooth ethernet router homelab " +
+  "youtube github reddit discord spotify netflix whatsapp podcast livestream playlist emoji hashtag selfie unsubscribe desktop laptop " +
+  "keyboard shortcut settings notifications dropdown checkbox plugin addon changelog config localhost docker linux android " +
+  "wifi app apps url usb hdmi oled sync vpn nas ssd gpu cpu api json yaml mqtt uint struct repo async regex").split(" ");
+function put(w) {
+  offered.add(w); const k = w.length + w[0]; (byLength[k] = byLength[k] || []).push([w, letters(w)]);
+}
 function load(file = path.join(__dirname, "words-en.txt")) {
   if (words.size) return;
   for (const line of fs.readFileSync(file, "utf8").split("\n")) {
@@ -15,8 +24,12 @@ function load(file = path.join(__dirname, "words-en.txt")) {
     const [q, ...ws] = line.split(" ");
     for (const w of ws) {
       words.set(w, q / 10);
-      if (offered.size < OFFERED) { offered.add(w); const k = w.length + w[0]; (byLength[k] = byLength[k] || []).push([w, letters(w)]); }
+      if (offered.size < OFFERED) put(w);
     }
+  }
+  for (const w of COMPUTER) {
+    words.set(w, Math.max(words.get(w) || 0, 6.5));
+    if (w.length > 5 && !offered.has(w)) put(w);                                  // short ones are too close to other words
   }
   sorted = [...words.keys()].sort();
 }

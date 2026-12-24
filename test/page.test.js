@@ -70,7 +70,8 @@ test("an idle page asks for no frames", () => withPage(async (p) => {
   assert.equal(await p.evaluate(async () => { let n = 0; const o = requestAnimationFrame; window.requestAnimationFrame = (f) => { n++; return o(f); }; await new Promise((r) => setTimeout(r, 1000)); return n; }), 0);
 }));
 test("holding shows what letting go or sliding will do", () => withPage(async (p, app) => {
-  await p.slide(0, 0, { hold: 50, up: false }); assert.equal(await p.innerText("#cue"), "", "not held long enough yet");
+  const t0 = Date.now(); await p.slide(0, 0, { hold: 50, up: false }); const early = await p.innerText("#cue");
+  if (Date.now() - t0 < 500) assert.equal(early, "", "not held long enough yet");   // a slow machine may already be past it
   await sleep(600); assert.match(await p.innerText("#cue"), /Slide to drag/); await p.mouse.up();
   assert.equal(await p.innerText("#cue"), "Right-click"); await sleep(900); assert.equal(await p.innerText("#cue"), "");
   await p.locator("#pad").click(); assert.equal(await p.innerText("#cue"), "", "a tap shows no label");

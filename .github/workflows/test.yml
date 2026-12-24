@@ -40,9 +40,7 @@ jobs:
         run: |
           cmd /c "node test\windows\export.js > keymap.json"
           powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\layouts.ps1 -Keymap "$PWD\keymap.json" -Dump "$PWD\layouts.json"
-          exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-layouts
-          path: layouts.json
+          $r = $LASTEXITCODE
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\layouts.json"))
+          for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ("DUMP:" + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+          exit $r

@@ -32,3 +32,17 @@ jobs:
             if ($err) { $err | ForEach-Object { Write-Host "$($_.Extent.File): $($_.Message)" }; $bad++ }
           }
           exit $bad
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Characters match Windows' own keyboard layouts
+        shell: powershell
+        run: |
+          cmd /c "node test\windows\export.js > keymap.json"
+          powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\layouts.ps1 -Keymap "$PWD\keymap.json" -Dump "$PWD\layouts.json"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-layouts
+          path: layouts.json

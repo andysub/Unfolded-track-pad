@@ -1,0 +1,33 @@
+# Installs, updates and removes the PC helper against a small stand-in for the integration.
+# For a throw-away machine: it registers and removes the real scheduled task.
+$ErrorActionPreference = 'Stop'
+$tools = Join-Path $PSScriptRoot '..\..\tools'; $dir = Join-Path $env:LOCALAPPDATA 'PC Trackpad'; $seen = Join-Path $env:TEMP 'helper-seen.txt'
+$node = Start-Process node -ArgumentList "`"$PSScriptRoot\fake-integration.js`"", "`"$seen`"" -PassThru -WindowStyle Hidden
+function Run([string[]]$a, [string]$file = 'Install.cmd') { & cmd /c (Join-Path $tools $file) -Quiet @a | Out-Host; $LASTEXITCODE }
+function Check($ok, $what) { if ($ok) { Write-Host "ok   $what" } else { Write-Host "FAIL $what"; $script:bad = $true } }
+function Helpers { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '-File "?[^"]*\\pc-focus-helper\.ps1' }) }
+function Polls { if (Test-Path $seen) { @(Get-Content $seen).Count } else { 0 } }
+$bad = $false
+try {
+  Start-Sleep 2
+  Check ((Run @()) -eq 1) 'without settings it stops'
+  Check ((Run @('-Remote', '127.0.0.1', '-Token', 'wrong')) -eq 1) 'a wrong token is noticed'
+  Check (-not (Test-Path $dir)) 'nothing installed so far'
+  Check ((Run @('-Remote', 'http://127.0.0.1/', '-Token', 'good')) -eq 0) 'installs; the address may be a link'
+  $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
+  Check ($s.Remote -eq '127.0.0.1' -and $s.Token -eq 'good' -and -not $s.NoDrag) 'settings saved'
+  Start-Sleep 4; Check ((Polls) -gt 0) 'the helper talks to the integration'
+  Check ([bool](Select-String -Path $seen -Pattern 'ring=2' -Quiet)) 'and shows the ring it is told to'
+  $first = @(Helpers)[0].ProcessId
+  Check ((Run @()) -eq 0) 'updates without asking again'
+  $h = @(Helpers); Check ($first -and $h.Count -eq 1 -and $h[0].ProcessId -ne $first) 'one new helper instead of the old one'
+  # an installation from before 1.9 had the settings inside the helper
+  Remove-Item "$dir\settings.json"; Set-Content "$dir\pc-focus-helper.ps1" "param(`n  [string]`$Remote = `"127.0.0.1`",`n  [string]`$Token  = `"good`"`n)"
+  Check ((Run @('-NoDrag')) -eq 0) 'updates an installation from before 1.9'
+  $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
+  Check ($s.Remote -eq '127.0.0.1' -and $s.Token -eq 'good' -and $s.NoDrag) 'its settings were taken over, dragging off'
+  $n = Polls; Start-Sleep 4; Check ((Polls) -eq $n) 'with -NoDrag it never asks about the button'
+  Check ((Run @() 'Uninstall.cmd') -eq 0) 'uninstalls'
+  Check (-not (Test-Path $dir) -and @(Helpers).Count -eq 0 -and -not (Get-ScheduledTask 'PC Trackpad focus helper' -ErrorAction SilentlyContinue)) 'nothing left behind'
+} finally { Stop-Process -Id $node.Id -Force -ErrorAction SilentlyContinue }
+if ($bad) { exit 1 }

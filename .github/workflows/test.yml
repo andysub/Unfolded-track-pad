@@ -32,3 +32,18 @@ jobs:
             if ($err) { $err | ForEach-Object { Write-Host "$($_.Extent.File): $($_.Message)" }; $bad++ }
           }
           exit $bad
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Characters match Windows' own keyboard layouts
+        shell: powershell
+        run: |
+          cmd /c "node test\windows\export.js > keymap.json"
+          powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\layouts.ps1 -Keymap "$PWD\keymap.json"
+          exit $LASTEXITCODE
+      - name: Install, update and remove the PC helper
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\installer.ps1
+      - name: The ring round the mouse pointer
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\ring.ps1 -Out 1

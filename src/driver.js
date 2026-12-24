@@ -10,7 +10,7 @@ const http = require("http");
 const crypto = require("crypto");
 const WebSocket = require("ws");
 const uc = require("@unfoldedcircle/integration-api");
-const { LAYOUTS, textToCommands } = require("./keymap");
+const { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands } = require("./keymap");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
@@ -121,7 +121,8 @@ const hid = {
   // Repeating gestures (arrows, zoom) must not run on long after the finger stopped, so at most 20
   // of the same one wait. Everything else, above all Enter and Backspace, is never dropped quietly.
   cmd(c) {
-    if (REPEATS.has(c) && this.queue.filter((q) => q === c).length >= 20) return;
+    const repeats = REPEATS.has(c); c = shortcut(c, cfg.layout);
+    if (repeats && this.queue.filter((q) => q === c).length >= 20) return;
     this.type([c]);
   },
   type(cmds) {
@@ -192,18 +193,24 @@ const hid = {
 // the helper releases it by itself when it hears nothing for a few seconds.
 const drag = {
   want: 0, have: 0, right: false, owner: null, polls: new Set(), seen: 0, acks: [], shown: null,   // 0 = none, 1 = left, 2 = right button
+  // What the helper draws round the pointer: 0 nothing, 1 holding, 2 held (right-click or drag), 3 held for the
+  // right button, 4 dragging left, 5 dragging right. 1 to 3 come from the page.
+  stage: 0, stageOf: null,
+  ring() { return this.want ? this.want + 3 : this.stage; },
+  hold(ws, n) { if (this.owner || (this.stage && this.stageOf !== ws)) return; this.stage = n; this.stageOf = n ? ws : null; ws.heard = Date.now(); for (const p of [...this.polls]) p(); },
+  unhold(ws) { if (this.stage && this.stageOf === ws) this.hold(ws, 0); },
   available() { return this.polls.size > 0 || Date.now() - this.seen < 3000; },
   state() { const on = this.available(); return { t: "drag", on, right: on && this.right }; },   // right: the helper is 1.8.2 or newer
   announce() { const s = this.state(), k = s.on + "/" + s.right; if (k !== this.shown) { this.shown = k; toPages(s); } },
   set(button) { this.want = button; for (const p of [...this.polls]) p(); },
-  release() { this.owner = null; if (this.want) this.set(0); },
+  release() { this.owner = null; this.stage = 0; this.stageOf = null; if (this.want) this.set(0); },
   start(ws, right) {
     if (!this.available() || this.owner || (right && !this.right)) return;
     const button = right ? 2 : 1;
     this.owner = ws; ws.heard = Date.now(); const t0 = Date.now();
     hid.step(async () => {
       if (this.owner !== ws) return;
-      this.set(button);
+      this.stage = 0; this.stageOf = null; this.set(button);
       if (await this.ack(button)) evlog(right ? "drag: right button held after" : "drag: button held after", Date.now() - t0, "ms");
       else { evlog("drag: no answer from the PC helper"); this.release(); try { ws.send('{"t":"dragfail"}'); } catch (_) {} }
     });
@@ -222,20 +229,24 @@ const drag = {
 function buttonRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
   drag.have = Number((/[?&]have=([12])/.exec(req.url) || [0, 0])[1]); drag.right = /[?&]v=2/.test(req.url); drag.seen = Date.now();
+  const ring = /[?&]ring=([0-5])/.exec(req.url), shows = ring ? Number(ring[1]) : null;   // null: a helper from before 1.9
   for (const a of [...drag.acks]) a();
   const answer = () => {
-    clearTimeout(t); drag.polls.delete(answer); drag.seen = Date.now();
-    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2 })); }
+    clearTimeout(t); drag.polls.delete(poke); drag.seen = Date.now();
+    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2, ring: drag.ring() })); }
   };
-  const t = setTimeout(answer, drag.want ? 1500 : 8000);
-  res.on("close", () => { clearTimeout(t); drag.polls.delete(answer); });
-  drag.polls.add(answer); drag.announce();
-  if (drag.have !== drag.want) answer();
+  const changed = () => drag.have !== drag.want || (shows !== null && shows !== drag.ring());
+  const poke = () => { if (changed()) answer(); };
+  const t = setTimeout(answer, drag.ring() ? 1500 : 8000);
+  res.on("close", () => { clearTimeout(t); drag.polls.delete(poke); });
+  drag.polls.add(poke); drag.announce();
+  poke();
 }
 setInterval(() => {
   drag.announce();
   if (hid.moves && Date.now() - hid.moved > 10000) hid.logMoves();
   if (drag.owner && Date.now() - drag.owner.heard > 5000) { evlog("drag: page went quiet, button released"); drag.release(); }
+  if (drag.stageOf && Date.now() - drag.stageOf.heard > 5000) drag.unhold(drag.stageOf);
 }, 1000).unref();
 
 // Named actions the page may ask for (nothing else is forwarded).
@@ -294,6 +305,7 @@ wss.on("connection", (ws, req) => {
   // a page that opens while the PC is already in a text field shows the type bar straight away
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
+  ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout }));
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed }));
   ws.send(JSON.stringify(drag.state()));
@@ -302,6 +314,7 @@ wss.on("connection", (ws, req) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
     ws.heard = Date.now();
     if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
+    if (["m", "s", "a", "drag", "txt", "del"].includes(m.t)) health.used = Date.now();
     const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
     else if (m.t === "s") hid.wheel(num(m.n));
@@ -310,6 +323,7 @@ wss.on("connection", (ws, req) => {
       if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c)); else hid.cmd(c);   // a click lands after the movement before it
     }
     else if (m.t === "drag") { if (m.on) drag.start(ws, m.right === true); else drag.end(ws); }
+    else if (m.t === "hold" && [0, 1, 2, 3].includes(m.s)) drag.hold(ws, m.s);
     else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
@@ -332,7 +346,7 @@ wss.on("connection", (ws, req) => {
   });
   ws.on("close", () => {
     clients.delete(ws); evlog("page closed:", ws.page);
-    if (drag.owner === ws) drag.release();
+    if (drag.owner === ws) drag.release(); else drag.unhold(ws);
     hid.logMoves(); if (!clients.size) logHealth(60000);
   });
 });
@@ -486,8 +500,8 @@ function pageLog(s) {
   evlog("page:", s.replace(/[^\x20-\x7E\u2190-\u21FF]/g, "").slice(0, 120));
 }
 // Battery and, where the firmware shows it, the temperature: when a page opens and closes, and every
-// 5 minutes in between, to see what using the trackpad costs. What the remote refuses is not asked again.
-const health = { at: 0, battery: true };
+// 5 minutes while it is being used (not while the page just sits open on the dock), to see what using the trackpad costs. What the remote refuses is not asked again.
+const health = { at: 0, used: 0, battery: true }, HEALTH_MS = Number(process.env.HEALTH_MS) || 5 * 60000;
 function temperature() {
   const base = "/sys/class/thermal"; let max = null;
   try {
@@ -511,7 +525,7 @@ async function logHealth(minGap) {
   if (t !== null) parts.push("chip " + Math.round(t) + " C");
   if (parts.length) evlog("health:", parts.join(", "));
 }
-setInterval(() => { if (clients.size) logHealth(5 * 60000 - 5000); }, 30000).unref();
+setInterval(() => { if (clients.size && health.used > health.at) logHealth(HEALTH_MS * 0.98); }, HEALTH_MS / 10).unref();
 
 // Entity ids are kept from 1.6.x (pc_lab_*), so remotes that already have them keep them.
 function infoEntities() {
@@ -605,11 +619,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // After the PIN step, one more screen shows the token for the optional PC helper (one-tap typing),
 // so it can be copied from the web configurator.
 function helperScreen() {
-  return new uc.RequestUserInput({ en: "Optional: one-tap typing" }, [
+  return new uc.RequestUserInput({ en: "Optional: PC helper" }, [
     { id: "helper", label: { en: "PC helper token" }, field: { label: { value: { en:
-      "To make the type bar appear when you click into a text field on the PC, and to drag with the trackpad, run the small helper from the " +
-      "project's tools folder on the PC (see the README) with this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nWith it the helper reports which control has the focus and holds the left or right mouse button while you drag; the token also opens this integration's log. It can't type or click on the PC by itself. " +
+      "Windows only. The helper shows the type bar when you click into a text field on the PC, and lets you drag with the trackpad. " +
+      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this token:\n\n" +
+      cfg.agent_token + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can't type, move the pointer or read what you type. The token also opens this integration's log, so keep it to yourself. " +
       "Without the helper everything else works as usual." } } } },
   ]);
 }
@@ -620,6 +634,7 @@ async function setupHandler(msg) {
   const pin = String(msg.setupData.pin || "").trim();
   const ent = String(msg.setupData.bt_entity || "").trim();
   if (ent) cfg.bt_entity = ent;
+  if (Object.prototype.hasOwnProperty.call(LAYOUTS, msg.setupData.layout)) cfg.layout = msg.setupData.layout;
   if (!pin) { LOG("no PIN given"); return new uc.SetupError("AUTHORIZATION_ERROR"); }
   try {
     const host = await findCoreHost(pin);

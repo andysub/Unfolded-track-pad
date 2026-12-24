@@ -69,7 +69,96 @@ function ch() { // Swiss German (QWERTZ)
   return m;
 }
 
+// The other layouts, as Windows itself reports them (test/windows/layouts.ps1 checks every character on a
+// real Windows). One string per key row, one word per key: what the key gives alone, with Shift, with AltGr
+// and with Shift + AltGr. ␣ = nothing, † = a dead key.
+const KEYS = [
+  "GRAVE 1 2 3 4 5 6 7 8 9 0 MINUS EQUAL", "Q W E R T Y U I O P LEFT_BRACE RIGHT_BRACE BACKSLASH",
+  "A S D F G H J K L SEMICOLON APOSTROPHE", "102ND Z X C V B N M COMMA DOT SLASH",
+].map((r) => r.split(" ").map((k) => "KEY_" + k));
+const ROWS = {
+  de: [
+    "†^° 1! 2\"² 3§³ 4$ 5% 6& 7/{ 8([ 9)] 0=} ß?\\ẞ †´†`",
+    "qQ@ wW eE€ rR tT zZ uU iI oO pP üÜ +*~ #'",
+    "aA sS dD fF gG hH jJ kK lL öÖ äÄ",
+    "<>| yY xX cC vV bB nN mMµ ,; .: -_",
+  ],
+  fr: [
+    "² &1 é2†~ \"3# '4{ (5[ -6| è7†` _8\\ ç9^ à0@ )°] =+}",
+    "aA zZ eE€ rR tT yY uU iI oO pP †^†¨ $£¤ *µ",
+    "qQ sS dD fF gG hH jJ kK lL mM ù%",
+    "<> wW xX cC vV bB nN ,? ;. :/ !§",
+  ],
+  es: [
+    "ºª\\ 1!| 2\"@ 3·# 4$†~ 5%€ 6&¬ 7/ 8( 9) 0= '? ¡¿",
+    "qQ wW eE€ rR tT yY uU iI oO pP †`†^[ +*] çÇ}",
+    "aA sS dD fF gG hH jJ kK lL ñÑ †´†¨{",
+    "<> zZ xX cC vV bB nN mM ,; .: -_",
+  ],
+  it: [
+    "\\| 1! 2\" 3£ 4$ 5%€ 6& 7/ 8( 9) 0= '? ì^",
+    "qQ wW eE€ rR tT yY uU iI oO pP èé[{ +*]} ù§",
+    "aA sS dD fF gG hH jJ kK lL òç@ à°#",
+    "<> zZ xX cC vV bB nN mM ,; .: -_",
+  ],
+  se: [
+    "§½ 1! 2\"@ 3#£ 4¤$ 5%€ 6& 7/{ 8([ 9)] 0=} +?\\ †´†`",
+    "qQ wW eE€ rR tT yY uU iI oO pP åÅ †¨†^†~ '*",
+    "aA sS dD fF gG hH jJ kK lL öÖ äÄ",
+    "<>| zZ xX cC vV bB nN mMµ ,; .: -_",
+  ],
+  no: [
+    "|§ 1! 2\"@ 3#£ 4¤$ 5%€ 6& 7/{ 8([ 9)] 0=} +? \\†`†´",
+    "qQ wW eE€ rR tT yY uU iI oO pP åÅ †¨†^†~ '*",
+    "aA sS dD fF gG hH jJ kK lL øØ æÆ",
+    "<> zZ xX cC vV bB nN mMµ ,; .: -_",
+  ],
+  dk: [
+    "½§ 1! 2\"@ 3#£ 4¤$ 5%€ 6& 7/{ 8([ 9)] 0=} +? †´†`|",
+    "qQ wW eE€ rR tT yY uU iI oO pP åÅ †¨†^†~ '*",
+    "aA sS dD fF gG hH jJ kK lL æÆ øØ",
+    "<>\\ zZ xX cC vV bB nN mMµ ,; .: -_",
+  ],
+  int: [
+    "†`†~ 1!¡¹ 2@² 3#³ 4$¤£ 5%€ 6†^¼ 7&½ 8*¾ 9(‘ 0)’ -_¥ =+×÷",
+    "qQäÄ wWåÅ eEéÉ rR® tTþÞ yYüÜ uUúÚ iIíÍ oOóÓ pPöÖ [{« ]}» \\|¬¦",
+    "aAáÁ sSß§ dDðÐ fF gG hH jJ kK lLøØ ;:¶° †'†\"´¨",
+    "\\| zZæÆ xX cC©¢ vV bB nNñÑ mMµ ,<çÇ .> /?¿",
+  ],
+};
+// Which accents a dead key adds, and to which letters (more would not work everywhere).
+const ACCENTS = { "^": "\u0302", "`": "\u0300", "´": "\u0301", "¨": "\u0308", "~": "\u0303", "'": "\u0301", "\"": "\u0308" };
+const ACCENTED = { "^": "aeiouAEIOU", "`": "aeiouAEIOU", "´": "aeiouyAEIOUY", "¨": "aeiouyAEIOU", "~": "anoANO", "'": "aeiouyAEIOUY", "\"": "aeiouyAEIOU" };
+function fromRows(rows) {
+  const m = { " ": [SP], "\n": ["KEY_RETURN"], "\t": ["KEY_TAB"] }, dead = {};
+  const LEVELS = [(k) => k, S, G, (k) => "LSHIFT+" + G(k)];
+  for (let level = 0; level < 4; level++) rows.forEach((row, r) => row.split(" ").forEach((cell, i) => {
+    const out = cell.match(/†?./gu)[level], cmd = LEVELS[level](KEYS[r][i]);
+    if (!out || out === "␣") return;
+    if (out[0] === "†") { if (!dead[out[1]]) dead[out[1]] = cmd; } else if (!m[out]) m[out] = [cmd];
+  }));
+  for (const [a, cmd] of Object.entries(dead)) {
+    if (!m[a]) m[a] = [cmd, SP];
+    for (const l of ACCENTED[a] || "") { const c = (l + ACCENTS[a]).normalize("NFC"); if (c.length === 1 && !m[c]) m[c] = [cmd, ...m[l]]; }
+  }
+  return m;
+}
+
 const LAYOUTS = { us: us(), uk: uk(), ch: ch() };
+for (const l of Object.keys(ROWS)) LAYOUTS[l] = fromRows(ROWS[l]);
+const LAYOUT_NAMES = { us: "US", int: "US International", uk: "UK", de: "German", ch: "Swiss German", fr: "French (AZERTY)",
+  es: "Spanish", it: "Italian", se: "Swedish / Finnish", no: "Norwegian", dk: "Danish" };
+
+// Shortcuts go by key position too. These differ from a US keyboard: Ctrl+W on AZERTY, and the + and - keys
+// that programs take for zooming (the number pad's where the layout has no such key).
+const PLUS = { de: "KEY_RIGHT_BRACE", es: "KEY_RIGHT_BRACE", it: "KEY_RIGHT_BRACE", se: "KEY_MINUS", no: "KEY_MINUS", dk: "KEY_MINUS", ch: "KEY_KPPLUS" };
+const MINUS = { de: "KEY_SLASH", es: "KEY_SLASH", it: "KEY_SLASH", se: "KEY_SLASH", no: "KEY_SLASH", dk: "KEY_SLASH", ch: "KEY_SLASH", fr: "KEY_KPMINUS" };
+function shortcut(cmd, layout) {
+  if (cmd === "LCTRL+KEY_EQUAL") return "LCTRL+" + (PLUS[layout] || "KEY_EQUAL");
+  if (cmd === "LCTRL+KEY_MINUS") return "LCTRL+" + (MINUS[layout] || "KEY_MINUS");
+  if (cmd === "LCTRL+KEY_W" && layout === "fr") return "LCTRL+KEY_Z";
+  return cmd;
+}
 
 // On-screen keyboards and autocorrect like to insert look-alikes: non-breaking and thin spaces,
 // curly quotes, dashes, an ellipsis. They are typed as their plain versions.
@@ -95,4 +184,4 @@ function textToCommands(text, layout) {
   return { cmds, typed, skipped, skippedChars };
 }
 
-module.exports = { LAYOUTS, textToCommands };
+module.exports = { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands };

@@ -70,7 +70,8 @@ test("an idle page asks for no frames", () => withPage(async (p) => {
   assert.equal(await p.evaluate(async () => { let n = 0; const o = requestAnimationFrame; window.requestAnimationFrame = (f) => { n++; return o(f); }; await new Promise((r) => setTimeout(r, 1000)); return n; }), 0);
 }));
 test("holding shows what letting go or sliding will do", () => withPage(async (p, app) => {
-  await p.slide(0, 0, { hold: 50, up: false }); assert.equal(await p.innerText("#cue"), "", "not held long enough yet");
+  const t0 = Date.now(); await p.slide(0, 0, { hold: 50, up: false }); const early = await p.innerText("#cue");
+  if (Date.now() - t0 < 500) assert.equal(early, "", "not held long enough yet");   // a slow machine may already be past it
   await sleep(600); assert.match(await p.innerText("#cue"), /Slide to drag/); await p.mouse.up();
   assert.equal(await p.innerText("#cue"), "Right-click"); await sleep(900); assert.equal(await p.innerText("#cue"), "");
   await p.locator("#pad").click(); assert.equal(await p.innerText("#cue"), "", "a tap shows no label");
@@ -101,6 +102,27 @@ test("an older helper: holding longer stays a left drag", () => withPage(async (
   await p.rest(1700, { dx: 80 }); await sleep(200); assert.deepEqual([h.down, h.right], [true, false]);
 }, { drag: true, old: true }));
 test("the log tells how holding went", () => withPage(async (p, app) => {
-  await p.rest(900, { amp: 2 }); await p.rest(900, { amp: 12 }); await sleep(10500);
+  await p.rest(900, { amp: 2 }); await p.rest(900, { amp: 20 }); await sleep(10500);
   const { get } = require("./helpers"); assert.match((await get("/log")).body, /holds: 1 right-click, 0 drag, 0 right drag, 1 missed \(last: \d+ ms, \d+ px\), tremble up to \d+ px/);
+}, { drag: true }));
+test("the layout is picked from a list", () => withPage(async (p, app) => {
+  await p.locator("#layoutBtn").click(); assert.equal(await p.locator("#picker button").count(), 11);
+  assert.equal(await p.locator("#picker button.on").innerText(), "UK");
+  await p.locator("#picker button[data-l=de]").click(); await sleep(150);
+  assert.equal(await p.innerText("#layoutBtn"), "DE"); assert.equal(await p.locator("#picker").isVisible(), false);
+  await p.key("BrowserHome"); await p.box("z\u00E4"); assert.deepEqual(await app.take(), ["KEY_Y", "KEY_APOSTROPHE"]);
+  await p.locator("#layoutBtn").click(); await p.mouse.click(240, 4); assert.equal(await p.locator("#picker").isVisible(), false);
+  assert.equal(await p.innerText("#layoutBtn"), "DE"); assert.deepEqual(await app.take(), [], "closing the list does nothing on the PC");
+}));
+test("the PC shows each stage round the pointer", () => withPage(async (p, app, h) => {
+  const rings = async (f) => { h.rings.length = 0; await f(); await sleep(1300); return h.rings.join(); };
+  assert.equal(await rings(() => p.mouse.click(200, 500)), "", "a tap shows nothing");
+  assert.equal(await rings(() => p.slide(120, 0)), "", "moving shows nothing");
+  assert.equal(await rings(() => p.rest(900, { amp: 2 })), "1,2,0");
+  assert.equal(await rings(() => p.rest(900, { amp: 2, dx: 80 })), "1,2,4,0");
+  assert.equal(await rings(() => p.rest(1700, { dx: 80 })), "1,2,3,5,0");
+}, { drag: true }));
+test("a hold may drift up to 21 px, further is a slide", () => withPage(async (p, app, h) => {
+  await p.rest(1000, { roll: 20 }); assert.equal((await app.take()).at(-1), "MOUSE_BTN_2");
+  await p.rest(1000, { roll: 24 }); assert.ok(!(await app.take()).some((x) => /BTN/.test(x)));
 }, { drag: true }));

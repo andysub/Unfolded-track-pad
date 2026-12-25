@@ -3,6 +3,8 @@
 Turns the Remote 3's touchscreen into a **trackpad and keyboard for your PC**, over the remote's own Bluetooth.
 Nothing to install on the PC; an optional Windows helper adds dragging and one-tap typing.
 
+[![Demo: moving the pointer, right-click, dragging a window, scrolling, typing with a spelling suggestion, and the settings](docs/demo.webp)](docs/demo.mp4)
+
 ![The trackpad, dragging, and the settings](docs/screenshot.png)
 
 ## What it does

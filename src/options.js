@@ -11,12 +11,13 @@ const OPTIONS = {
   ch: ["clicks", "swapped", "scroll"],
   strip: ["right", "left", "off"],
 };
+// Plain words only: the remote's font has few symbols and shows a box for the others.
 // id: [on the button, in the list] and the same for a Mac where it differs; null = not on a Mac
 const QUICK = {
   ESC: ["Esc", "Escape"], TAB: ["Tab", "Tab"], START: ["Win", "Start menu", "Search", "Spotlight"],
-  ALTTAB: ["Alt\u21e5", "Switch app", "\u2318\u21e5", "Switch app"], COPY: ["Copy", "Copy"], PASTE: ["Paste", "Paste"],
+  ALTTAB: ["Alt Tab", "Switch app", "Cmd Tab", "Switch app"], COPY: ["Copy", "Copy"], PASTE: ["Paste", "Paste"],
   CUT: ["Cut", "Cut"], UNDO: ["Undo", "Undo"], SELECTALL: ["All", "Select all"], FIND: ["Find", "Find"], SAVE: ["Save", "Save"],
-  DELETE: ["Del", "Delete"], BACKNAV: ["\u2190", "Back"], FWDNAV: ["\u2192", "Forward"], REFRESH: ["Reload", "Reload"],
+  DELETE: ["Del", "Delete"], BACKNAV: ["Back", "Back"], FWDNAV: ["Forward", "Forward"], REFRESH: ["Reload", "Reload"],
   NEXTTAB: ["Next tab", "Next tab"], NEWTAB: ["New tab", "New tab"], CLOSETAB: ["Close tab", "Close tab"],
   PLAYPAUSE: ["Play", "Play / pause"], SPACE: ["Space", "Space"], DESKTOP: ["Desktop", "Show desktop"],
   TASKVIEW: ["Tasks", "Task view", "Mission", "Mission Control"], FULLSCREEN: ["F11", "Full screen (F11)", null],

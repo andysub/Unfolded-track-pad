@@ -214,7 +214,7 @@ test("the settings change how the page works, and nothing reaches the PC meanwhi
   assert.ok(await p.evaluate(() => { const s = document.getElementById("settings"); return s.scrollHeight <= s.clientHeight; }), "fits the Remote 3 without scrolling");
   await pick("Scroll strip", "Left"); await pick("Direction", "Reversed"); await pick("Hold gestures", "Long"); await pick("Starts in", "Swipe"); await pick("Touch effects", "Off");
   await p.getByText("Change\u2026").click(); await sleep(100); await p.locator(".keys button").nth(2).click(); await p.locator(".pick").getByText("Undo", { exact: true }).click(); await sleep(120); await shot("quick");
-  await p.getByText("Back", { exact: true }).first().click(); await p.getByText("Done", { exact: true }).click(); assert.deepEqual(await app.take(), []);
+  await p.locator("#settings header").getByText("Back", { exact: true }).click(); await p.getByText("Done", { exact: true }).click(); assert.deepEqual(await app.take(), []);
   const box = (s) => p.locator(s).boundingBox(); assert.ok((await box("#strip")).x < (await box("#pad")).x);
   const st = await box("#strip"), x = st.x + 20, y = st.y + 300; await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 10; i++) { await p.mouse.move(x, y - i * 10); await sleep(20); } await p.mouse.up();
   assert.ok(total((await app.take()).map((c) => c.replace("WHEEL", "X")), "X") < 0, "finger up now scrolls down");
@@ -233,9 +233,15 @@ test("hold gestures off: no right-click, drag or menu, and right-click as a quic
   const pick = async (row, what) => { await p.locator(".set", { hasText: row }).getByText(what, { exact: true }).last().click(); await sleep(120); };
   await p.locator("#gear").click(); await pick("Hold gestures", "Off"); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/off.png" });
   await p.getByText("Change\u2026").click(); await p.locator(".pick").getByText("Right-click", { exact: true }).click(); await sleep(120);
-  await p.getByText("Back", { exact: true }).first().click(); await p.getByText("Done", { exact: true }).click(); h.rings.length = 0;
+  await p.locator("#settings header").getByText("Back", { exact: true }).click(); await p.getByText("Done", { exact: true }).click(); h.rings.length = 0;
   await p.rest(1800, { amp: 2 }); await p.rest(900, { dx: 80 }); const c = await app.take(); assert.ok(total(c, "X") > 40, "it still moves"); assert.ok(!c.some((x) => /BTN/.test(x)));
   assert.deepEqual([h.changes, h.rings], [[], []], "nothing held and no ring on the PC"); assert.equal(await p.innerText("#hint"), "Slide to move \u00b7 tap to click");
   await p.locator("#pad").click(); await p.locator("#quick button").first().click(); assert.deepEqual(await app.take(), ["MOUSE_BTN_1", "MOUSE_BTN_2"]);
   await p.locator("#modes [data-m=swipe]").click(); await p.rest(1200); assert.ok(!(await app.take()).includes("KEY_APPLICATION"));
 }, { drag: true }));
+test("labels only use characters the remote's font has, and fit their buttons", () => withPage(async (p) => {
+  const check = async () => { for (const [t, wide] of await p.evaluate(() => [...document.querySelectorAll("button")].map((b) => [b.textContent, b.scrollWidth > b.clientWidth + 1]))) {
+    assert.match(t, /^[\x20-\x7E\u00A0-\u00FF\u2013\u2022\u2026\u2212]*$/, t); assert.ok(!wide, "too wide: " + t); } };
+  await p.setViewportSize({ width: 480, height: 800 }); await check(); await p.locator("#gear").click(); await check(); await p.locator(".set", { hasText: "Shortcuts" }).getByText("Mac", { exact: true }).click(); await sleep(150); await check();
+  await p.getByText("Change\u2026").click(); await check();
+}));

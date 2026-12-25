@@ -10,7 +10,7 @@
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font:500 15px/1.2 -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; touch-action:none; }
   #app { display:flex; flex-direction:column; height:100%; padding:10px; gap:8px; }
-  #status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:13px; height:20px; flex:none; }
+  #status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:13px; height:26px; flex:none; }
   #dot { width:8px; height:8px; border-radius:50%; background:#666; flex:none; }
   #dot.ok { background:#3ccf7a; } #dot.wait { background:#e5a83b; } #dot.err { background:#e5533b; }
   #note { color:#e5a83b; margin-left:auto; }
@@ -37,7 +37,7 @@
   #cue:empty { display:none; } #cue.go { background:#3ccf7a; } #cue.right { background:#a78bfa; } #cue.bad { background:#e5533b; color:#fff; }
   #pad.shift { border-color:#e5a83b; }
   #modes { margin-left:auto; display:flex; gap:3px; }
-  #modes button { font-size:11px; padding:2px 7px; height:20px; border-radius:8px; color:var(--dim); }
+  #modes button { font-size:11px; padding:2px 7px; height:26px; border-radius:8px; color:var(--dim); }
   #modes button.on { color:#fff; border-color:var(--accent); background:#0d2a45; }
   #hint { position:absolute; inset:auto 0 12px 0; text-align:center; color:var(--dim); font-size:12px; pointer-events:none; }
   .row { display:grid; gap:6px; flex:none; }
@@ -47,6 +47,22 @@
   #picker { position:fixed; inset:0; z-index:5; padding:16px; background:rgba(11,13,18,.94); display:grid; grid-template-columns:1fr 1fr;
     gap:10px; align-content:center; } #picker[hidden] { display:none; }
   #picker button { height:62px; font-size:16px; } #picker .wide { grid-column:1 / -1; } #picker button.on { border-color:var(--accent); background:#0d2a45; color:#fff; }
+  /* settings: one screen, no scrolling needed on the Remote 3 */
+  #settings { position:fixed; inset:0; z-index:4; background:var(--bg); padding:8px 14px 12px; overflow-y:auto; touch-action:pan-y; }
+  #settings[hidden] { display:none; }
+  #settings header { display:flex; align-items:center; height:48px; gap:10px; } #settings header b { font-size:19px; font-weight:600; flex:1; }
+  #settings header button { height:38px; padding:0 14px; }
+  #settings h2 { margin:10px 0 2px; font-size:12px; font-weight:600; color:var(--dim); letter-spacing:.04em; text-transform:uppercase; }
+  .set { display:flex; align-items:center; gap:8px; min-height:47px; border-bottom:1px solid var(--line); }
+  .set > span { flex:1; font-size:15px; } .set button { height:36px; min-width:44px; padding:0 11px; font-size:14px; color:var(--dim); }
+  .set button.on { color:#fff; border-color:var(--accent); background:#0d2a45; } .set button.go { color:var(--text); }
+  .set .seg { display:flex; gap:4px; } .set output { width:20px; text-align:center; font-size:16px; }
+  #settings p { margin:10px 0 0; color:var(--dim); font-size:12px; line-height:1.4; }
+  .keys { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin:8px 0; } .keys button { height:44px; font-size:13px; }
+  .keys button.on, .pick button.on { border-color:var(--accent); background:#0d2a45; color:#fff; }
+  .pick { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; } .pick button { height:48px; font-size:14px; }
+  body.stripleft #strip { order:-1; } body.nostrip #strip { display:none; }
+  #gear { display:flex; align-items:center; justify-content:center; } body:not(.full) #gear { display:none; }
   #buttons { grid-template-columns:repeat(4,1fr); height:50px; }
   #quick, #quick2 { grid-template-columns:repeat(6,1fr); height:40px; }
   #quick button, #quick2 button { font-size:13px; }
@@ -82,7 +98,7 @@
 <body>
 <div id="app">
   <div id="status"><span id="dot" class="wait"></span><span id="stxt">Connecting…</span><span id="note"></span>
-    <span id="modes"><button tabindex="-1" data-m="pointer">Pointer</button><button tabindex="-1" data-m="swipe">Swipe</button><button tabindex="-1" data-m="circle">Circle</button><button tabindex="-1" id="speedBtn">Speed 3</button></span></div>
+    <span id="modes"><button tabindex="-1" data-m="pointer">Pointer</button><button tabindex="-1" data-m="swipe">Swipe</button><button tabindex="-1" data-m="circle">Circle</button><button tabindex="-1" id="speedBtn">Speed 3</button><button tabindex="-1" id="gear" title="Settings" aria-label="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></span></div>
   <div id="typebar">
     <textarea id="field" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       placeholder="Tap to type…"></textarea>
@@ -118,10 +134,13 @@
     <button tabindex="-1" id="typeBtn">Type</button>
   </div>
 </div>
+<div id="settings" hidden></div>
 <div id="picker" hidden></div>
 <script>
 (() => {
-  const SENS = 1.4, ACCEL = 0.04, TAP_MS = 260, TAP_PX = 12, HOLD_MS = 550, WHEEL_PX = 22;
+  const SENS = 1.4, ACCEL = 0.04, TAP_MS = 260, TAP_PX = 12;
+  // from the settings: how long to hold, and how far a finger slides per wheel notch
+  let HOLD_MS = 550, WHEEL_PX = 22, scrollDir = 1, effects = true;
   // Holding: a finger never rests quite still, so what counts is how far it is from where it landed, not the
   // distance it covers trembling. It may roll up to HOLD_PX, and has to have settled (REST) before the hold
   // counts, so a slow slide isn't taken for one. Then DRAG_PX starts a drag; RIGHT_MS longer = right button.
@@ -164,11 +183,12 @@
       lastPong = performance.now();
       if (m.t === "status") status(m.s);
       else if (m.t === "layouts") layouts = m.v;
-      else if (m.t === "suggest") { sugOn = m.on; learned = m.learned; if (!sugOn) hideChip(); }
+      else if (m.t === "suggest") { sugOn = m.on; learned = m.learned; if (!sugOn) hideChip(); if (!settings.hidden) showSettings(); }
       else if (m.t === "sug") suggested(m);
-      else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); }
+      else if (m.t === "layout") { layout = m.v; $("layoutBtn").textContent = m.v.toUpperCase(); if (!settings.hidden) showSettings(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + (layouts[layout] || layout);
-      else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; }
+      else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; if (!settings.hidden) showSettings(); }
+      else if (m.t === "options") setOptions(m);
       else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
@@ -279,6 +299,7 @@
     }
     // trail
     const now = performance.now();
+    if (!effects) fx.trail = fx.ripples = fx.arrows = [];         // the hold and drag ring stays: it tells what happens
     fx.trail = fx.trail.filter((p) => now - p.t < 260);
     if (fx.trail.length > 1) {
       cx2.lineCap = "round"; cx2.lineJoin = "round";
@@ -290,7 +311,8 @@
       busy = true;
     }
     // finger glow
-    if (fx.finger) {
+    if (fx.finger) busy = true;
+    if (fx.finger && effects) {
       const f = fx.finger, gr = cx2.createRadialGradient(f.x, f.y, 0, f.x, f.y, 46);
       gr.addColorStop(0, shiftHeld ? "rgba(229,168,59,0.35)" : "rgba(" + ACC + ",0.30)"); gr.addColorStop(1, "rgba(" + ACC + ",0)");
       cx2.fillStyle = gr; cx2.beginPath(); cx2.arc(f.x, f.y, 46, 0, Math.PI * 2); cx2.fill(); busy = true;
@@ -447,7 +469,7 @@
         if (shiftHeld.ax + shiftHeld.ay > 14) shiftHeld.axis = shiftHeld.ax > shiftHeld.ay * 1.3 ? "zoom" : "scroll";
         return;
       }
-      if (shiftHeld.axis === "scroll") { accS -= dy; moved(); return; }
+      if (shiftHeld.axis === "scroll") { accS -= dy * scrollDir; moved(); return; }
       shiftHeld.zx += dx;                                       // right = zoom in, left = zoom out
       while (Math.abs(shiftHeld.zx) >= ZOOM_PX) {
         const zin = shiftHeld.zx > 0; shiftHeld.zx -= zin ? ZOOM_PX : -ZOOM_PX;
@@ -521,8 +543,8 @@
   pad.addEventListener("pointercancel", end);
   setMode(mode);
   if (mode === "circle") drawIdleRing();
-  // Finger up on the strip scrolls the page up, like a touchpad with natural scrolling off.
-  track($("strip"), (dx, dy) => { accS += -dy; moved(); });
+  // Finger up on the strip scrolls the page up, like a touchpad with natural scrolling off (or the other way, in the settings).
+  track($("strip"), (dx, dy) => { accS -= dy * scrollDir; moved(); });
 
   // Buttons act on pointerdown and cancel it, so they never take the focus from the text box.
   function press(b, fn) { b.addEventListener("pointerdown", (e) => { e.preventDefault(); fn(); }); }
@@ -678,20 +700,66 @@
   press($("speedBtn"), () => send({ t: "speed", v: speed % 5 + 1 }));
   // All layouts at a glance; a tap beside the list closes it.
   const picker = $("picker");
-  press($("layoutBtn"), () => {
+  function pickLayout() {
     if (document.activeElement === field) field.blur();
     picker.replaceChildren(...Object.entries(layouts).map(([id, name]) => {
       const b = document.createElement("button"); b.tabIndex = -1; b.textContent = name; b.dataset.l = id; b.className = id === layout ? "on" : ""; return b;
     }));
-    const more = (text, what, on) => { const b = document.createElement("button"); b.tabIndex = -1; b.textContent = text; b.dataset.s = what; b.className = on ? "on wide" : "wide"; picker.append(b); };
-    more("Spelling suggestions (English): " + (sugOn ? "on" : "off"), "toggle", sugOn);
-    if (sugOn && learned) more("Forget " + learned + (learned === 1 ? " learned word" : " learned words"), "forget");
     picker.hidden = false;
-  });
+  }
+  press($("layoutBtn"), pickLayout);
   // on click, not on touch: the finger that opened or closes the list must not reach what lies under it
-  picker.addEventListener("click", (e) => { const id = e.target.dataset.l, s = e.target.dataset.s;
-    if (s === "toggle") send({ t: "suggest", on: !sugOn }); else if (s === "forget") send({ t: "forget" });
+  picker.addEventListener("click", (e) => { const id = e.target.dataset.l;
     if (id) send({ t: "layout", v: id }); picker.hidden = true; });
+  // ---------------------------------------------------------------- settings (full screen)
+  // Kept by the integration, so the panel and the full screen share them. Built afresh after every change.
+  const settings = $("settings");
+  let opts = null, keys = [], version = "", slot = null, started = false, sure = false;
+  const HOLDS = { short: 400, normal: 550, long: 800 }, WHEELS = [0, 44, 32, 22, 15, 10];
+  function setOptions(m) {
+    opts = m.v; keys = m.keys; version = m.version;
+    HOLD_MS = HOLDS[opts.hold]; WHEEL_PX = WHEELS[opts.scrollspeed]; scrollDir = opts.scroll === "reversed" ? -1 : 1; effects = opts.effects === "on";
+    document.body.classList.toggle("stripleft", opts.strip === "left"); document.body.classList.toggle("nostrip", opts.strip === "off"); sizeCanvas();
+    const mac = opts.system === "mac"; document.querySelector("#buttons [data-a=START]").textContent = mac ? "Search" : "Start";
+    document.querySelectorAll("#quick button, #quick2 button").forEach((b, i) => { b.dataset.a = opts.quick[i]; b.textContent = keyOf(opts.quick[i]).short; });
+    if (!started) { started = true; if (opts.start !== "last") setMode(opts.start); }
+    if (!settings.hidden) showSettings();
+  }
+  const keyOf = (id) => keys.find((k) => k.id === id) || { short: "\u2013", name: "" };
+  function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+  function btn(text, on, fn, cls) {                               // on click: the finger mustn't reach what the next screen shows there
+    const b = el("button", { tabIndex: -1, textContent: text, className: on ? "on" : cls || "" }); b.addEventListener("click", fn); return b;
+  }
+  const row = (name, ...what) => el("div", { className: "set" }, el("span", { textContent: name }), ...what);
+  const set = (k, v) => send({ t: "set", k, v });
+  const choice = (name, k, all) => row(name, el("div", { className: "seg" }, ...Object.entries(all).map(([v, t]) => btn(t, opts[k] === v, () => set(k, v)))));
+  const stepper = (name, v, fn) => row(name, btn("\u2212", false, () => v > 1 && fn(v - 1), "go"), el("output", { textContent: v }), btn("+", false, () => v < 5 && fn(v + 1), "go"));
+  function showSettings() {
+    if (!opts) return;
+    const head = (title, ...b) => el("header", {}, el("b", { textContent: title }), ...b), h = (t) => el("h2", { textContent: t });
+    if (slot !== null) {                                          // choosing the quick keys: tap a button, then what it does
+      settings.replaceChildren(head("Quick keys", btn("Back", false, () => { slot = null; showSettings(); })),
+        el("p", { textContent: "Tap a button, then choose what it does." }),
+        el("div", { className: "keys" }, ...opts.quick.map((id, i) => btn(keyOf(id).short, i === slot, () => { slot = i; showSettings(); }))), h("What it does"),
+        el("div", { className: "pick" }, ...keys.map((k) => btn(k.name, k.id === opts.quick[slot], () => set("quick", { at: slot, id: k.id })))));
+      return;
+    }
+    settings.replaceChildren(
+      head("Settings", btn(sure ? "Sure?" : "Reset", sure, () => { if (sure) send({ t: "defaults" }); sure = !sure; showSettings(); }), btn("Done", false, () => { settings.hidden = true; })),
+      h("Pointer"), stepper("Speed", speed, (v) => send({ t: "speed", v })), choice("Hold for right-click", "hold", { short: "Short", normal: "Normal", long: "Long" }),
+      choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }), choice("Touch effects", "effects", { on: "On", off: "Off" }),
+      h("Scrolling"), stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)), choice("Direction", "scroll", { normal: "Normal", reversed: "Reversed" }),
+      choice("Scroll strip", "strip", { left: "Left", right: "Right", off: "Off" }),
+      h("Keyboard"), row("Layout on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
+      row("Spelling suggestions (English)", el("div", { className: "seg" }, btn("On", sugOn, () => send({ t: "suggest", on: true })), btn("Off", !sugOn, () => send({ t: "suggest", on: false })))),
+      ...(learned ? [row(learned + (learned === 1 ? " learned word" : " learned words"), btn("Forget", false, () => send({ t: "forget" }), "go"))] : []),
+      h("Computer"), choice("Shortcuts for", "system", { windows: "Windows", mac: "Mac" }), row("Quick keys", btn("Change\u2026", false, () => { slot = 0; showSettings(); }, "go")),
+      el("p", { textContent: "PC Trackpad " + version + " \u00b7 PC helper " + (dragOK ? "connected" : "not connected") }));
+  }
+  press($("gear"), () => {
+    if (document.activeElement === field) field.blur();
+    slot = null; sure = false; settings.hidden = false; showSettings(); settings.scrollTop = 0;
+  });
   // ---------------------------------------------------------------- one-tap typing + auto-hide
   // The optional PC helper reports when a text field on the PC gets or loses the focus. The remote
   // opens its keyboard for a tap on the text box (or HOME on firmware 2.15+), so: PC text field
@@ -747,7 +815,7 @@
   let lastHome = 0;
   function homeKey(e) {
     if (e.key !== "BrowserHome" && e.key !== "GoHome") return false;
-    e.preventDefault();
+    e.preventDefault(); settings.hidden = picker.hidden = true;
     if (e.repeat) return true;
     if (document.activeElement === field) { field.blur(); plog("HOME: keyboard closed"); return true; }
     // Only full screen passes HOME on, so this is the trackpad opened full screen: go to the typing page.

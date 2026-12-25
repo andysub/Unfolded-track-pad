@@ -150,9 +150,9 @@ test("a word waved away twice is learned; the switch and forgetting are in the l
   let t = ""; const say = async (w) => { t += w + " "; await p.box(t); };
   await say("sonarr"); assert.equal(await chip(), "sonar"); await say("is"); await say("good"); await say("sonarr"); assert.equal(await chip(), "sonar"); await say("runs");
   await say("and"); await say("sonarr"); assert.equal(await chip(), null);
-  await p.locator("#layoutBtn").click(); await p.locator("#picker [data-s=forget]").click(); await sleep(100);
+  await p.locator("#gear").click(); await p.getByText("Forget", { exact: true }).click(); await sleep(100); assert.equal(await p.getByText("learned word").count(), 0);
   await p.key("BrowserHome"); await p.box("sonarr "); assert.equal(await chip(), "sonar");
-  await p.locator("#layoutBtn").click(); await p.locator("#picker [data-s=toggle]").click(); await sleep(100);
+  await p.locator("#gear").click(); await p.locator(".set", { hasText: "Spelling" }).getByText("Off", { exact: true }).click(); await sleep(100);
   await p.key("BrowserHome"); await p.box("teh "); assert.equal(await chip(), null, "switched off");
   assert.ok(!/sonar|teh/.test((await get("/log")).body), "no words in the log");
 }, { drag: true }));
@@ -192,4 +192,27 @@ test("the remote's keyboard keeps its own cursor: letters still land after a cor
   await type("d dont"); await sleep(600); assert.equal(await p.innerText("#chip"), "don't"); await p.locator("#chip").click(); assert.equal(await text(), "with care and don't ");
   await edit(1, ""); assert.equal(await text(), "with care and dont", "Backspace still takes it back"); await p.locator("#chip").click(); await type("go"); assert.equal(await text(), "with care and don't go");
   await p.locator("#layoutBtn").click(); await sleep(100); assert.match((await get("/log")).body, /put back at the end [1-9]/);
+}));
+test("the settings change how the page works, and nothing reaches the PC meanwhile", () => withPage(async (p, app) => {
+  const pick = async (row, what) => { await p.locator(".set", { hasText: row }).getByText(what, { exact: true }).last().click(); await sleep(120); };
+  const shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/" + n + ".png" }); };
+  await p.setViewportSize({ width: 480, height: 800 }); await shot("main");
+  await p.locator("#gear").click(); await sleep(100); await shot("settings");
+  assert.ok(await p.evaluate(() => { const s = document.getElementById("settings"); return s.scrollHeight <= s.clientHeight; }), "fits the Remote 3 without scrolling");
+  await pick("Scroll strip", "Left"); await pick("Direction", "Reversed"); await pick("Hold for", "Long"); await pick("Starts in", "Swipe"); await pick("Touch effects", "Off");
+  await p.getByText("Change\u2026").click(); await sleep(100); await p.locator(".keys button").nth(2).click(); await p.locator(".pick").getByText("Undo", { exact: true }).click(); await sleep(120); await shot("quick");
+  await p.getByText("Back", { exact: true }).first().click(); await p.getByText("Done", { exact: true }).click(); assert.deepEqual(await app.take(), []);
+  const box = (s) => p.locator(s).boundingBox(); assert.ok((await box("#strip")).x < (await box("#pad")).x);
+  const st = await box("#strip"), x = st.x + 20, y = st.y + 300; await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 10; i++) { await p.mouse.move(x, y - i * 10); await sleep(20); } await p.mouse.up();
+  assert.ok(total((await app.take()).map((c) => c.replace("WHEEL", "X")), "X") < 0, "finger up now scrolls down");
+  await p.locator("#quick button").nth(2).click(); assert.deepEqual(await app.take(), ["LCTRL+KEY_Z"]);
+  await p.rest(650); assert.ok(!(await app.take()).includes("MOUSE_BTN_2"), "long hold");
+  await p.slide(0, 0, { hold: 1000 }); assert.ok((await app.take()).includes("MOUSE_BTN_2"));
+  await p.reload(); await sleep(400); assert.equal(await p.innerText("#modes .on"), "Swipe"); await shot("left");
+}));
+test("the hold ring still fills with the effects off", () => withPage(async (p) => {
+  await p.locator("#gear").click(); await p.locator(".set", { hasText: "Touch effects" }).getByText("Off", { exact: true }).click(); await sleep(100); await p.getByText("Done", { exact: true }).click();
+  const b = await p.locator("#pad").boundingBox(); await p.mouse.move(b.x + 200, b.y + 300); await p.mouse.down(); await sleep(400);
+  const inked = await p.evaluate(() => { const c = document.getElementById("fx"); return c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((x, i) => i % 4 === 3 && x > 200); });
+  await p.mouse.up(); assert.ok(inked);
 }));

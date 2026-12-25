@@ -12,6 +12,7 @@ const WebSocket = require("ws");
 const uc = require("@unfoldedcircle/integration-api");
 const { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands } = require("./keymap");
 const speller = require("./suggest");
+const options = require("./options");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
@@ -24,10 +25,11 @@ const LOG = (...a) => console.log(new Date().toISOString(), "[pc-trackpad]", ...
 const driver = new uc.IntegrationAPI();
 const cfgFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad.json");
 
-let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk", speed: 3 };
+let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk", speed: 3, opt: options.read() };
 function loadCfg() {
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(cfgFile(), "utf8")); cfg = Object.assign(cfg, saved); } catch (_) {}
+  cfg.opt = options.read(cfg.opt);
   // settings of the removed test labs (1.6.x)
   if ("labs" in cfg || "kb_autopop" in cfg) { delete cfg.labs; delete cfg.kb_autopop; saveCfg(); }
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
@@ -66,11 +68,12 @@ function core(method, apiPath, { body, basicPin, host } = {}) {
 }
 
 async function findCoreHost(pin) {
+  let refused = false;                                          // it answered, but not to this PIN
   for (const h of CORE_HOSTS) {
-    try { const r = await core("GET", "/system", { basicPin: pin, host: h }); if (r.status === 200) return h; LOG(h, "->", r.status); }
+    try { const r = await core("GET", "/system", { basicPin: pin, host: h }); if (r.status === 200) return { host: h }; LOG(h, "->", r.status); refused = refused || r.status === 401 || r.status === 403; }
     catch (e) { LOG("core at", h, "unreachable:", e.message); }
   }
-  return null;
+  return { host: null, refused };
 }
 
 async function createApiKey(pin) {
@@ -114,7 +117,7 @@ setInterval(() => {
 // builds a backlog: whatever moved in the meantime goes out in the next request.
 const clamp = (v) => Math.max(-127, Math.min(127, Math.trunc(v)));
 const QUEUE_MAX = 6000;
-const REPEATS = new Set(["KEY_UP_ARROW", "KEY_DOWN_ARROW", "KEY_LEFT_ARROW", "KEY_RIGHT_ARROW", "LCTRL+KEY_EQUAL", "LCTRL+KEY_MINUS"]);
+const REPEATS = new Set(["KEY_UP_ARROW", "KEY_DOWN_ARROW", "KEY_LEFT_ARROW", "KEY_RIGHT_ARROW", "LCTRL+KEY_EQUAL", "LCTRL+KEY_MINUS", "LGUI+KEY_EQUAL", "LGUI+KEY_MINUS"]);
 const hid = {
   accX: 0, accY: 0, accW: 0, queue: [], busy: false, status: "idle", moves: 0, moveMs: 0,
   move(dx, dy) { this.accX += dx; this.accY += dy; this.pump(); },
@@ -263,7 +266,21 @@ const ACTIONS = {
   // browser / shape gestures
   BACKNAV: "LALT+KEY_LEFT_ARROW", FWDNAV: "LALT+KEY_RIGHT_ARROW", REFRESH: "KEY_F5",
   CLOSETAB: "LCTRL+KEY_W", NEWTAB: "LCTRL+KEY_T", NEXTTAB: "LCTRL+KEY_TAB",
+  CUT: "LCTRL+KEY_X", UNDO: "LCTRL+KEY_Z", SELECTALL: "LCTRL+KEY_A", FIND: "LCTRL+KEY_F", SAVE: "LCTRL+KEY_S",
 };
+// Where a Mac uses something else.
+const MAC = {
+  START: "LGUI+KEY_SPACE", TASKVIEW: "LCTRL+KEY_UP_ARROW", DESKTOP: "KEY_F11", ALTTAB: "LGUI+KEY_TAB",
+  COPY: "LGUI+KEY_C", PASTE: "LGUI+KEY_V", CUT: "LGUI+KEY_X", UNDO: "LGUI+KEY_Z", SELECTALL: "LGUI+KEY_A", FIND: "LGUI+KEY_F", SAVE: "LGUI+KEY_S",
+  ZOOMIN: "LGUI+KEY_EQUAL", ZOOMOUT: "LGUI+KEY_MINUS",
+  BACKNAV: "LGUI+KEY_LEFT_ARROW", FWDNAV: "LGUI+KEY_RIGHT_ARROW", REFRESH: "LGUI+KEY_R", CLOSETAB: "LGUI+KEY_W", NEWTAB: "LGUI+KEY_T",
+};
+const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version;
+const optState = () => ({ t: "options", v: cfg.opt, keys: options.quickKeys(cfg.opt.system), version: VERSION });
+function setOption(k, v) {
+  const o = options.change(cfg.opt, k, v); if (!o) return;
+  cfg.opt = o; saveCfg(); evlog("setting", k, k === "quick" ? v.at + 1 + " = " + v.id : v); toPages(optState());
+}
 
 // ---------------------------------------------------------------- page server
 const clients = new Set();
@@ -308,7 +325,7 @@ wss.on("connection", (ws, req) => {
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
   ws.send(JSON.stringify({ t: "layout", v: cfg.layout })); spell.tell([ws]);
-  ws.send(JSON.stringify({ t: "speed", v: cfg.speed }));
+  ws.send(JSON.stringify({ t: "speed", v: cfg.speed })); ws.send(JSON.stringify(optState()));
   ws.send(JSON.stringify(drag.state()));
   refreshStatus();
   ws.on("message", (data) => {
@@ -320,12 +337,17 @@ wss.on("connection", (ws, req) => {
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
     else if (m.t === "s") hid.wheel(num(m.n));
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) {
-      const c = ACTIONS[m.n];
+      const c = (cfg.opt.system === "mac" && MAC[m.n]) || ACTIONS[m.n];
       if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c)); else hid.cmd(c);   // a click lands after the movement before it
     }
     else if (m.t === "drag") { if (m.on) drag.start(ws, m.right === true); else drag.end(ws); }
     else if (m.t === "hold" && [0, 1, 2, 3].includes(m.s)) drag.hold(ws, m.s);
     else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
+    else if (m.t === "set") setOption(m.k, m.v);
+    else if (m.t === "defaults") {                              // not the layout: that has to match the computer
+      cfg.opt = options.read({ system: cfg.opt.system }); cfg.speed = 3; saveCfg(); evlog("settings back to the defaults");
+      toPages(optState()); toPages({ t: "speed", v: cfg.speed });
+    }
     else if (m.t === "open_kb") openKeyboard();
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
     else if (m.t === "word") spell.answer(ws, m);
@@ -666,44 +688,109 @@ function webviewEntity() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// After the PIN step, one more screen shows the token for the optional PC helper (one-tap typing),
-// so it can be copied from the web configurator.
-function helperScreen() {
-  return new uc.RequestUserInput({ en: "Optional: PC helper" }, [
-    { id: "helper", label: { en: "PC helper token" }, field: { label: { value: { en:
-      "Windows only. The helper shows the type bar when you click into a text field on the PC, and lets you drag with the trackpad. " +
-      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can't type, move the pointer or read what you type. The token also opens this integration's log, so keep it to yourself. " +
-      "Without the helper everything else works as usual." } } } },
+// ---------------------------------------------------------------- setup
+// PIN (only the first time, or to replace the key) -> which computer -> how to go on. The first screen is
+// fixed in driver.json; what can go wrong is asked again instead of ending the setup.
+const text = (en) => ({ label: { value: { en } } });
+const list = (value, items) => ({ dropdown: { value, items: items.map(([id, en]) => ({ id, label: { en } })) } });
+let step = null, fresh = false;
+function askPin(why) {
+  step = "pin";
+  return new uc.RequestUserInput({ en: "Web configurator PIN" }, [
+    { id: "info", label: { en: "PIN needed" }, field: text(why) },
+    { id: "pin", label: { en: "Web configurator PIN" }, field: { password: { value: "" } } },
   ]);
 }
-
-async function setupHandler(msg) {
-  if (msg instanceof uc.UserDataResponse) return new uc.SetupComplete();
-  if (!(msg instanceof uc.DriverSetupRequest)) return new uc.SetupComplete();
-  const pin = String(msg.setupData.pin || "").trim();
-  const ent = String(msg.setupData.bt_entity || "").trim();
-  if (ent) cfg.bt_entity = ent;
-  if (Object.prototype.hasOwnProperty.call(LAYOUTS, msg.setupData.layout)) cfg.layout = msg.setupData.layout;
-  if (!pin) { LOG("no PIN given"); return new uc.SetupError("AUTHORIZATION_ERROR"); }
+async function usePin(pin) {
+  if (!pin) return askPin("The integration needs the PIN once, to create its own key. It doesn't keep the PIN.");
+  const found = await findCoreHost(pin);
+  if (!found.host) {
+    if (found.refused) return askPin("The remote didn't accept that PIN. It's the one you sign in to the web configurator with.");
+    LOG("Core API not reachable"); return new uc.SetupError("CONNECTION_REFUSED");
+  }
+  cfg.core_host = found.host; cfg.api_key = await createApiKey(pin); saveCfg();
+  // A new key may need approving on the remote first: wait up to 90 s for it to work.
+  for (let i = 0; !(await keyWorks()); i++) { if (i === 44) { LOG("API key not approved"); return new uc.SetupError("AUTHORIZATION_ERROR"); } await sleep(2000); }
+  LOG("API key active"); return choosePc();
+}
+async function keyWorks() {
+  if (!cfg.api_key) return false;
+  try { const r = await core("GET", "/remotes?kind=BT&limit=100"); return r.status !== 401 && r.status !== 403; } catch (_) { return false; }
+}
+// The Bluetooth profiles on the remote: [{ id, name, connected }], or null if it won't say.
+async function bluetoothPcs() {
   try {
-    const host = await findCoreHost(pin);
-    if (!host) { LOG("Core API not reachable or PIN wrong"); return new uc.SetupError("CONNECTION_REFUSED"); }
-    cfg.core_host = host;
-    cfg.api_key = await createApiKey(pin);
-    saveCfg();
-    // A new key may need approving on the remote first: wait up to 90 s for it to work.
-    for (let i = 0; i < 45; i++) {
-      try { await checkAccess(); LOG("API key active"); break; }
-      catch (e) { if (i === 44) throw e; await sleep(2000); }
+    const r = await core("GET", "/remotes?kind=BT&limit=100"); if (r.status !== 200 || !Array.isArray(r.json)) return null;
+    const pcs = [];
+    for (const { entity_id: id } of r.json) {
+      if (typeof id !== "string") continue;
+      const e = (await core("GET", "/entities/" + encodeURIComponent(id))).json || {}, n = e.name;
+      pcs.push({ id, name: (typeof n === "string" ? n : n && (n.en || Object.values(n)[0])) || id, connected: !!(e.attributes && e.attributes.connected) });
     }
-    driver.clearAvailableEntities();
-    driver.addAvailableEntity(webviewEntity());
-    driver.addAvailableEntity(keyboardEntity());
-    for (const e of scrollEntities()) driver.addAvailableEntity(e);
-    for (const e of infoEntities()) driver.addAvailableEntity(e);
-    saveCfg();
-    return helperScreen();
+    return pcs;
+  } catch (_) { return null; }
+}
+// A first guess at the keyboard from the remote's own country setting.
+const COUNTRY = { GB: "uk", IE: "uk", DE: "de", AT: "de", CH: "ch", FR: "fr", ES: "es", IT: "it", SE: "se", FI: "se", NO: "no", DK: "dk" };
+async function guessLayout() {
+  try { const r = await core("GET", "/cfg/localization"); return COUNTRY[String((r.json || {}).country_code).toUpperCase()] || "us"; } catch (_) { return "us"; }
+}
+async function choosePc() {
+  const pcs = await bluetoothPcs();
+  if (pcs && !pcs.length) {
+    step = "pair";
+    return new uc.RequestUserInput({ en: "Pair your computer first" }, [{ id: "pair", label: { en: "No computer is paired yet" }, field: text(
+      "1. On the remote, open Settings, then Bluetooth, and add a device profile.\n2. On the computer, open the Bluetooth settings, add a device and pick the remote.\n\n" +
+      "Then continue here: the computer will be in the list.") }]);
+  }
+  if (fresh) cfg.layout = await guessLayout();
+  step = "choose";
+  const pick = pcs && (pcs.find((p) => p.id === cfg.bt_entity && (p.connected || !fresh)) || pcs.find((p) => p.connected) || pcs[0]);
+  return new uc.RequestUserInput({ en: "Your computer" }, [
+    pcs ? { id: "bt_entity", label: { en: "Computer" }, field: list(pick.id, pcs.map((p) => [p.id, p.name + (p.connected ? " (connected)" : " (not connected now)")])) }
+      : { id: "bt_entity", label: { en: "Bluetooth profile entity" }, field: { text: { value: cfg.bt_entity } } },
+    { id: "system", label: { en: "It runs" }, field: list(cfg.opt.system, [["windows", "Windows, or another system with Ctrl shortcuts"], ["mac", "macOS"]]) },
+    { id: "layout", label: { en: "Keyboard layout chosen on the computer" }, field: list(cfg.layout, Object.entries(LAYOUT_NAMES)) },
+  ]);
+}
+function lastScreen() {
+  step = "done";
+  const mac = cfg.opt.system === "mac";
+  return new uc.RequestUserInput({ en: "Almost done" }, [
+    { id: "next", label: { en: "What to do next" }, field: text(
+      "1. Add the entities PC Trackpad and PC Keyboard on the next screen.\n2. Put a web view widget of PC Trackpad on a page of your activity.\n" +
+      "3. Add a button that runs webview.open on PC Keyboard: that is the full screen, with typing and the settings (the last button at the top).") },
+    ...(mac ? [] : [{ id: "helper", label: { en: "Optional: the Windows helper, for dragging and one-tap typing" }, field: text(
+      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this token:\n\n" +
+      cfg.agent_token + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can't type, move the pointer or read what you type. " +
+      "The token also opens this integration's log, so keep it to yourself.") }]),
+  ]);
+}
+function addEntities() {
+  driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
+  for (const e of [...scrollEntities(), ...infoEntities()]) driver.addAvailableEntity(e);
+}
+async function setupHandler(msg) {
+  try {
+    if (msg instanceof uc.DriverSetupRequest) {
+      fresh = !cfg.api_key; step = null;
+      const pin = String((msg.setupData || {}).pin || "").trim();
+      if (!pin && cfg.api_key) return (await keyWorks()) ? await choosePc() : askPin("The key of this integration no longer works. Enter the PIN to create a new one.");
+      return await usePin(pin);
+    }
+    if (!(msg instanceof uc.UserDataResponse)) { step = null; return new uc.SetupError(); }
+    const v = msg.inputValues || {};
+    if (step === "pin") return await usePin(String(v.pin || "").trim());
+    if (step === "pair") return await choosePc();
+    if (step === "choose") {
+      const ent = String(v.bt_entity || "").trim(); if (ent) cfg.bt_entity = ent;
+      if (Object.prototype.hasOwnProperty.call(LAYOUTS, v.layout)) cfg.layout = v.layout;
+      cfg.opt = options.change(cfg.opt, "system", v.system) || cfg.opt; saveCfg(); fresh = false;
+      driver.clearAvailableEntities(); addEntities(); refreshStatus();
+      toPages({ t: "layout", v: cfg.layout }); toPages(optState()); spell.tell();
+      return lastScreen();
+    }
+    return new uc.SetupComplete();
   } catch (e) {
     LOG("setup failed:", e.message);
     return new uc.SetupError(/PIN|key/i.test(e.message) ? "AUTHORIZATION_ERROR" : "OTHER");
@@ -713,15 +800,11 @@ async function setupHandler(msg) {
 loadCfg(); spell.init();
 loadLog();
 driver.init(path.join(__dirname, "driver.json"), setupHandler);
-if (cfg.api_key) {
-  driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
-  for (const e of scrollEntities()) driver.addAvailableEntity(e);
-  for (const e of infoEntities()) driver.addAvailableEntity(e);
-}
+if (cfg.api_key) addEntities();
 driver.on(uc.Events.Connect, async () => {
   await driver.setDeviceState(uc.DeviceStates.Connected);
   if (cfg.api_key) checkFirmware();   // again on every connect: the firmware may have been updated
 });
 driver.on(uc.Events.Disconnect, async () => { await driver.setDeviceState(uc.DeviceStates.Disconnected); });
-evlog("started", JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version);
+evlog("started", VERSION);
 server.listen(PAGE_PORT, "0.0.0.0", () => LOG("trackpad page on port", PAGE_PORT));

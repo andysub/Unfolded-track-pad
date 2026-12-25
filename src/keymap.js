@@ -154,10 +154,10 @@ const LAYOUT_NAMES = { us: "US", int: "US International", uk: "UK", de: "German"
 const PLUS = { de: "KEY_RIGHT_BRACE", es: "KEY_RIGHT_BRACE", it: "KEY_RIGHT_BRACE", se: "KEY_MINUS", no: "KEY_MINUS", dk: "KEY_MINUS", ch: "KEY_KPPLUS" };
 const MINUS = { de: "KEY_SLASH", es: "KEY_SLASH", it: "KEY_SLASH", se: "KEY_SLASH", no: "KEY_SLASH", dk: "KEY_SLASH", ch: "KEY_SLASH", fr: "KEY_KPMINUS" };
 function shortcut(cmd, layout) {
-  if (cmd === "LCTRL+KEY_EQUAL") return "LCTRL+" + (PLUS[layout] || "KEY_EQUAL");
-  if (cmd === "LCTRL+KEY_MINUS") return "LCTRL+" + (MINUS[layout] || "KEY_MINUS");
-  if (cmd === "LCTRL+KEY_W" && layout === "fr") return "LCTRL+KEY_Z";
-  return cmd;
+  const m = /^(L(?:CTRL|GUI)\+)KEY_(EQUAL|MINUS|[A-Z])$/.exec(cmd); if (!m) return cmd;
+  if (m[2] === "EQUAL") return m[1] + (PLUS[layout] || "KEY_EQUAL");
+  if (m[2] === "MINUS") return m[1] + (MINUS[layout] || "KEY_MINUS");
+  return m[1] + textToCommands(m[2].toLowerCase(), layout).cmds[0];                 // Undo is Ctrl+Y on a German keyboard's positions
 }
 
 // On-screen keyboards and autocorrect like to insert look-alikes: non-breaking and thin spaces,

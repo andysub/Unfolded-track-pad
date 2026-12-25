@@ -1,0 +1,27 @@
+# Changelog
+
+## 1.11.0
+
+- **Settings screen** on the remote: speeds, scroll direction, hold time, scroll strip, start mode, touch effects, quick keys.
+- **Mac shortcuts** (⌘ instead of Ctrl). Untested on a real Mac so far.
+- **Easier setup:** pick the computer from a list, a wrong PIN is asked again, help if nothing is paired yet, and no PIN to
+  change the computer or layout later.
+
+## 1.10
+
+- **Spelling suggestions** (English): one word on a button, never changed by itself. A tapped word leaves a space, and
+  going back to a word offers it again.
+
+## 1.9.0
+
+- Eight more keyboard layouts, 11 in all, checked against Windows' own.
+- The PC helper has an installer that asks for what it needs, and draws a ring round the pointer while holding and dragging.
+- A hold may drift further before it counts as a slide.
+
+## 1.8
+
+- Dragging with the PC helper, with the left and right button. Pointer speed, browser shortcuts, smoother pointer.
+
+## 1.7
+
+- HOME opens the keyboard (firmware 2.15), zoom without pinching, real Bluetooth status, a log that survives restarts.

@@ -3,7 +3,7 @@
 Turns the Remote 3's touchscreen into a **trackpad and keyboard for your PC**, over the remote's own Bluetooth.
 Nothing to install on the PC; an optional Windows helper adds dragging and one-tap typing.
 
-![Moving the pointer, dragging, and choosing the keyboard layout](docs/screenshot.png)
+![The trackpad, dragging, and the settings](docs/screenshot.png)
 
 ## What it does
 
@@ -12,7 +12,8 @@ Nothing to install on the PC; an optional Windows helper adds dragging and one-t
   (English); nothing is ever changed by itself.
 - **Scroll and zoom:** the strip on the right, or hold CH+ / CH− and slide.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
-- **Quick keys** for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs.
+- **Quick keys** for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs; each one can be changed.
+- **Settings on the remote:** speeds, scroll direction, hold time, scroll strip left or right, Windows or Mac shortcuts.
 
 Everything else, how it works and its limits: **[docs/DETAILS.md](docs/DETAILS.md)**.
 
@@ -20,15 +21,16 @@ Everything else, how it works and its limits: **[docs/DETAILS.md](docs/DETAILS.m
 
 - A **Remote 3** with firmware 2.14 or newer (HOME opens the keyboard from 2.15).
 - A PC paired with the remote over **Bluetooth**: on the remote, Settings → Bluetooth → add a device profile, then
-  pair it from the PC. Developed and tested on Windows 11; other systems that accept a Bluetooth keyboard and mouse
-  should work, but are untested.
+  pair it from the PC. Developed and tested on Windows 11. Macs get their own shortcuts, but like other systems that
+  accept a Bluetooth keyboard and mouse they are untested: reports are welcome.
 
 ## Install
 
 1. Download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases).
 2. In the web configurator: **Integrations → Add new / Install custom**, and upload it.
-3. Run the setup. It asks for the web configurator PIN ([why?](#security)), the Bluetooth profile (normally
-   `uc_bt.main.profile1`) and your Windows keyboard layout.
+3. Run the setup. Enter the web configurator PIN ([why?](#security)), then pick your computer, Windows or Mac, and the
+   keyboard layout from the lists. If nothing is paired yet, it tells you how. To change these later, run the setup
+   again and leave the PIN empty.
 4. Add the entities **PC Trackpad** and **PC Keyboard** (full screen, with typing). *PC Scroll* is for the touch slider.
 5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button with `webview.open` on
    *PC Keyboard*.
@@ -59,7 +61,8 @@ What you trust when you install this:
 - **The PIN** is used once, to create an API key named "PC Trackpad". It isn't stored. The integration needs the key
   because mouse and key presses go through the remote's own API.
 - **The API key has admin rights on the remote** and is stored on the remote. The integration uses it to send mouse and
-  key commands, open the full-screen page, and read the Bluetooth state, firmware version and battery level. Delete the
+  key commands, open the full-screen page, and read the Bluetooth state, firmware version and battery level.
+  The setup also reads the names of the paired computers and the remote's country, to fill in its lists. Delete the
   key in the web configurator to cut it off.
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
@@ -72,15 +75,15 @@ What you trust when you install this:
   the same network could listen in, including to the token. Don't use the helper on a network you don't trust, and
   never open the port to the internet.
 - **Spelling suggestions** are worked out on the remote. Words you wave away twice are remembered there, but only while
-  the helper confirms that it isn't a password field, and never written to the log. The list behind the layout button
-  clears them.
+  the helper confirms that it isn't a password field, and never written to the log. The settings
+  clear them.
 - Nothing is sent to the internet.
 
 ## Help
 
 [Troubleshooting](docs/DETAILS.md#troubleshooting) covers the common problems. Otherwise
 [open an issue](https://github.com/andysub/Unfolded-track-pad/issues) with the lines from the *PC Trackpad log* sensor.
-Remove app and field names you don't want to share.
+Remove app and field names you don't want to share. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Development
 

@@ -110,7 +110,7 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 - **The pad is red.** The page has lost its link to the integration (for example right after the remote
   woke up) or the PC isn't reachable over Bluetooth – the status line says which. It reconnects by itself;
-  a tap on *Type* while it's red opens the keyboard as soon as the link is back.
+  a tap on *Type / full screen* while it's red opens the keyboard as soon as the link is back.
 - **The pointer jumps back or moves erratically.** Restart the remote – a stuck touch state on the remote
   once reported bogus touch positions. The trackpad also ignores touch reports that jump further than a
   finger can move between two events.

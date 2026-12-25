@@ -64,6 +64,7 @@
   body.stripleft #strip { order:-1; } body.nostrip #strip { display:none; }
   #gear { display:flex; align-items:center; justify-content:center; } body:not(.full) #gear { display:none; }
   #buttons { grid-template-columns:repeat(4,1fr); height:50px; }
+  #buttons { grid-template-columns:1fr 1fr 1fr 1.35fr; } #typeBtn { font-size:14px; line-height:1.15; padding:0 6px; text-wrap:balance; }
   #quick, #quick2 { grid-template-columns:repeat(6,1fr); height:40px; }
   #typebar button[data-k] { display:flex; align-items:center; justify-content:center; }
   #quick button, #quick2 button { font-size:13px; padding:0 2px; white-space:nowrap; }
@@ -132,7 +133,7 @@
     <button tabindex="-1" data-a="RCLICK">Right</button>
     <button tabindex="-1" data-a="ESC">Esc</button>
     <button tabindex="-1" data-a="START">Start</button>
-    <button tabindex="-1" id="typeBtn">Type</button>
+    <button tabindex="-1" id="typeBtn">Type / full screen</button>
   </div>
 </div>
 <div id="settings" hidden></div>
@@ -790,7 +791,7 @@
       // short pause: focus often passes through a list or a button for a moment (autocomplete etc.)
       hideT = setTimeout(() => {
         document.body.classList.remove("pctext");
-        field.placeholder = "Tap to type…"; $("typeBtn").textContent = "Type";
+        field.placeholder = "Tap to type…"; $("typeBtn").textContent = "Type / full screen";
         if (document.activeElement === field) field.blur();
       }, 700);
     }

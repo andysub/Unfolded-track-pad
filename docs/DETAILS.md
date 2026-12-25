@@ -17,9 +17,17 @@ The [README](../README.md) has the short version.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
 - **Pointer speed** – the *Speed* button at the top right steps through five speeds and is remembered.
 - **Browser shortcuts** in the full-screen view: back, forward, reload, next tab, new tab, close tab.
-- **Scroll strip** on the right edge, and **hold CH+ or CH− while sliding** to scroll in any mode
+- **Settings** – the last button at the top of the full-screen view: pointer and scroll speed, scroll direction (for the
+  strip and CH-hold), hold gestures (short 0.4 s, normal 0.55 s, long 0.8 s, or off:
+  then holding never right-clicks, drags or opens the menu, and right-click can be a quick key), the mode it starts in, touch effects, the
+  scroll strip left, right or off, layout, spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back
+  except the layout and the computer. They are kept by the integration and survive updates.
+- **CH+ / CH−** in the full-screen view are the left and right mouse button: press to click, or hold one and slide to drag
+  (needs the PC helper; the finger may lift and carry on while the button is held). *Settings* can swap them or give them
+  back their old job: hold one while sliding to scroll or zoom, as below.
+- **Scroll strip** on the right edge, and with CH set to *Scroll*, **hold CH+ or CH− while sliding** to scroll in any mode
   (full-screen view); a short press scrolls three notches.
-- **Zoom without pinching** – hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
+- **Zoom without pinching** – with CH set to *Scroll*, hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
   (Ctrl + / Ctrl − on the PC). Each slide picks scroll or zoom by its first movement.
 - **HOME opens the keyboard** (firmware 2.15 or later, full-screen view) – a short press opens the
   remote's keyboard on the type bar, a second press closes it. Press and hold HOME still goes to the
@@ -35,14 +43,26 @@ The [README](../README.md) has the short version.
   keyboard closes again.
 - **Trackpad and keyboard together** – in full screen the trackpad stays usable while the keyboard is open,
   so you can click into the next field and keep typing.
-- **Quick keys** – Esc, Tab, Win, Alt+Tab, Copy, Paste, Enter, Backspace.
+- **Quick keys** – Esc, Tab, Win, Alt+Tab, Copy, Paste and the browser row. *Settings → Quick keys* changes any of the twelve,
+  for example to Undo, Cut, Select all, Find, Save, Play / pause or Task view.
 - **Keyboard layouts** – US, US International, UK, German, Swiss German, French (AZERTY), Spanish, Italian,
   Swedish / Finnish, Norwegian and Danish. The Bluetooth link sends key *positions*, so pick the layout Windows
   uses (the button next to Enter in full screen). Every character is checked against Windows' own layouts.
+- **Spelling suggestions (English)** – after a word that looks mistyped, the likely one (or two) appears on a button beside the
+  text box. Tap it to correct the word; a space is
+  added if there is none yet. Backspace straight after puts yours back, and going back to a word offers it again. It stays quiet when two words are
+  about as likely, for capitals in the middle of a sentence, for anything with digits, dots or @, when several words
+  in a row aren't English, and – with the PC helper – in password fields, terminals and code editors. A word you wave
+  away twice isn't questioned again (slips of very common words, like "teh", only if you put yours back and carry on).
+  On by default with the UK and US layouts; the switch, and a button to forget
+  the learned words, are in the settings. It can't notice a typo that is a word itself
+  ("form" for "from").
 - **Physical buttons** – the d-pad and OK send arrow keys and Enter to the PC; volume buttons stay with
   your AV receiver.
 - **Connection at a glance** – the pad turns red with "Reconnecting…" while it isn't connected, and
   reconnects within a second after the remote wakes up.
+- **Macs** (untested) – choose Mac in the setup or settings for ⌘ shortcuts. The layouts are the Windows ones, so on a UK
+  Mac pick *British – PC* as the input source if symbols come out wrong.
 - Works with any OS that accepts a Bluetooth keyboard/mouse (developed on Windows 11).
 
 ## How it works
@@ -75,6 +95,9 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   button mapping applies.
 
 ## Troubleshooting
+
+- **Setup says "Pair your computer first".** The remote has no Bluetooth device profile yet: add one in its Bluetooth settings,
+  pair from the computer, then continue the setup.
 
 - **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it
   came from – `via tap`, `via HOME`, `via button/OK` – skipped characters with their code points, firmware,

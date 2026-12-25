@@ -1,19 +1,19 @@
 {
   "driver_id": "pc_trackpad",
-  "version": "1.9.0",
+  "version": "1.12.1",
   "min_core_api": "0.20.0",
   "name": {
     "en": "PC Trackpad"
   },
   "description": {
-    "en": "Swipe trackpad on the remote's screen that moves the mouse of a PC paired over Bluetooth."
+    "en": "Trackpad and keyboard on the remote's screen for a computer paired over Bluetooth."
   },
   "developer": {
     "name": "Andy",
     "url": "https://github.com/andysub"
   },
   "home_page": "https://github.com/andysub/Unfolded-track-pad",
-  "release_date": "2026-12-24",
+  "release_date": "2026-12-25",
   "setup_data_schema": {
     "title": {
       "en": "PC Trackpad"
@@ -22,12 +22,12 @@
       {
         "id": "info",
         "label": {
-          "en": "How it works"
+          "en": "Before you start"
         },
         "field": {
           "label": {
             "value": {
-              "en": "The trackpad sends mouse moves through the remote's Bluetooth keyboard/mouse profile. Enter the web configurator PIN once: the integration uses it to create its own API key (named 'PC Trackpad') and does not keep the PIN. If the remote asks you to approve the key, accept it."
+              "en": "Pair your computer with the remote first: Settings, Bluetooth, add a device profile, then add the remote on the computer.\n\nThe PIN is used once, to create a key for this integration (named 'PC Trackpad'), and isn't kept. If the remote asks you to approve the key, accept it.\n\nAlready set up? Leave the PIN empty to change only the computer or the keyboard layout."
             }
           }
         }
@@ -40,96 +40,6 @@
         "field": {
           "password": {
             "value": ""
-          }
-        }
-      },
-      {
-        "id": "bt_entity",
-        "label": {
-          "en": "Bluetooth profile entity"
-        },
-        "field": {
-          "text": {
-            "value": "uc_bt.main.profile1"
-          }
-        }
-      },
-      {
-        "id": "layout",
-        "label": {
-          "en": "Keyboard layout selected in Windows"
-        },
-        "field": {
-          "dropdown": {
-            "value": "us",
-            "items": [
-              {
-                "id": "us",
-                "label": {
-                  "en": "US"
-                }
-              },
-              {
-                "id": "int",
-                "label": {
-                  "en": "US International"
-                }
-              },
-              {
-                "id": "uk",
-                "label": {
-                  "en": "UK"
-                }
-              },
-              {
-                "id": "de",
-                "label": {
-                  "en": "German"
-                }
-              },
-              {
-                "id": "ch",
-                "label": {
-                  "en": "Swiss German"
-                }
-              },
-              {
-                "id": "fr",
-                "label": {
-                  "en": "French (AZERTY)"
-                }
-              },
-              {
-                "id": "es",
-                "label": {
-                  "en": "Spanish"
-                }
-              },
-              {
-                "id": "it",
-                "label": {
-                  "en": "Italian"
-                }
-              },
-              {
-                "id": "se",
-                "label": {
-                  "en": "Swedish / Finnish"
-                }
-              },
-              {
-                "id": "no",
-                "label": {
-                  "en": "Norwegian"
-                }
-              },
-              {
-                "id": "dk",
-                "label": {
-                  "en": "Danish"
-                }
-              }
-            ]
           }
         }
       }

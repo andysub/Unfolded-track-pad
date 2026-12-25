@@ -101,3 +101,18 @@ test("the log survives a restart without the PC's app and field names", () => wi
   assert.match((await get("/log")).body, /SecretField/); ws.close(); await sleep(100); await app.restart();
   const l = (await get("/log")).body; assert.match(l, /page open: type/); assert.doesNotMatch(l, /SecretField/);
 }));
+test("settings are checked, shared and kept", () => withApp({}, async (app) => {
+  const a = await page(), b = await page("panel"), v = () => b.last("options").v;
+  assert.equal(v().strip, "right"); a.say({ t: "set", k: "strip", v: "left" }); await sleep(100); assert.equal(v().strip, "left");
+  for (const [k, x] of [["strip", "up"], ["constructor", "x"], ["quick", { at: 99, id: "ESC" }], ["quick", { at: 0, id: "toString" }], ["quick", null], ["scrollspeed", "3"], [null, 1]]) a.say({ t: "set", k, v: x });
+  a.say({ t: "set", k: "quick", v: { at: 0, id: "UNDO" } }); a.say({ t: "set", k: "quick", v: { at: 1, id: "COPY" } }); await sleep(100);
+  assert.deepEqual(v().quick.slice(0, 6), ["UNDO", "COPY", "START", "ALTTAB", "TAB", "PASTE"], "a key that is already there swaps places");
+  a.close(); b.close(); await app.restart(); const c = await page(); assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["left", "UNDO"]);
+  c.say({ t: "defaults" }); await sleep(100); assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["right", "ESC"]); assert.equal(c.last("layout").v, "uk"); c.close();
+}));
+test("shortcuts for a Mac, and by letter on other layouts", () => withApp({ cfg: { layout: "de" } }, async (app) => {
+  const ws = await page(); for (const n of ["UNDO", "COPY", "ZOOMIN"]) ws.say({ t: "a", n });
+  assert.deepEqual(await app.take(), ["LCTRL+KEY_Y", "LCTRL+KEY_C", "LCTRL+KEY_RIGHT_BRACE"]);
+  ws.say({ t: "set", k: "system", v: "mac" }); for (const n of ["UNDO", "COPY", "BACKNAV", "START", "ESC"]) ws.say({ t: "a", n });
+  assert.deepEqual(await app.take(), ["LGUI+KEY_Y", "LGUI+KEY_C", "LGUI+KEY_LEFT_ARROW", "LGUI+KEY_SPACE", "KEY_ESC"]); ws.close();
+}));

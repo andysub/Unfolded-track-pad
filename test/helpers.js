@@ -6,12 +6,24 @@ const WebSocket = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOKEN = "helper-token", COOKIE = "page-cookie", PORT = 10778;
 
-async function start({ firmware = "2.15.0", refuseCombined = false, delay = 5, cfg = {}, battery = 80 } = {}) {
-  const pc = { cmds: [], connected: true };
+async function start({ firmware = "2.15.0", refuseCombined = false, delay = 5, cfg = {}, battery = 80, pin = "1234", country = "GB" } = {}) {
+  // pcs: the Bluetooth profiles on the remote; key: the only API key it accepts; approve: a new key works at once
+  const pc = { cmds: [], connected: true, pcs: [{ id: "uc_bt.main.profile1", name: { en: "PC" }, connected: true }], key: "k" };
   const core = http.createServer((q, r) => {
     let b = ""; q.on("data", (c) => { b += c; });
     q.on("end", () => {
       const reply = (o, code = 200) => { r.writeHead(code, { "Content-Type": "application/json" }); r.end(JSON.stringify(o)); };
+      const auth = String(q.headers.authorization), basic = auth === "Basic " + Buffer.from("web-configurator:" + pin).toString("base64");
+      if (q.url === "/api/system") return reply({}, basic ? 200 : 401);
+      if (q.url.startsWith("/api/auth/api_keys")) {
+        if (!basic) return reply({}, 401);
+        pc.key = "new-key"; return reply({ api_key: pc.key }, 201);
+      }
+      if (q.url.startsWith("/api/remotes?kind=BT")) return auth === "Bearer " + pc.key ? reply(pc.pcs.map((x) => ({ entity_id: x.id, name: x.name }))) : reply({}, 401);
+      if (q.url === "/api/cfg/localization") return reply({ country_code: country });
+      const one = pc.pcs.find((x) => q.method === "GET" && q.url === "/api/entities/" + x.id);
+      if (one && pc.pcs.length > 1) return reply({ name: one.name, attributes: { connected: one.connected } });
+      if (one) return reply({ name: one.name, attributes: { connected: pc.connected } });
       if (q.url === "/api/pub/version") return reply({ os: firmware });
       if (q.url === "/api/system/power/battery") return battery ? reply({ capacity: battery, status: "DISCHARGING" }) : reply({}, 403);
       if (q.method === "GET") return reply({ attributes: { connected: pc.connected } });
@@ -49,6 +61,12 @@ function get(p, headers = { "X-Agent-Token": TOKEN }) {
     q.on("error", reject);
   });
 }
+function post(p, o) {
+  return new Promise((resolve, reject) => {
+    const q = http.request({ host: "127.0.0.1", port: PORT, path: p, method: "POST", headers: { "X-Agent-Token": TOKEN }, agent: false }, (s) => { s.resume(); s.on("end", resolve); });
+    q.on("error", reject); q.end(JSON.stringify(o));
+  });
+}
 async function page(kind = "type") {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?p=${kind}`, { headers: { Cookie: "tpk=" + COOKIE } });
   ws.msgs = []; ws.on("message", (d) => ws.msgs.push(JSON.parse(d)));
@@ -76,4 +94,18 @@ function helper(app, { old = false } = {}) {
   })();
   return h;
 }
-module.exports = { start, get, page, helper, sleep, COOKIE, PORT };
+// Plays the remote's side of the setup: each call answers a screen and returns the next one.
+async function setup() {
+  const ws = new WebSocket("ws://127.0.0.1:9099"), seen = []; let id = 1, wake = () => {};
+  ws.on("message", (d) => { const m = JSON.parse(d); if (m.msg === "driver_setup_change" && m.msg_data.state !== "SETUP" || m.msg_data && m.msg_data.require_user_action) { seen.push(m.msg_data); wake(); } });
+  await new Promise((r, j) => { ws.on("open", r); ws.on("error", j); });
+  const ask = async (msg, msg_data) => {
+    ws.send(JSON.stringify({ kind: "req", id: id++, msg, msg_data }));
+    if (!seen.length) await Promise.race([new Promise((r) => { wake = r; }), sleep(8000)]);
+    const m = seen.shift(); if (!m) throw new Error("no answer to " + msg);
+    const input = m.require_user_action && m.require_user_action.input;
+    return input ? { title: input.title.en, fields: Object.fromEntries(input.settings.map((x) => [x.id, Object.values(x.field)[0]])) } : { state: m.state, error: m.error };
+  };
+  return { begin: (setup_data) => ask("setup_driver", { reconfigure: false, setup_data }), answer: (input_values) => ask("set_driver_user_data", { input_values }), close: () => ws.close() };
+}
+module.exports = { setup, start, get, post, page, helper, sleep, COOKIE, PORT };

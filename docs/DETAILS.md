@@ -18,7 +18,8 @@ The [README](../README.md) has the short version.
 - **Pointer speed** – the *Speed* button at the top right steps through five speeds and is remembered.
 - **Browser shortcuts** in the full-screen view: back, forward, reload, next tab, new tab, close tab.
 - **Settings** – the last button at the top of the full-screen view: pointer and scroll speed, scroll direction (for the
-  strip and CH-hold), hold time (short 0.4 s, normal 0.55 s, long 0.8 s), the mode it starts in, touch effects, the
+  strip and CH-hold), hold gestures (short 0.4 s, normal 0.55 s, long 0.8 s, or off:
+  then holding never right-clicks, drags or opens the menu, and right-click can be a quick key), the mode it starts in, touch effects, the
   scroll strip left, right or off, layout, spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back
   except the layout and the computer. They are kept by the integration and survive updates.
 - **Scroll strip** on the right edge, and **hold CH+ or CH− while sliding** to scroll in any mode

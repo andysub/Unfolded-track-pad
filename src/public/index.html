@@ -140,7 +140,7 @@
 (() => {
   const SENS = 1.4, ACCEL = 0.04, TAP_MS = 260, TAP_PX = 12;
   // from the settings: how long to hold, and how far a finger slides per wheel notch
-  let HOLD_MS = 550, WHEEL_PX = 22, scrollDir = 1, effects = true;
+  let HOLD_MS = 550, WHEEL_PX = 22, scrollDir = 1, effects = true, holding = true;
   // Holding: a finger never rests quite still, so what counts is how far it is from where it landed, not the
   // distance it covers trembling. It may roll up to HOLD_PX, and has to have settled (REST) before the hold
   // counts, so a slow slide isn't taken for one. Then DRAG_PX starts a drag; RIGHT_MS longer = right button.
@@ -261,7 +261,7 @@
   const pad = $("pad"), cv = $("fx"), cx2 = cv.getContext("2d");
   const MODES = ["pointer", "swipe", "circle"];
   // With the PC helper: hold, then slide = drag; hold and let go = right-click.
-  const HINTS = { pointer: "Slide to move · tap to click · hold for right-click", drag: "Tap to click · hold for right-click · hold and slide to drag",
+  const HINTS = { tap: "Slide to move · tap to click", pointer: "Slide to move · tap to click · hold for right-click", drag: "Tap to click · hold for right-click · hold and slide to drag",
     swipe: "Swipe for arrows · hold to repeat · tap = Enter · double tap = Esc",
     circle: "Draw circles to scroll · clockwise = down" };
   let mode = "pointer";
@@ -271,7 +271,7 @@
     document.querySelectorAll("#modes button[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
     hint(); pad.dataset.mode = m;
   }
-  function hint() { $("hint").textContent = HINTS[mode === "pointer" && dragOK ? "drag" : mode]; }
+  function hint() { $("hint").textContent = HINTS[mode !== "pointer" ? mode : !holding ? "tap" : dragOK ? "drag" : mode]; }
   document.querySelectorAll("#modes button[data-m]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); setMode(b.dataset.m); }));
 
   // --- visuals: a soft glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring
@@ -329,7 +329,7 @@
       if (g.right) ringAt(fx.finger.x, fx.finger.y, 1, "#a78bfa");
       else if (g.drag) ringAt(fx.finger.x, fx.finger.y, 1, "#3ccf7a");
       else if (g.held) ringAt(fx.finger.x, fx.finger.y, 1, "#e5a83b");
-      else if (mode !== "circle" && g.far < HOLD_PX && held > 150) ringAt(fx.finger.x, fx.finger.y, Math.min(1, (held - 150) / (HOLD_MS - 150)), "#e5a83b");
+      else if (holding && mode !== "circle" && g.far < HOLD_PX && held > 150) ringAt(fx.finger.x, fx.finger.y, Math.min(1, (held - 150) / (HOLD_MS - 150)), "#e5a83b");
     } else if (fx.drop) ringAt(fx.drop.x, fx.drop.y, Math.max(0, 1 - (now - fx.drop.t) / DROP_MS), fx.drop.right ? "#a78bfa" : "#3ccf7a");
     // ripples
     fx.ripples = fx.ripples.filter((r) => now - r.t < 380);
@@ -447,7 +447,7 @@
     if (again) { g.held = true; pad.classList.add("drag"); fx.drop = null; cue("Dragging", g.right ? "right" : "go"); }
     pad.classList.add("active");
     fx.finger = local(e.clientX, e.clientY); kick();
-    g.holdT = setTimeout(holdCheck, HOLD_MS); if (!again) g.showT = setTimeout(showHold, TAP_MS);
+    if (holding) g.holdT = setTimeout(holdCheck, HOLD_MS); if (holding && !again) g.showT = setTimeout(showHold, TAP_MS);
   });
   pad.addEventListener("pointermove", (e) => {
     if (!g || e.pointerId !== g.id) return;
@@ -517,7 +517,7 @@
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.holdT); clearTimeout(g.showT); tell(0);
     const dur = performance.now() - g.t0, tap = !g.held && dur < TAP_MS && g.far < TAP_PX && !shiftHeld;
-    if (mode === "pointer" && !g.held && !shiftHeld && dur >= HOLD_MS - 100 && g.far < 40) {
+    if (holding && mode === "pointer" && !g.held && !shiftHeld && dur >= HOLD_MS - 100 && g.far < 40) {
       tally.missed++; tally.last = Math.round(dur) + " ms, " + Math.round(g.far) + " px";
     }
     clearTimeout(tallyT); tallyT = setTimeout(logHolds, 10000);
@@ -718,7 +718,7 @@
   const HOLDS = { short: 400, normal: 550, long: 800 }, WHEELS = [0, 44, 32, 22, 15, 10];
   function setOptions(m) {
     opts = m.v; keys = m.keys; version = m.version;
-    HOLD_MS = HOLDS[opts.hold]; WHEEL_PX = WHEELS[opts.scrollspeed]; scrollDir = opts.scroll === "reversed" ? -1 : 1; effects = opts.effects === "on";
+    holding = opts.hold !== "off"; HOLD_MS = HOLDS[opts.hold] || HOLDS.normal; hint(); WHEEL_PX = WHEELS[opts.scrollspeed]; scrollDir = opts.scroll === "reversed" ? -1 : 1; effects = opts.effects === "on";
     document.body.classList.toggle("stripleft", opts.strip === "left"); document.body.classList.toggle("nostrip", opts.strip === "off"); sizeCanvas();
     const mac = opts.system === "mac"; document.querySelector("#buttons [data-a=START]").textContent = mac ? "Search" : "Start";
     document.querySelectorAll("#quick button, #quick2 button").forEach((b, i) => { b.dataset.a = opts.quick[i]; b.textContent = keyOf(opts.quick[i]).short; });
@@ -746,7 +746,7 @@
     }
     settings.replaceChildren(
       head("Settings", btn(sure ? "Sure?" : "Reset", sure, () => { if (sure) send({ t: "defaults" }); sure = !sure; showSettings(); }), btn("Done", false, () => { settings.hidden = true; })),
-      h("Pointer"), stepper("Speed", speed, (v) => send({ t: "speed", v })), choice("Hold for right-click", "hold", { short: "Short", normal: "Normal", long: "Long" }),
+      h("Pointer"), stepper("Speed", speed, (v) => send({ t: "speed", v })), choice("Hold gestures", "hold", { off: "Off", short: "Short", normal: "Normal", long: "Long" }),
       choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }), choice("Touch effects", "effects", { on: "On", off: "Off" }),
       h("Scrolling"), stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)), choice("Direction", "scroll", { normal: "Normal", reversed: "Reversed" }),
       choice("Scroll strip", "strip", { left: "Left", right: "Right", off: "Off" }),

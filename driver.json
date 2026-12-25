@@ -1,6 +1,6 @@
 {
   "driver_id": "pc_trackpad",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "min_core_api": "0.20.0",
   "name": {
     "en": "PC Trackpad"

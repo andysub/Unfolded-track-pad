@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.11.0
+## 1.11
 
-- **Settings screen** on the remote: speeds, scroll direction, hold time, scroll strip, start mode, touch effects, quick keys.
+- **Settings screen** on the remote: speeds, scroll direction, hold gestures (or none), scroll strip, start mode, touch effects, quick keys.
 - **Mac shortcuts** (⌘ instead of Ctrl). Untested on a real Mac so far.
 - **Easier setup:** pick the computer from a list, a wrong PIN is asked again, help if nothing is paired yet, and no PIN to
   change the computer or layout later.

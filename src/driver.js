@@ -412,7 +412,7 @@ const spell = {
   answer(ws, m) {
     const f = this.field(); let s = null, why = "quiet";            // why nothing is offered, for the counts in the log
     if (this.on() && typeof m.w === "string" && m.w.length <= 30 && !(f && (f.password || QUIET_IN.test(f.proc)))) {
-      s = speller.suggest(m.w, { start: m.start === true, done: m.done === true, learned: this.learned });
+      s = speller.choices(m.w, { start: m.start === true, done: m.done === true, learned: this.learned });
       const fine = speller.isKnown(m.w) || this.learned.has(m.w.toLowerCase()); why = s ? "" : fine ? "known" : "unsure";
       if (m.done && m.again !== true && m.w.length > 2) {
         // mostly words that are neither English nor close to it: another language, or not text at all
@@ -426,7 +426,7 @@ const spell = {
     const w = String(word).slice(0, 30).toLowerCase(), f = this.field();
     if (!/^[a-z']{2,}$/.test(w) || this.learned.has(w)) return;
     // Waving away "teh" may just mean it wasn't noticed: only Backspace teaches a slip of a very common word.
-    if (!now) { const s = speller.suggest(w); if (s && (s.includes("'") || speller.words.get(s.toLowerCase()) >= 8)) return; }
+    if (!now) { const s = (speller.choices(w) || [])[0]; if (s && (/[ ']/.test(s) || speller.words.get(s.toLowerCase()) >= 8)) return; }
     const n = (this.waved.get(w) || 0) + 1; this.waved.set(w, n); if (this.waved.size > 500) this.waved.delete(this.waved.keys().next().value);
     if (n < 2 && !now) return;
     this.waved.delete(w); this.learned.add(w); if (this.learned.size > LEARNED_MAX) this.learned.delete(this.learned.values().next().value);
@@ -650,7 +650,7 @@ function keyboardEntity() {
       show_navigation: false,
       buttons: {
         DPAD_MIDDLE: { action: "function", function: "focus_next" },
-        CHANNEL_UP: { action: "key", key: "ChannelUp" },       // hold CH+ / CH− and slide to scroll
+        CHANNEL_UP: { action: "key", key: "ChannelUp" },       // CH+ / CH−: click, drag or scroll
         CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
         VOLUME_UP: { action: "pass" },
         VOLUME_DOWN: { action: "pass" },
@@ -675,7 +675,7 @@ function webviewEntity() {
       // its default of closing the full-screen view, volume stays with the AV receiver.
       buttons: {
         DPAD_MIDDLE: { action: "function", function: "focus_next" },
-        CHANNEL_UP: { action: "key", key: "ChannelUp" },       // hold CH+ / CH− and slide to scroll
+        CHANNEL_UP: { action: "key", key: "ChannelUp" },       // CH+ / CH−: click, drag or scroll
         CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
         VOLUME_UP: { action: "pass" },
         VOLUME_DOWN: { action: "pass" },

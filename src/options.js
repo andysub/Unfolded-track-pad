@@ -8,6 +8,7 @@ const OPTIONS = {
   effects: ["on", "off"],
   scroll: ["normal", "reversed"],
   scrollspeed: [3, 1, 2, 4, 5],
+  ch: ["clicks", "swapped", "scroll"],
   strip: ["right", "left", "off"],
 };
 // id: [on the button, in the list] and the same for a Mac where it differs; null = not on a Mac

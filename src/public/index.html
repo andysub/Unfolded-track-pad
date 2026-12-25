@@ -69,13 +69,13 @@
   #typebar { display:flex; gap:6px; height:52px; flex:none; }
   #field { flex:1; min-width:0; resize:none; background:var(--pad); color:var(--text); border:1px solid var(--line);
     border-radius:14px; padding:13px 12px; font:inherit; font-size:18px; line-height:1.3; outline:none; overflow:hidden;
-    white-space:nowrap; user-select:text; -webkit-user-select:text; touch-action:auto; }
+    white-space:pre; /* not nowrap: WebKit then drops a space the page put at the end */ user-select:text; -webkit-user-select:text; touch-action:auto; }
   #field:focus { border-color:var(--accent); }
   #field::placeholder { color:var(--dim); font-size:15px; }
   #typebar button { width:52px; flex:none; }
   /* takes its room from the text box, so the buttons beside it stay where they are */
-  #typebar #chip { width:auto; max-width:45%; padding:0 14px; font-size:17px; border-color:var(--accent); background:#0d2a45; color:#fff;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #chip[hidden] { display:none; }
+  #typebar .chip { width:auto; max-width:45%; padding:0 13px; font-size:17px; border-color:var(--accent); background:#0d2a45; color:#fff;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .chip[hidden] { display:none; }
 
   /* Panel on the activity page: trackpad + 4 buttons. */
   body:not(.full) #quick, body:not(.full) #quick2, body.typing #quick2, body:not(.full) #typebar { display:none; }
@@ -102,7 +102,7 @@
   <div id="typebar">
     <textarea id="field" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       placeholder="Tap to type…"></textarea>
-    <button tabindex="-1" id="chip" hidden></button>
+    <button tabindex="-1" id="chip" class="chip" hidden></button><button tabindex="-1" id="chip2" class="chip" hidden></button>
     <button tabindex="-1" data-k="BACKSPACE">⌫</button>
     <button tabindex="-1" data-k="ENTER">⏎</button>
     <button tabindex="-1" id="layoutBtn" title="Windows keyboard layout">UK</button>
@@ -326,7 +326,9 @@
     };
     if (g && fx.finger && !shiftHeld) {
       const held = now - g.t0;
-      if (g.right) ringAt(fx.finger.x, fx.finger.y, 1, "#a78bfa");
+      if (mb && mb.drag) ringAt(fx.finger.x, fx.finger.y, 1, mb.right ? "#a78bfa" : "#3ccf7a");
+      else if (mb || g.pressed) {}
+      else if (g.right) ringAt(fx.finger.x, fx.finger.y, 1, "#a78bfa");
       else if (g.drag) ringAt(fx.finger.x, fx.finger.y, 1, "#3ccf7a");
       else if (g.held) ringAt(fx.finger.x, fx.finger.y, 1, "#e5a83b");
       else if (holding && mode !== "circle" && g.far < HOLD_PX && held > 150) ringAt(fx.finger.x, fx.finger.y, Math.min(1, (held - 150) / (HOLD_MS - 150)), "#e5a83b");
@@ -380,6 +382,7 @@
   function chKey(e, down) {
     if (e.key !== "ChannelUp" && e.key !== "ChannelDown") return false;
     const now = performance.now();
+    if (chMode !== "scroll") { chClick((e.key === "ChannelDown") === (chMode === "clicks"), down, now); e.preventDefault(); return true; }
     if (down) { if (!shiftHeld) { shiftHeld = { key: e.key, t0: now, used: false, axis: null, ax: 0, ay: 0, zx: 0 }; pad.classList.add("shift"); } shiftHeld.last = now; }
     else if (shiftHeld) {
       if (!shiftHeld.used && now - shiftHeld.t0 < 400) send({ t: "s", n: e.key === "ChannelUp" ? 3 : -3 });
@@ -388,6 +391,34 @@
     e.preventDefault(); return true;
   }
   setInterval(() => { if (shiftHeld && performance.now() - shiftHeld.last > 700) { shiftHeld = null; pad.classList.remove("shift"); } }, 200);
+
+  // --- or, the default: CH+ is the left mouse button and CH− the right one (or swapped, in the settings).
+  // Press to click. With the PC helper, hold it and slide to drag; the finger may lift and carry on meanwhile.
+  let chMode = "clicks", mb = null;                              // mb: the mouse button held down
+  const canDrag = (right) => mode === "pointer" && (right ? rightOK : dragOK);
+  function chClick(right, down, now) {
+    if (down) {
+      if (mb) { if (mb.right === right) mb.last = now; return; }
+      if (g && g.drag || dropT !== null) return;                  // already dragging with a finger
+      if (g) { clearTimeout(g.holdT); clearTimeout(g.showT); g.held = g.armed = g.right = false; g.pressed = true; tell(0); pad.classList.remove("hold", "right"); }
+      mb = { right, last: now, dx: 0, dy: 0, drag: false }; keepAwake();
+    } else if (mb && mb.right === right) chUp();
+  }
+  function chUp() {
+    const b = mb; mb = null;
+    if (b.drag) { send({ t: "drag", on: false }); pad.classList.remove("drag", "right"); cue("Dropped", "go", 700); return; }
+    tally.ch++; act(b.right ? "RCLICK" : "LCLICK"); cue(b.right ? "Right-click" : "Click", "", 500);
+    clearTimeout(tallyT); tallyT = setTimeout(logHolds, 10000);
+  }
+  // Moves while a button is held: nothing until it is clearly a slide, so a click stays on its target.
+  function chDrag(dx, dy) {
+    if (!mb || mb.drag || !canDrag(mb.right)) return false;
+    mb.dx += dx; mb.dy += dy; if (Math.hypot(mb.dx, mb.dy) < TAP_PX) return true;   // from where it was, so trembling doesn't count
+    mb.drag = true; tally.chdrag++; flush(); act0(); send({ t: "drag", on: true, right: mb.right });
+    pad.classList.add("drag"); if (mb.right) pad.classList.add("right"); cue("Dragging", mb.right ? "right" : "go"); return false;
+  }
+  // a held button repeats; when that stops without a release, it was let go
+  setInterval(() => { if (mb && performance.now() - mb.last > 900) chUp(); }, 200);
 
   // --- the gesture engine
   let g = null, dropT = null, lastTapAt = 0, tapTimer = null;
@@ -402,11 +433,11 @@
   let told = 0;
   function tell(n) { if (n === told || !dragOK) return; told = n; send({ t: "hold", s: n }); }
   function showHold() {
-    if (!g || g.held || g.far >= HOLD_PX || shiftHeld || mode !== "pointer") return;
+    if (!g || g.held || g.far >= HOLD_PX || shiftHeld || mb || mode !== "pointer") return;
     if (rested(performance.now())) tell(1); else g.showT = setTimeout(showHold, 60);
   }
   function holdCheck() {
-    if (!g || g.drag || g.far >= HOLD_PX || shiftHeld) return;
+    if (!g || g.drag || g.far >= HOLD_PX || shiftHeld || mb) return;
     if (!rested(performance.now())) { g.holdT = setTimeout(holdCheck, 60); return; }
     g.held = true; g.ax = g.x; g.ay = g.y; pad.classList.add("hold"); tally.tremble = Math.max(tally.tremble, g.far);
     // put the pointer back where it was when the finger landed: trembling mustn't move the target
@@ -423,10 +454,11 @@
     ripple(g.x, g.y, "rgba(229,168,59,");
   }
   // How the holds went, for the log: one line once the pad has been left alone for a while.
-  const none = () => ({ rclick: 0, drag: 0, rdrag: 0, missed: 0, last: "", tremble: 0 });
+  const none = () => ({ ch: 0, chdrag: 0, rclick: 0, drag: 0, rdrag: 0, missed: 0, last: "", tremble: 0 });
   let tally = none(), tallyT = null;
   function logHolds() {
     clearTimeout(tallyT); const c = tally; tally = none();
+    if (c.ch + c.chdrag) send({ t: "log", s: `CH buttons: ${c.ch} clicks, ${c.chdrag} drags` });
     if (!(c.rclick + c.drag + c.rdrag + c.missed)) return;
     send({ t: "log", s: `holds: ${c.rclick} right-click, ${c.drag} drag, ${c.rdrag} right drag, ${c.missed} missed` +
       (c.last ? ` (last: ${c.last})` : "") + `, tremble up to ${Math.round(c.tremble)} px` });
@@ -458,6 +490,7 @@
     // remote has been seen reporting bogus positions (e.g. back where the touch started).
     const backToStart = Math.hypot(g.x - g.x0, g.y - g.y0) < 12 && Math.hypot(dx, dy) > 30 && g.travel > 40;
     if (Math.hypot(dx, dy) > 90 || backToStart) return;
+    if (chDrag(dx, dy)) { g.pressed = true; return; }
     g.travel += Math.abs(dx) + Math.abs(dy); g.far = Math.max(g.far, Math.hypot(g.x - g.x0, g.y - g.y0));
     if (told === 1 && g.far >= HOLD_PX) tell(0);
     if (!g.held) { g.trace.push({ t: now, x: g.x, y: g.y }); while (g.trace.length > 2 && g.trace[1].t < now - 2 * REST_MS) g.trace.shift(); }
@@ -516,8 +549,8 @@
   function end(e) {
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.holdT); clearTimeout(g.showT); tell(0);
-    const dur = performance.now() - g.t0, tap = !g.held && dur < TAP_MS && g.far < TAP_PX && !shiftHeld;
-    if (holding && mode === "pointer" && !g.held && !shiftHeld && dur >= HOLD_MS - 100 && g.far < 40) {
+    const dur = performance.now() - g.t0, tap = !g.held && dur < TAP_MS && g.far < TAP_PX && !shiftHeld && !mb && !g.pressed;
+    if (holding && mode === "pointer" && !g.held && !shiftHeld && !mb && !g.pressed && dur >= HOLD_MS - 100 && g.far < 40) {
       tally.missed++; tally.last = Math.round(dur) + " ms, " + Math.round(g.far) + " px";
     }
     clearTimeout(tallyT); tallyT = setTimeout(logHolds, 10000);
@@ -561,7 +594,7 @@
 
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";
-  const resetField = () => { tail = false; field.value = ""; prev = ""; undo = gap = null; doneTo = 0; hideChip(); note.textContent = ""; };
+  const resetField = () => { field.value = ""; prev = ""; undo = gap = null; doneTo = 0; hideChip(); note.textContent = ""; };
   // Clicks, arrows, Tab, app switches and so on may move the PC's cursor. The box then no longer
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
@@ -590,38 +623,16 @@
   field.addEventListener("input", (e) => {
     note.textContent = ""; const before = prev; tally2.keys++; if (e.isComposing) tally2.composing++;
     if (performance.now() - lastTouch < 250) tally2.touches++;
-    if (tail) atEnd(before);
     sync(); typed(before);
   });
-  // The remote's keyboard keeps its own cursor position. After the page changed the text (a tapped suggestion),
-  // its next letters land a little before the end: "withc " for "with " and c. Put them where they belong.
-  let tail = false;
-  function atEnd(before) {
-    const now = field.value.replace(/\n/g, "").replace(SPACES, " ");
-    let p = 0, q = 0; const n = Math.min(before.length, now.length);
-    while (p < n && before[p] === now[p]) p++;
-    while (q < n - p && before[before.length - 1 - q] === now[now.length - 1 - q]) q++;
-    if (!q) return;                                              // it was at the end
-    const gone = before.length - p - q, more = now.slice(p, now.length - q);
-    if (gone && more) return;
-    field.value = gone ? before.slice(0, -gone) : before + more; tally2.moved++;
-    toEnd();
-  }
-  // now, and once more after the keyboard has set its cursor
-  function toEnd() {
-    const end = () => field.setSelectionRange(field.value.length, field.value.length);
-    end(); setTimeout(() => { if (tail && document.activeElement === field) end(); }, 20);
-  }
-  field.addEventListener("pointerdown", () => { tail = false; });   // the cursor was moved on purpose
-
   // ---------------------------------------------------------------- spelling suggestions
-  // One word on a button, or nothing. The text only changes when it is tapped, and Backspace straight
+  // One word on a button, two if it could well be either, or nothing. The text only changes when it is tapped, and Backspace straight
   // after puts back what was typed. Going back to a word with Backspace offers it again.
-  const chip = $("chip"); let sug = null, undo = null, gap = null, asked = null, askId = 0, askT = null, doneTo = 0, lastTouch = -1e9;
-  const none2 = () => ({ asked: 0, known: 0, unsure: 0, quiet: 0, again: 0, moved: 0, shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
+  const chips = [$("chip"), $("chip2")]; let sug = null, undo = null, gap = null, asked = null, askId = 0, askT = null, doneTo = 0, lastTouch = -1e9;
+  const none2 = () => ({ two: 0, asked: 0, known: 0, unsure: 0, quiet: 0, again: 0, shown: 0, taken: 0, ignored: 0, undone: 0, slowest: 0, keys: 0, touches: 0, composing: 0 });
   let tally2 = none2();
   addEventListener("pointerdown", () => { lastTouch = performance.now(); }, true);
-  function hideChip() { sug = null; asked = null; clearTimeout(askT); chip.hidden = true; }
+  function hideChip() { sug = null; asked = null; clearTimeout(askT); for (const c of chips) c.hidden = true; }
   function ignore() { if (sug) { tally2.ignored++; send({ t: sug.back ? "undone" : "ignored", w: sug.w }); } hideChip(); }
   function ask(w, at, done, again) {
     const head = prev.slice(0, at).trim();
@@ -670,18 +681,18 @@
     if (!m.s || !sugOn || (a.done ? !prev.startsWith(a.text) : prev !== a.text)) return;
     offer({ w: a.w, at: a.at, s: m.s });
   }
-  function offer(o) { sug = o; tally2.shown++; chip.textContent = o.s; chip.hidden = false; field.scrollLeft = field.scrollWidth; }
-  function put(text) { tail = true; field.value = text; toEnd(); sync(true); }
-  press(chip, () => {
-    if (!sug) return;
-    const { w, at, s } = sug, before = prev, rest = before.slice(at + w.length), after = before.slice(0, at) + s + (rest || " ");
-    tally2.taken++; hideChip(); put(after); undo = { w, at, s, before, after }; gap = rest ? null : after;
-  });
+  function offer(o) { sug = o; tally2.shown++; if (o.s[1]) tally2.two++; chips.forEach((c, i) => { c.textContent = o.s[i] || ""; c.hidden = !o.s[i]; }); field.scrollLeft = field.scrollWidth; }
+  function put(text) { field.value = text; field.setSelectionRange(text.length, text.length); sync(true); }
+  chips.forEach((chip, i) => press(chip, () => {
+    if (!sug || !sug.s[i]) return;
+    const { w, at } = sug, all = sug.s, s = all[i], before = prev, rest = before.slice(at + w.length), after = before.slice(0, at) + s + (rest || " ");
+    tally2.taken++; hideChip(); put(after); undo = { w, at, s: all, before, after }; gap = rest ? null : after;
+  }));
   function logSuggestions() {
     const c = tally2; tally2 = none2(); if (!c.keys) return;
-    plog(`typing: ${c.keys} changes, touches seen ${c.touches}, composing ${c.composing}, put back at the end ${c.moved}`);
+    plog(`typing: ${c.keys} changes, touches seen ${c.touches}, composing ${c.composing}`);
     if (sugOn) plog(`words: ${c.asked} checked, ${c.known} fine, ${c.unsure} unsure, ${c.quiet} kept quiet, ${c.again} gone back to`);
-    if (sugOn) plog(`suggestions: ${c.shown} shown, ${c.taken} taken, ${c.ignored} ignored, ${c.undone} undone, slowest answer ${c.slowest} ms`);
+    if (sugOn) plog(`suggestions: ${c.shown} shown (${c.two} with two words), ${c.taken} taken, ${c.ignored} ignored, ${c.undone} undone, slowest answer ${c.slowest} ms`);
   }
 
   setInterval(logSuggestions, 60000);                             // the log can be read while the box is still open
@@ -718,7 +729,7 @@
   const HOLDS = { short: 400, normal: 550, long: 800 }, WHEELS = [0, 44, 32, 22, 15, 10];
   function setOptions(m) {
     opts = m.v; keys = m.keys; version = m.version;
-    holding = opts.hold !== "off"; HOLD_MS = HOLDS[opts.hold] || HOLDS.normal; hint(); WHEEL_PX = WHEELS[opts.scrollspeed]; scrollDir = opts.scroll === "reversed" ? -1 : 1; effects = opts.effects === "on";
+    holding = opts.hold !== "off"; HOLD_MS = HOLDS[opts.hold] || HOLDS.normal; hint(); WHEEL_PX = WHEELS[opts.scrollspeed]; scrollDir = opts.scroll === "reversed" ? -1 : 1; effects = opts.effects === "on"; chMode = opts.ch;
     document.body.classList.toggle("stripleft", opts.strip === "left"); document.body.classList.toggle("nostrip", opts.strip === "off"); sizeCanvas();
     const mac = opts.system === "mac"; document.querySelector("#buttons [data-a=START]").textContent = mac ? "Search" : "Start";
     document.querySelectorAll("#quick button, #quick2 button").forEach((b, i) => { b.dataset.a = opts.quick[i]; b.textContent = keyOf(opts.quick[i]).short; });
@@ -747,6 +758,7 @@
     settings.replaceChildren(
       head("Settings", btn(sure ? "Sure?" : "Reset", sure, () => { if (sure) send({ t: "defaults" }); sure = !sure; showSettings(); }), btn("Done", false, () => { settings.hidden = true; })),
       h("Pointer"), stepper("Speed", speed, (v) => send({ t: "speed", v })), choice("Hold gestures", "hold", { off: "Off", short: "Short", normal: "Normal", long: "Long" }),
+      choice("CH+ / CH\u2212", "ch", { clicks: "Left / Right", swapped: "Right / Left", scroll: "Scroll" }),
       choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }), choice("Touch effects", "effects", { on: "On", off: "Off" }),
       h("Scrolling"), stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)), choice("Direction", "scroll", { normal: "Normal", reversed: "Reversed" }),
       choice("Scroll strip", "strip", { left: "Left", right: "Right", off: "Off" }),

@@ -24,7 +24,7 @@ test("every suggestion is a word of the list, and quick", () => {
 async function withApp(o, fn) { const app = await start(o); try { await fn(app); } finally { await app.stop(); } }
 const ask = async (ws, w, o = {}) => {
   const id = ++ask.n; ws.say({ t: "word", id, w, done: true, ...o });
-  for (let i = 0; i < 100; i++) { await sleep(20); const m = ws.last("sug"); if (m && m.id === id) return m.s; }      // the first one may load the list
+  for (let i = 0; i < 100; i++) { await sleep(20); const m = ws.last("sug"); if (m && m.id === id) return m.s && m.s.join("|"); }      // the first one may load the list
   throw new Error("no answer for " + w);
 }; ask.n = 0;
 const focus = (o) => post("/caret", { editable: true, ctype: "Edit", name: "x", cls: "", proc: "chrome", ...o });
@@ -52,4 +52,12 @@ test("everyday computer words, rare or missing in books", () => {
   const { suggest, isKnown } = require("../src/suggest");
   for (const [a, b] of [["backsapce", "backspace"], ["autocorect", "autocorrect"], ["trackapd", "trackpad"], ["screenhsot", "screenshot"]]) assert.equal(suggest(a), b);
   for (const w of ["homelab", "youtube", "github", "smartphone", "emoji", "podcast"]) { assert.ok(isKnown(w), w); assert.equal(suggest(w), null); }
+});
+test("a good share of everyday slips", () => {
+  const { choices } = require("../src/suggest"), one = (w, o) => (choices(w, o) || []).join("|");
+  for (const [a, b] of [["ofthe", "of the"], ["canyou", "can you"], ["thankyou", "thank you"], ["calender", "calendar"], ["wether", "whether"], ["usefull", "useful"], ["diffrent", "different"],
+    ["everthing", "everything"], ["tommorow", "tomorrow"], ["wensday", "Wednesday"], ["hae", "have"], ["knwo", "know"], ["thsi", "this"]]) assert.equal(one(a), b);
+  assert.deepEqual(choices("tiem").sort(), ["item", "time"]);
+  assert.equal(one("teh", { done: false }), "the", "long before Tehran is finished"); assert.equal(one("tomor", { done: false }), "");
+  for (const w of ["wok", "fir", "soup", "hut", "kid", "van", "laptop", "homepage", "tehran"]) assert.equal(one(w), "", w);
 });

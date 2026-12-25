@@ -22,9 +22,12 @@ The [README](../README.md) has the short version.
   then holding never right-clicks, drags or opens the menu, and right-click can be a quick key), the mode it starts in, touch effects, the
   scroll strip left, right or off, layout, spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back
   except the layout and the computer. They are kept by the integration and survive updates.
-- **Scroll strip** on the right edge, and **hold CH+ or CH− while sliding** to scroll in any mode
+- **CH+ / CH−** in the full-screen view are the left and right mouse button: press to click, or hold one and slide to drag
+  (needs the PC helper; the finger may lift and carry on while the button is held). *Settings* can swap them or give them
+  back their old job: hold one while sliding to scroll or zoom, as below.
+- **Scroll strip** on the right edge, and with CH set to *Scroll*, **hold CH+ or CH− while sliding** to scroll in any mode
   (full-screen view); a short press scrolls three notches.
-- **Zoom without pinching** – hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
+- **Zoom without pinching** – with CH set to *Scroll*, hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
   (Ctrl + / Ctrl − on the PC). Each slide picks scroll or zoom by its first movement.
 - **HOME opens the keyboard** (firmware 2.15 or later, full-screen view) – a short press opens the
   remote's keyboard on the type bar, a second press closes it. Press and hold HOME still goes to the
@@ -45,7 +48,7 @@ The [README](../README.md) has the short version.
 - **Keyboard layouts** – US, US International, UK, German, Swiss German, French (AZERTY), Spanish, Italian,
   Swedish / Finnish, Norwegian and Danish. The Bluetooth link sends key *positions*, so pick the layout Windows
   uses (the button next to Enter in full screen). Every character is checked against Windows' own layouts.
-- **Spelling suggestions (English)** – after a word that looks mistyped, the likely one appears on a button beside the
+- **Spelling suggestions (English)** – after a word that looks mistyped, the likely one (or two) appears on a button beside the
   text box. Tap it to correct the word; a space is
   added if there is none yet. Backspace straight after puts yours back, and going back to a word offers it again. It stays quiet when two words are
   about as likely, for capitals in the middle of a sentence, for anything with digits, dots or @, when several words

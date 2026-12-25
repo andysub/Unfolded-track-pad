@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.12
+
+- **CH+ / CH− are mouse buttons** in full screen: press to click, hold and slide to drag. They can be swapped or set back to
+  scrolling in the settings.
+- **Better spelling suggestions:** more everyday slips, joined words ("ofthe"), and two buttons when it could be either word.
+- Fixed: the space after a tapped suggestion disappeared when typing went on.
+
 ## 1.11
 
 - **Settings screen** on the remote: speeds, scroll direction, hold gestures (or none), scroll strip, start mode, touch effects, quick keys.

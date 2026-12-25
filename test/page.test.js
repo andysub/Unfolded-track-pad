@@ -12,7 +12,7 @@ async function withPage(fn, { path = "/type", drag = false, old = false } = {}) 
     await ctx.addCookies([{ name: "tpk", value: COOKIE, domain: "127.0.0.1", path: "/" }]);
     const p = await ctx.newPage(), errors = []; p.on("pageerror", (e) => errors.push(String(e)));
     await p.goto(`http://127.0.0.1:${PORT}${path}`); await sleep(500);
-    const cdp = await ctx.newCDPSession(p);
+    const cdp = p.cdp = await ctx.newCDPSession(p);
     p.key = async (k) => { for (const type of ["rawKeyDown", "keyUp"]) await cdp.send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: 172 }); };
     p.box = (v) => p.evaluate((s) => { const f = document.getElementById("field"); f.value = s; f.dispatchEvent(new InputEvent("input", { inputType: "insertText" })); }, v);
     p.slide = async (dx, dy, { hold = 0, up = true } = {}) => {
@@ -179,19 +179,32 @@ test("a tapped suggestion leaves one space, and going back to a word offers it a
   assert.equal(await chip(), null); await p.box("wuth i"); await p.box("wuth "); assert.equal(await chip(), "with", "back after the space");
   await p.box("wuth"); assert.equal(await chip(), "with"); await p.locator("#chip").click(); assert.equal(await text(), "with ");
 }));
-test("the remote's keyboard keeps its own cursor: letters still land after a corrected word", () => withPage(async (p, app) => {
-  const { get } = require("./helpers"), text = () => p.inputValue("#field"); let pos = 0;   // where the keyboard thinks the cursor is
-  const edit = async (del, c) => { pos = await p.evaluate(([pos, del, c]) => { const f = document.getElementById("field"), v = f.value; pos = Math.min(pos, v.length);
-    f.value = v.slice(0, pos - del) + c + v.slice(pos); pos += c.length - del; f.dispatchEvent(new InputEvent("input", { inputType: del ? "deleteContentBackward" : "insertText" }));
-    setTimeout(() => f.setSelectionRange(pos, pos), 0); return pos; }, [pos, del, c]); await sleep(40); };
-  const type = async (s) => { for (const c of s) await edit(0, c); };
-  await p.key("BrowserHome"); await type("wuth"); await sleep(600); await p.locator("#chip").click(); await app.take();
-  await type("care and ");
-  assert.equal(await text(), "with care and "); assert.ok(!(await app.take()).includes("KEY_BACKSPACE"), "nothing is typed twice on the PC");
-  await edit(1, ""); await edit(1, ""); assert.equal(await text(), "with care an");
-  await type("d dont"); await sleep(600); assert.equal(await p.innerText("#chip"), "don't"); await p.locator("#chip").click(); assert.equal(await text(), "with care and don't ");
-  await edit(1, ""); assert.equal(await text(), "with care and dont", "Backspace still takes it back"); await p.locator("#chip").click(); await type("go"); assert.equal(await text(), "with care and don't go");
-  await p.locator("#layoutBtn").click(); await sleep(100); assert.match((await get("/log")).body, /put back at the end [1-9]/);
+test("spaces at the end count: WebKit drops them otherwise when the next letter is typed", () => withPage(async (p) => {
+  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("field")).whiteSpace), "pre");
+}));
+test("two buttons when it could be either word", () => withPage(async (p, app) => {
+  await p.key("BrowserHome"); await p.box("tiem "); await sleep(150); assert.deepEqual([await p.innerText("#chip"), await p.innerText("#chip2")].sort(), ["item", "time"]);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/two.png" });
+  const second = await p.innerText("#chip2"); await p.locator("#chip2").click(); assert.equal(await p.inputValue("#field"), second + " "); assert.equal(await p.locator(".chip:visible").count(), 0);
+  await p.box(second); await sleep(100); assert.equal(await p.inputValue("#field"), "tiem "); assert.equal(await p.locator(".chip:visible").count(), 2);
+  await p.box("tiem wuth "); await sleep(150); assert.equal(await p.locator(".chip:visible").count(), 1);
+}));
+const ch = async (p, k, down) => { const c = p.cdp; await c.send("Input.dispatchKeyEvent", { type: down ? "rawKeyDown" : "keyUp", key: k, code: k, windowsVirtualKeyCode: 0 }); };
+test("CH buttons click, and drag while held", () => withPage(async (p, app, h) => {
+  await ch(p, "ChannelUp", true); await sleep(60); await ch(p, "ChannelUp", false); await ch(p, "ChannelDown", true); await sleep(60); await ch(p, "ChannelDown", false);
+  assert.deepEqual(await app.take(), ["MOUSE_BTN_1", "MOUSE_BTN_2"]);
+  const held = async (k, fn) => { await ch(p, k, true); const t = setInterval(() => ch(p, k, true), 200); await fn(); clearInterval(t); await ch(p, k, false); await sleep(200); };
+  await held("ChannelUp", async () => { await p.slide(100, 0); await sleep(1200); await p.slide(60, 0); });
+  let c = await app.take(); assert.ok(total(c, "X") > 60); assert.ok(!c.some((x) => /BTN/.test(x)), "a drag is no click"); assert.deepEqual(h.changes.map((x) => [x.down, !!x.right]), [[true, false], [false, false]], "one drag over two strokes");
+  h.changes.length = 0; await held("ChannelDown", () => p.slide(100, 0)); assert.deepEqual(h.changes.map((x) => [x.down, !!x.right]), [[true, true], [false, false]]); await app.take();
+  await held("ChannelUp", () => p.rest(900, { amp: 2 })); c = await app.take(); assert.deepEqual(c, ["MOUSE_BTN_1"], "a resting finger moves nothing and adds no right-click");
+  h.changes.length = 0; await ch(p, "ChannelUp", true); await p.slide(100, 0); await sleep(1400); assert.equal(h.down, false, "let go by itself when the release gets lost"); await app.take();
+  const pick = async (row, what) => { await p.locator(".set", { hasText: row }).getByText(what, { exact: true }).last().click(); await sleep(120); };
+  await p.locator("#gear").click(); await pick("CH+", "Right / Left"); await ch(p, "ChannelUp", true); await ch(p, "ChannelUp", false); assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]);
+  await pick("CH+", "Scroll"); await p.getByText("Done", { exact: true }).click(); await held("ChannelUp", () => p.slide(0, 100)); c = await app.take(); assert.ok(c.length && c.every((x) => /WHEEL/.test(x)), String(c));
+}, { drag: true }));
+test("CH buttons without the helper: a click, and the pointer still moves", () => withPage(async (p, app) => {
+  await ch(p, "ChannelUp", true); await p.slide(60, 0); await ch(p, "ChannelUp", false); const c = await app.take(); assert.ok(total(c, "X") > 20); assert.equal(c.at(-1), "MOUSE_BTN_1");
 }));
 test("the settings change how the page works, and nothing reaches the PC meanwhile", () => withPage(async (p, app) => {
   const pick = async (row, what) => { await p.locator(".set", { hasText: row }).getByText(what, { exact: true }).last().click(); await sleep(120); };

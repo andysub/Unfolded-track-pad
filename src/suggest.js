@@ -33,10 +33,11 @@ function load(file = path.join(__dirname, "words-en.txt")) {
   }
   sorted = [...words.keys()].sort();
 }
-// Is this the beginning of a word? Then somebody may simply not have finished it.
-function isPrefix(p) {
-  let a = 0, b = sorted.length; while (a < b) { const m = (a + b) >> 1; if (sorted[m] < p) a = m + 1; else b = m; }
-  return a < sorted.length && sorted[a].startsWith(p);
+// How common is the commonest word that begins like this? Somebody may simply not have finished it.
+function prefixOf(p) {
+  let a = 0, b = sorted.length, top = 0; while (a < b) { const m = (a + b) >> 1; if (sorted[m] < p) a = m + 1; else b = m; }
+  for (; a < sorted.length && sorted[a].startsWith(p); a++) top = Math.max(top, words.get(sorted[a]));
+  return top;
 }
 
 const AZ = "abcdefghijklmnopqrstuvwxyz", POS = {};
@@ -85,14 +86,36 @@ for (const w of ("don't can't won't isn't aren't wasn't weren't doesn't didn't h
   "i'm i've you're you've you'll they're they've they'll we've that's there's what's who's he's she's let's it'll").split(" ")) APOSTROPHE[w.replace("'", "")] = w;
 for (const w of ["were", "its", "lets", "whos"]) delete APOSTROPHE[w];
 
-Object.assign(APOSTROPHE, { alot: "a lot", wierd: "weird", untill: "until" });       // too close to other words to tell
+// Common mistakes that are rare words themselves, too close to several words, or too far from the right one.
+for (const p of ("alot:a lot wierd:weird untill:until calender:calendar wether:whether wheather:weather minuet:minute instal:install noone:no one " +
+  "ot:to hte:the hae:have ane:and sone:some fro:for aswell:as well infact:in fact eachother:each other thankyou:thank you incase:in case " +
+  "truely:truly probly:probably prolly:probably wensday:Wednesday wednesday:Wednesday nessecary:necessary neccesary:necessary lightening:lightning " +
+  "tommorow:tomorrow tommorrow:tomorrow tomorow:tomorrow begining:beginning beautifull:beautiful collegue:colleague concious:conscious " +
+  "curiousity:curiosity existance:existence foriegn:foreign grammer:grammar gaurd:guard happend:happened independant:independent " +
+  "maintainance:maintenance millenium:millennium noticable:noticeable occurence:occurrence persistant:persistent posession:possession " +
+  "priviledge:privilege pronounciation:pronunciation publically:publicly questionaire:questionnaire rythm:rhythm shedule:schedule " +
+  "suposed:supposed vaccum:vacuum monday:Monday tuesday:Tuesday thursday:Thursday friday:Friday saturday:Saturday sunday:Sunday " +
+  "january:January february:February april:April june:June july:July september:September october:October november:November december:December").split(/ (?=[a-z]+:)/)) {
+  const i = p.indexOf(":"); APOSTROPHE[p.slice(0, i)] = p.slice(i + 1);
+}
+// Two common words without the space between them: "ofthe", "canyou". Short words have to be very common ones.
+const SMALL = new Set("a i the to of in on at is it be we he my me do go so no if or as by an and you for can with this that was are not have will your".split(" "));
+function joined(w) {
+  let best = null, top = 0;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i), b = w.slice(i), fa = words.get(a) || 0, fb = words.get(b) || 0, ok = (x, f) => (x.length === 1 ? x === "a" || x === "i" : f >= (x.length < 4 ? 8.6 : 7.4));
+    if ((SMALL.has(a) || SMALL.has(b)) && ok(a, fa) && ok(b, fb) && Math.min(a.length, b.length) + w.length > 5 && fa + fb > top) { top = fa + fb; best = (a === "i" ? "I" : a) + " " + b; }
+  }
+  return best;
+}
 
 const clean = (w) => w.replace(/[\u2019\u02BC]/g, "'");
 const known = (w) => words.has(w) || words.has(w.replace(/'s?$/, "")) || (w.includes("'") && words.has(w.replace(/'/g, "")));
 
 // raw: the word as typed. start: it begins a sentence (a capital is normal there, elsewhere it is a name).
 // done: it is finished; otherwise the beginning of a longer word stays quiet. learned: words to leave alone.
-function suggest(raw, { start = false, done = true, learned = new Set() } = {}) {
+// Returns one word, two when it could well be either, or none.
+function choices(raw, { start = false, done = true, learned = new Set() } = {}) {
   load();
   raw = clean(raw);
   if (raw.length < 2 || raw.length > 24 || !/^[A-Za-z']+$/.test(raw)) return null;   // digits, @, dots, other alphabets
@@ -100,16 +123,25 @@ function suggest(raw, { start = false, done = true, learned = new Set() } = {}) 
   if (raw.slice(1) !== w.slice(1) || (first && !start)) return null;                 // names, iPhone, NASA
   if (learned.has(w)) return null;
   const shape = (s) => (s.startsWith("i'") ? "I" + s.slice(1) : first ? s[0].toUpperCase() + s.slice(1) : s);
-  if (Object.prototype.hasOwnProperty.call(APOSTROPHE, w)) return shape(APOSTROPHE[w]);
-  if (w.length < 3 || w.includes("'") || known(w) || (!done && isPrefix(w))) return null;
+  if (Object.prototype.hasOwnProperty.call(APOSTROPHE, w)) return [shape(APOSTROPHE[w])];
+  if (w.length < 3 || w.includes("'")) return null;
+  const own = known(w) ? words.get(w) || 9 : 0;                                      // a rare word may still be a slip of a very common one
+  if (own > 6.2) return null;
   const rank = (m) => [...m].map(([c, k]) => [c, words.get(c) - 2.2 * k, k]).sort((x, y) => y[1] - x[1]);
   let list = rank(oneSlip(w)), max = 1.9;
-  if (!list.length && w.length >= 7) { list = rank(twoSlips(w)); max = 2.4; }
-  if (!list.length || list[0][2] > max) return null;
-  const lead = list.length > 1 ? list[0][1] - list[1][1] : 9;
-  if (lead < (w.length <= 3 ? 1.6 : w.length === 4 ? 1.2 : 0.8)) return null;         // two likely words: don't guess
-  if (list[0][1] < (w.length <= 4 ? 5 : 3)) return null;                              // only a rare word fits
-  return shape(list[0][0]);
+  if (!own && w.length >= 6 && (!list.length || list[0][1] < 4)) { const two = rank(twoSlips(w)); if (two.length) { list = two; max = 2.4; } }
+  const best = list[0], f = best ? words.get(best[0]) : 0;
+  if (own && !(best && best[2] <= 1 && f >= 8 && f - own >= (w.length < 5 ? 3 : 2.2))) return null;
+  // not finished yet: quiet, unless what it could become is far rarer than what it is close to
+  const longer = done ? 0 : prefixOf(w); if (longer && (!best || best[2] > 1 || f < longer + 2.5)) return null;
+  const lead = !best ? 0 : list.length > 1 ? best[1] - list[1][1] : 9;
+  const good = best && best[2] <= max && best[1] >= (w.length <= 4 ? 5 : 3) && lead >= (w.length <= 3 ? 1 : w.length === 4 ? 0.7 : 0.45);
+  if (good) return [shape(best[0])];
+  if (own) return null;
+  const two = joined(w); if (two) return [shape(two)];
+  const both = list.slice(0, 2).filter(([c, , k]) => k <= max && words.get(c) >= 6.5);
+  return both.length === 2 && both[1][1] > both[0][1] - 1.5 ? both.map(([c]) => shape(c)) : null;
 }
+const suggest = (raw, o) => { const c = choices(raw, o); return c && c.length === 1 ? c[0] : null; };
 const isKnown = (raw) => { load(); return known(clean(raw).toLowerCase()); };
-module.exports = { load, suggest, isKnown, words, offered, near };
+module.exports = { load, choices, suggest, isKnown, words, offered, near };

@@ -5,6 +5,7 @@
 - **CH+ / CH− are mouse buttons** in full screen: press to click, hold and slide to drag. They can be swapped or set back to
   scrolling in the settings.
 - **Better spelling suggestions:** more everyday slips, joined words ("ofthe"), and two buttons when it could be either word.
+- The small panel's *Type* button is now called *Type / full screen* (1.12.2).
 - Fixed: the space after a tapped suggestion disappeared when typing went on.
 
 ## 1.11

@@ -22,7 +22,8 @@ Everything else, how it works and its limits: **[docs/DETAILS.md](docs/DETAILS.m
 
 ## You need
 
-- A **Remote 3** with firmware 2.14 or newer (HOME opens the keyboard from 2.15).
+- A **Remote 3** with **beta firmware 2.14 or newer**. The trackpad is a web view, and those are only in the beta updates
+  so far. HOME opens the keyboard from 2.15.
 - A PC paired with the remote over **Bluetooth**: on the remote, Settings → Bluetooth → add a device profile, then
   pair it from the PC. Developed and tested on Windows 11. Macs get their own shortcuts, but like other systems that
   accept a Bluetooth keyboard and mouse they are untested: reports are welcome.

@@ -245,3 +245,8 @@ test("labels only use characters the remote's font has, and fit their buttons", 
   await p.setViewportSize({ width: 480, height: 800 }); await check(); await p.locator("#gear").click(); await check(); await p.locator(".set", { hasText: "Shortcuts" }).getByText("Mac", { exact: true }).click(); await sleep(150); await check();
   await p.getByText("Change\u2026").click(); await check();
 }));
+test("the small panel says what its last button opens", () => withPage(async (p) => {
+  await p.setViewportSize({ width: 440, height: 520 }); assert.equal(await p.innerText("#typeBtn"), "Type / full screen");
+  assert.ok(await p.evaluate(() => { const b = document.getElementById("typeBtn"); return b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight; }), "fits");
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/panel.png" });
+}, { path: "/" }));

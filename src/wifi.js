@@ -87,6 +87,7 @@ function link({ key, log, changed }) {
         const w = c.wait.shift(); if (w) w(s === "1" ? "ok" : "blocked"); return true;
       });
       sock.on("data", (d) => { if (!feed(d)) drop(c, "not understood"); });
+      sock.on("end", () => sock.destroy());                      // http leaves its sockets half open
       sock.on("close", () => { met(); drop(c); });
     },
     // Heard from lately: after the remote has slept, an old connection may only look alive.

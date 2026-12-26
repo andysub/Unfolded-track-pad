@@ -17,7 +17,7 @@ try {
   $p = Helper @('-Key', $key); for ($i = 0; $i -lt 40 -and (Ask 'on') -ne 'true'; $i++) { Start-Sleep -Milliseconds 500 }
   Check ((Ask 'on') -eq 'true') 'with the key it connects'
   $f = New-Object Windows.Forms.Form; $f.TopMost = $true; $f.StartPosition = 'Manual'; $f.Location = New-Object Drawing.Point 200, 200; $f.Size = New-Object Drawing.Size 500, 300
-  $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.Dock = 'Fill'; $t.ShortcutsEnabled = $true; $f.Controls.Add($t); $script:clicks = 0; $script:rights = 0; $script:wheel = 0
+  $t = New-Object Windows.Forms.RichTextBox; $t.Dock = 'Fill'; $t.ShortcutsEnabled = $true; $f.Controls.Add($t); $script:clicks = 0; $script:rights = 0; $script:wheel = 0
   $t.ContextMenuStrip = New-Object Windows.Forms.ContextMenuStrip; $t.add_MouseDown({ if ($_.Button -eq 'Left') { $script:clicks++ } else { $script:rights++ } }); $t.add_MouseWheel({ $script:wheel += $_.Delta })
   $f.Show(); Pump 500; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 400, 330; Pump 200
   $r = Do2 'c 1'; Check ($r -eq 'ok' -and $clicks -eq 1) "a click lands ($r, $clicks)"

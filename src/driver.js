@@ -36,9 +36,9 @@ function loadCfg() {
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
   // A separate, low-privilege token for the optional PC helper: it can report the PC's focused
   // control, learn when to hold the left button for a drag, and read the log (/log), never type or open anything.
+  if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
   // The key for the Wi-Fi way to the PC, which can move the pointer and type. Shown in the setup only, never sent or logged.
   if (!/^[0-9a-f]{32}$/.test(cfg.wifi_key || "")) { cfg.wifi_key = crypto.randomBytes(16).toString("hex"); saveCfg(); }
-  if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
 }
 function saveCfg() {
   try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) { LOG("save failed", e.message); }
@@ -96,7 +96,9 @@ async function createApiKey(pin) {
 
 // The entity also says whether the PC is really connected; firmware that doesn't report it counts as connected.
 let pcConnected = true;
+const noBluetooth = () => cfg.bt_entity === "none";                  // set up for Wi-Fi only
 async function checkAccess() {
+  if (noBluetooth()) { pcConnected = false; return null; }
   const r = await core("GET", "/entities/" + encodeURIComponent(cfg.bt_entity));
   if (r.status === 200) { pcConnected = r.json?.attributes?.connected !== false; return r.json; }
   const err = new Error(r.status === 401 || r.status === 403 ? "API key not accepted" : "BT entity " + r.status);
@@ -104,7 +106,7 @@ async function checkAccess() {
 }
 
 async function refreshStatus() {
-  try { await checkAccess(); setStatus(pcConnected || viaWifi() ? "ready" : "error: pc"); }
+  try { await checkAccess(); setStatus(pcConnected || viaWifi() ? "ready" : noBluetooth() ? "error: wifi" : cfg.opt.link === "wifi" ? "error: both" : "error: pc"); }
   catch (e) { if (viaWifi()) return setStatus("ready"); setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message); }
 }
 // While a page is open, keep an eye on the Bluetooth connection: every 5 s, and every second while it's
@@ -117,7 +119,7 @@ setInterval(() => {
 
 // ---------------------------------------------------------------- Wi-Fi to the PC helper
 const wifi = wifiLink.link({ key: () => cfg.wifi_key, log: (s) => evlog(s), changed: () => { toPages(linkMsg()); if (clients.size) refreshStatus(); } });
-const viaWifi = () => cfg.opt.link === "wifi" && wifi.on();
+const viaWifi = () => (cfg.opt.link === "wifi" || noBluetooth()) && wifi.on();
 const linkMsg = () => ({ t: "link", on: viaWifi() });
 let linkShown = false; setInterval(() => { if (viaWifi() !== linkShown) { linkShown = !linkShown; toPages(linkMsg()); } }, 1000).unref();
 // What happened to each command since the last line in the log.
@@ -195,7 +197,10 @@ const hid = {
     for (const c of command.cmds) await this.bluetooth(c);
   },
   async bluetooth(command) {
-    if ((command.match(/L(CTRL|ALT|GUI|SHIFT)/g) || []).length > 1) return;          // the remote's Bluetooth takes one at a time
+    if (noBluetooth() || (viaWifi() && !pcConnected)) {                       // Windows refused it over Wi-Fi, and there is no other way
+      if (!viaWifi()) throw new Error("wifi");
+      if (Date.now() - (this.told || 0) > 2000) { this.told = Date.now(); toPages({ t: "blocked" }); } return;
+    }
     const r = await core("PUT", "/entities/" + encodeURIComponent(cfg.bt_entity) + "/command",
       { body: { cmd_id: "remote.send_cmd", params: { command } } });
     if (r.status >= 300) throw Object.assign(new Error("HID " + r.status + " " + (r.json?.message || "")), { status: r.status });
@@ -398,7 +403,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
     else if (m.t === "set") setOption(m.k, m.v);
     else if (m.t === "defaults") {                              // not the layout: that has to match the computer
-      cfg.opt = options.read({ system: cfg.opt.system }); cfg.speed = 3; saveCfg(); evlog("settings back to the defaults");
+      cfg.opt = options.read({ system: cfg.opt.system, link: cfg.opt.link }); cfg.speed = 3; saveCfg(); evlog("settings back to the defaults");
       toPages(optState()); toPages({ t: "speed", v: cfg.speed });
     }
     else if (m.t === "open_kb") openKeyboard();
@@ -792,19 +797,22 @@ const COUNTRY = { GB: "uk", IE: "uk", DE: "de", AT: "de", CH: "ch", FR: "fr", ES
 async function guessLayout() {
   try { const r = await core("GET", "/cfg/localization"); return COUNTRY[String((r.json || {}).country_code).toUpperCase()] || "us"; } catch (_) { return "us"; }
 }
-async function choosePc() {
-  const pcs = await bluetoothPcs();
-  if (pcs && !pcs.length) {
+async function choosePc(only) {
+  const pcs = await bluetoothPcs(), without = pcs && !pcs.length && (only || (noBluetooth() && !fresh));
+  if (pcs && !pcs.length && !without) {
     step = "pair";
     return new uc.RequestUserInput({ en: "Pair your computer first" }, [{ id: "pair", label: { en: "No computer is paired yet" }, field: text(
-      "1. On the remote, open Settings, then Bluetooth, and add a device profile.\n2. On the computer, open the Bluetooth settings, add a device and pick the remote.\n\n" +
-      "Then continue here: the computer will be in the list.") }]);
+      "1. In another tab, open this web configurator, go to Remotes and click the plus under Bluetooth. Give it a name, keep the Default profile and click Start pairing.\n" +
+      "2. On the computer, open the Bluetooth settings, add a device and pick the name shown by the remote.\n3. The computer shows a PIN: enter it where the remote asks for it.\n\n" +
+      "Then continue here: the computer will be in the list. More help: the README, under Pair the PC over Bluetooth.") },
+    { id: "how", label: { en: "Continue" }, field: list("paired", [["paired", "The computer is paired"], ["wifi", "Without Bluetooth: only Wi-Fi, for a Windows PC with the helper"]]) }]);
   }
   if (fresh) cfg.layout = await guessLayout();
   step = "choose";
   const pick = pcs && (pcs.find((p) => p.id === cfg.bt_entity && (p.connected || !fresh)) || pcs.find((p) => p.connected) || pcs[0]);
   return new uc.RequestUserInput({ en: "Your computer" }, [
-    pcs ? { id: "bt_entity", label: { en: "Computer" }, field: list(pick.id, pcs.map((p) => [p.id, p.name + (p.connected ? " (connected)" : " (not connected now)")])) }
+    without ? { id: "bt_entity", label: { en: "Computer" }, field: list("none", [["none", "A Windows PC over Wi-Fi, without Bluetooth"]]) }
+      : pcs ? { id: "bt_entity", label: { en: "Computer" }, field: list(pick.id, pcs.map((p) => [p.id, p.name + (p.connected ? " (connected)" : " (not connected now)")])) }
       : { id: "bt_entity", label: { en: "Bluetooth profile entity" }, field: { text: { value: cfg.bt_entity } } },
     { id: "system", label: { en: "It runs" }, field: list(cfg.opt.system, [["windows", "Windows, or another system with Ctrl shortcuts"], ["mac", "macOS"]]) },
     { id: "layout", label: { en: "Keyboard layout chosen on the computer" }, field: list(cfg.layout, Object.entries(LAYOUT_NAMES)) },
@@ -817,7 +825,7 @@ function lastScreen() {
     { id: "next", label: { en: "What to do next" }, field: text(
       "1. Add the entities PC Trackpad and PC Keyboard on the next screen.\n2. Put a web view widget of PC Trackpad on a page of your activity.\n" +
       "3. Add a button that runs webview.open on PC Keyboard: that is the full screen, with typing and the settings (the last button at the top).") },
-    ...(mac ? [] : [{ id: "helper", label: { en: "Optional: the Windows helper, for dragging and one-tap typing" }, field: text(
+    ...(mac ? [] : [{ id: "helper", label: { en: noBluetooth() ? "Now install the Windows helper, and allow Wi-Fi when it asks" : "Optional: the Windows helper, for dragging, one-tap typing and Wi-Fi" }, field: text(
       "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this code:\n\n" +
       cfg.agent_token + "-" + cfg.wifi_key + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It never reads what you type. " +
       "If you allow it on the PC, it also moves the pointer and types for you, over Wi-Fi instead of Bluetooth. The code is the key to that and to this integration's log, so keep it to yourself.") }]),
@@ -838,11 +846,11 @@ async function setupHandler(msg) {
     if (!(msg instanceof uc.UserDataResponse)) { step = null; return new uc.SetupError(); }
     const v = msg.inputValues || {};
     if (step === "pin") return await usePin(String(v.pin || "").trim());
-    if (step === "pair") return await choosePc();
+    if (step === "pair") return await choosePc(v.how === "wifi");
     if (step === "choose") {
       const ent = String(v.bt_entity || "").trim(); if (ent) cfg.bt_entity = ent;
       if (Object.prototype.hasOwnProperty.call(LAYOUTS, v.layout)) cfg.layout = v.layout;
-      cfg.opt = options.change(cfg.opt, "system", v.system) || cfg.opt; saveCfg(); fresh = false;
+      cfg.opt = options.change(cfg.opt, "system", noBluetooth() ? "windows" : v.system) || cfg.opt; if (noBluetooth()) cfg.opt.link = "wifi"; saveCfg(); fresh = false;
       driver.clearAvailableEntities(); addEntities(); refreshStatus();
       toPages(layoutMsg()); toPages(optState()); spell.tell();
       return lastScreen();

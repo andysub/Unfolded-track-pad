@@ -34,14 +34,15 @@ test("Bluetooth stays the default, and takes over where Wi-Fi can't", run({}, as
   ws.say({ t: "m", dx: 5, dy: 0 }); ws.say({ t: "txt", s: "a\u00c9" }); assert.deepEqual(await app.take(), ["MOUSE_X_5", "KEY_A"]); assert.equal(ws.last("skipped").n, 1);
   ws.say({ t: "set", k: "link", v: "wifi" }); await sleep(100); assert.equal(ws.last("link").on, true);
   pc.refuse = true; ws.say({ t: "a", n: "ESC" }); ws.say({ t: "txt", s: "b" }); ws.say({ t: "combo", mod: "CTRL+SHIFT", k: "t" });
-  assert.deepEqual(await app.take(), ["KEY_ESC", "KEY_B"]); pc.refuse = false;
-  app.pc.connected = false; ws.say({ t: "m", dx: 1, dy: 1 }); assert.deepEqual(await pc.take(), ["m 1 1"]); await sleep(5500); assert.equal(ws.last("status").s, "ready"); app.pc.connected = true;
-  pc.silent = true; ws.say({ t: "a", n: "TAB" }); await sleep(700); assert.equal(ws.last("link").on, false); assert.deepEqual(await app.take(50), [], "not sent twice");
+  assert.deepEqual(await app.take(), ["KEY_ESC", "KEY_B", "LCTRL+LSHIFT+KEY_T"]); pc.refuse = false;
+  app.pc.connected = false; ws.say({ t: "m", dx: 1, dy: 1 }); assert.deepEqual(await pc.take(), ["m 1 1"]); await sleep(5500); assert.equal(ws.last("status").s, "ready");
+  pc.refuse = true; ws.say({ t: "a", n: "ESC" }); await sleep(150); assert.ok(ws.last("blocked"), "says that it went nowhere"); assert.deepEqual(await app.take(50), []); assert.equal(ws.last("status").s, "ready"); pc.refuse = false; app.pc.connected = true; await sleep(5500);
+  pc.silent = true; ws.say({ t: "a", n: "TAB" }); await sleep(900); assert.equal(ws.last("link").on, false); assert.deepEqual(await app.take(50), [], "not sent twice");
   ws.say({ t: "a", n: "ENTER" }); assert.deepEqual(await app.take(), ["KEY_RETURN"]);
   const next = await wifiPc(); assert.equal(ws.last("link").on, true); ws.say({ t: "a", n: "ENTER" }); assert.deepEqual(await next.take(), ["k 1c"]); next.sock.destroy(); ws.close();
 }));
 test("only a helper with the key gets in; a changed message ends the connection", run(WI, async (app) => {
-  const bad = await wifiPc({ key: "ff".repeat(16) }); assert.equal(bad.closed, true); const ws = await page(); assert.equal(ws.last("link").on, false); assert.match((await get("/log")).body, /another key was refused/);
+  const bad = await wifiPc({ key: "ff".repeat(16) }); assert.equal(bad.closed, true); const ws = await page(); assert.equal(ws.last("link").on, false); const again = await wifiPc({ key: "ff".repeat(16) }); assert.equal(again.closed, true); assert.equal((await get("/log")).body.match(/another key was refused/g).length, 1, "said once");
   const pc = await wifiPc(); assert.equal(ws.last("link").on, true); pc.sock.write(Buffer.concat([Buffer.from([0, 48]), Buffer.alloc(48)])); await sleep(150); assert.equal(pc.closed, true); assert.equal(ws.last("link").on, false);
   const two = [await wifiPc(), await wifiPc()]; assert.equal(two[0].closed, true); assert.equal(two[1].closed, false); ws.say({ t: "a", n: "ESC" }); assert.deepEqual(await two[1].take(), ["k 1"]);
   // connections that never prove anything don't stay
@@ -52,3 +53,11 @@ test("the key is in the setup's code, not in the token sensor or the log", run({
   const saved = JSON.parse(require("fs").readFileSync(app.dir + "/pc_trackpad.json", "utf8")); assert.match(saved.wifi_key, /^[0-9a-f]{32}$/);
   assert.ok(!app.output().includes(saved.wifi_key)); assert.ok(!(await get("/log")).body.includes(saved.wifi_key));
 }));
+test("a pause of the integration itself is not taken for a lost PC", async () => {
+  const { link } = require("../src/wifi"), http = require("http"), logs = [], l = link({ key: () => WIFI, log: (s) => logs.push(s), changed() {} }), s = http.createServer();
+  s.on("upgrade", (q, sock) => l.upgrade(q, sock)); await new Promise((r) => s.listen(PORT, "127.0.0.1", r));
+  // the other end in a process of its own, so that it answers while this one is busy
+  const { spawn } = require("child_process"), pc = spawn(process.execPath, ["-e", "require('./test/helpers').wifiPc()"], { cwd: require("path").join(__dirname, "..") });
+  for (let i = 0; i < 50 && !l.on(); i++) await sleep(100); assert.ok(l.on()); const r = l.send("m 1 1"); await new Promise((f) => setImmediate(f)); const t = Date.now(); while (Date.now() - t < 650);
+  assert.equal(await r, "ok"); assert.deepEqual(logs, ["Wi-Fi: PC connected"]); pc.kill(); await sleep(200); assert.equal(l.on(), false); s.closeAllConnections(); s.close();
+});

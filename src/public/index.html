@@ -206,7 +206,7 @@
     const ok = s === "ready", err = s.startsWith("error");
     stxt.textContent = ok ? (wifi ? "PC ready \u2022 Wi-Fi" : "PC ready") : s === "idle" ? "Reconnecting…" :
       s === "error: key" ? "API key not accepted – re-run the integration setup" :
-      s === "error: pc" ? "PC not connected over Bluetooth" :
+      s === "error: pc" ? "PC not connected over Bluetooth" : s === "error: wifi" ? "PC not connected over Wi-Fi" : s === "error: both" ? "PC not connected over Wi-Fi or Bluetooth" :
       err ? "PC not reachable – is Bluetooth connected?" : s;
     dot.className = ok ? "ok" : err ? "err" : "wait";
     link(ok, err);
@@ -227,6 +227,7 @@
       else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; if (!settings.hidden) showSettings(); }
       else if (m.t === "options") setOptions(m);
       else if (m.t === "link") { wifi = m.on; if (stxt.textContent.startsWith("PC ready")) stxt.textContent = wifi ? "PC ready \u2022 Wi-Fi" : "PC ready"; if (!settings.hidden) showSettings(); }
+      else if (m.t === "blocked") { cue("Not possible here over Wi-Fi", "bad", 2000); note.textContent = "Windows blocks this over Wi-Fi"; side.show(); }
       else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
@@ -881,9 +882,9 @@
       let best = null, d = 1e9; for (const q of keys) { if (q === k || !/^[a-z]$/.test(q.does.c || "")) continue; const n = dist(q, x, y); if (n < d) { d = n; best = q; } }
       return best && d < 26 ? best.does.c : " ";
     }
-    // Ctrl, Alt and Win: over Wi-Fi several together, and with Shift; Bluetooth takes one
-    const mods = () => (mod ? mod.split("+") : []), held = () => [...mods(), ...(shift && (wifi || !mod) ? ["SHIFT"] : [])].join("+");
-    function toggleMod(m) { const l = mods(); mod = (l.includes(m) ? l.filter((x) => x !== m) : wifi ? [...l, m] : [m]).join("+") || null; paint(); }
+    // Ctrl, Alt, Win and Shift, also several together, for the next key
+    const mods = () => (mod ? mod.split("+") : []), held = () => [...mods(), ...(shift ? ["SHIFT"] : [])].join("+");
+    function toggleMod(m) { const l = mods(); mod = (l.includes(m) ? l.filter((x) => x !== m) : [...l, m]).join("+") || null; paint(); }
     function unshift() { if (shift === 1) { shift = 0; paint(); } }
     function type(c, aim) {
       if (mod) { ignore(); send({ t: "combo", mod: held(), k: c }); mod = null; unshift(); paint(); act0(); return; }
@@ -892,7 +893,7 @@
       put(before + s); typed(before); unshift();
     }
     function back() {
-      tally3.back++; if (mod) { send({ t: "combo", mod: held(), k: "BACKSPACE" }); mod = null; paint(); act0(); return; }
+      tally3.back++; if (mod) { send({ t: "combo", mod: held(), k: "BACKSPACE" }); mod = null; unshift(); paint(); act0(); return; }
       if (!prev) { send({ t: "a", n: "BACKSPACE" }); return; }
       const before = prev; tally2.keys++; put(Array.from(before).slice(0, -1).join("")); typed(before);
     }

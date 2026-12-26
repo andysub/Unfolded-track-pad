@@ -1,7 +1,7 @@
 # PC Trackpad for the Unfolded Circle Remote 3
 
 Turns the Remote 3's touchscreen into a **trackpad and keyboard for your PC**, over the remote's own Bluetooth.
-Nothing to install on the PC; an optional Windows helper adds dragging and one-tap typing.
+Nothing to install on the PC; an optional Windows helper adds dragging, one-tap typing and [Wi-Fi as an alternative](#bluetooth-or-wi-fi).
 
 [![Demo: moving the pointer, right-click, dragging a window, scrolling, typing with a spelling suggestion, and the settings](docs/demo.webp)](docs/demo.mp4)
 
@@ -31,16 +31,41 @@ Everything else, how it works and its limits: **[docs/DETAILS.md](docs/DETAILS.m
 
 - A **Remote 3** with **beta firmware 2.14 or newer**. The trackpad is a web view, and those are only in the beta updates
   so far. HOME opens the keyboard from 2.15.
-- A PC paired with the remote over **Bluetooth**: on the remote, Settings → Bluetooth → add a device profile, then
-  pair it from the PC. Developed and tested on Windows 11. Macs get their own shortcuts, but like other systems that
-  accept a Bluetooth keyboard and mouse they are untested: reports are welcome.
+- A PC paired with the remote over **Bluetooth**: [how to pair it](#pair-the-pc-over-bluetooth). Or a Windows PC with the
+  helper, over [Wi-Fi](#bluetooth-or-wi-fi).
+- Developed and tested on Windows 11. Macs get their own shortcuts, but like other systems that accept a Bluetooth
+  keyboard and mouse they are untested: reports are welcome.
+
+## Pair the PC over Bluetooth
+
+Do this first. The remote acts as a Bluetooth keyboard and mouse, so the **PC** connects to the **remote**, and you start in the
+web configurator, not on the remote's screen. Your PC needs Bluetooth Low Energy (4.0 or newer).
+
+1. In the remote's **web configurator**, open **Remotes** and click the **plus** under **Bluetooth**.
+2. Give it a name, such as the PC's. Leave the device profile on **Default**: that one has all commands.
+3. Click **Start pairing**, and note the *Advertisement name* it shows. Carry on within a minute or so, or it times out.
+4. On Windows: **Settings → Bluetooth & devices → Add device → Bluetooth**, and pick that name.
+5. Windows shows a **PIN**. Enter it where the remote asks for it and click **Confirm**. It takes a few seconds.
+6. The PC should now show as connected. The setup below then has it in its list.
+
+**If it doesn't work:**
+
+- Try once more; the first attempt often fails. If not, switch Bluetooth on the PC off and on, or restart the PC.
+- Remove a half-finished pairing on **both** sides before trying again: in Windows (*Remove device*) and in the web configurator.
+- The remote only pairs with **one** device unless you allow more: web configurator, **Settings → Development → Preview
+  features**, then restart the remote.
+- Some PCs never show a PIN. The same page has an option to pair without one (*just works*).
+- Some Bluetooth adapters can't do it: other users got it going with another adapter, or by removing an older remote.
+  If yours is one of them, use Wi-Fi instead.
+
+Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/hc/en-us/articles/14695799302940-How-to-pair-with-a-Bluetooth-LE-device).
 
 ## Install
 
 1. Download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases).
 2. In the web configurator: **Integrations → Add new / Install custom**, and upload it.
 3. Run the setup. Enter the web configurator PIN ([why?](#security)), then pick your computer, Windows or Mac, and the
-   keyboard layout from the lists. If nothing is paired yet, it tells you how. To change these later, run the setup
+   keyboard layout from the lists. If nothing is paired yet, it tells you how, or lets you go on with Wi-Fi only. To change these later, run the setup
    again and leave the PIN empty.
 4. Add the entities **PC Trackpad** and **PC Keyboard** (full screen, with typing). *PC Scroll* is for the touch slider.
 5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button with `webview.open` on
@@ -64,6 +89,32 @@ will do, and a **type bar that appears** when you click into a text field.
 Windows may warn about it, because the scripts aren't signed. They are plain text, so you can read them first.
 Open `Install.cmd` again to update (it keeps your settings) and `Uninstall.cmd` to remove it.
 `Install.cmd -NoDrag` leaves dragging out, `Install.cmd -NoRing` the ring.
+
+## Bluetooth or Wi-Fi?
+
+Bluetooth is the default. With the helper on a Windows PC you can switch to Wi-Fi: *Settings → Connection* on the remote.
+
+| | Bluetooth | Wi-Fi |
+|---|---|---|
+| On the PC | Nothing to install | The helper has to run, and you have to allow it |
+| Works with | Anything that takes a Bluetooth keyboard and mouse | Windows only |
+| Setting it up | Pairing, which can be fiddly | No pairing: paste one code |
+| Sign-in screen, admin prompts, programs run as administrator | Yes | No, Windows blocks it |
+| Characters | Those of your keyboard layout, which has to be set right | Any, including É and emoji, whatever the layout (a few programs, such as games and virtual machines, may ignore them) |
+| Depends on | The PC being in Bluetooth range | Your home network: remote and PC on the same one, with good Wi-Fi |
+| After the remote slept | A few seconds to reconnect | Usually quicker, once the remote's Wi-Fi is up |
+| Privacy | Bluetooth's own encryption | Encrypted by the integration, no open port on the PC |
+| What you trust | The remote's Bluetooth | A helper that may move the pointer and type on your PC |
+
+**Which one?** Start with Bluetooth: it works everywhere and needs nothing on the PC. Choose Wi-Fi if pairing won't work or keeps
+dropping, or if you type characters your layout doesn't have.
+
+**Best is both:** pair Bluetooth and choose Wi-Fi. Whatever Wi-Fi can't do, or when it drops, then goes over Bluetooth by itself.
+A key pressed in the very moment Wi-Fi drops can get lost.
+
+To switch it on: install the current helper, paste the code from the end of the integration's setup, answer **y** to Wi-Fi, then
+choose it on the remote. The status shows *PC ready • Wi-Fi*. No Bluetooth at all? Choose that in the setup, where it says no
+computer is paired.
 
 ## Security
 

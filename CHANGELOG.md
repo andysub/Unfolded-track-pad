@@ -2,9 +2,12 @@
 
 ## 1.15
 
-- **Wi-Fi instead of Bluetooth**, if you want (Settings > Connection > Wi-Fi): needs the new Windows helper and your yes when
-  installing it. Types any character whatever the keyboard layout, and Ctrl + Shift shortcuts work on the sideways keyboard.
-  Encrypted, nothing listens on the PC. Bluetooth stays the default and takes over whenever Wi-Fi can't.
+- **Wi-Fi as an alternative to Bluetooth** for Windows PCs (Settings > Connection): needs the new helper and your yes when
+  installing it. Types any character whatever the keyboard layout, and works without pairing. Encrypted, no open port on the PC.
+  Bluetooth stays the default and takes over whenever Wi-Fi can't. The README [compares them](README.md#bluetooth-or-wi-fi).
+- The setup can be finished without a Bluetooth pairing, for Wi-Fi only.
+- **Ctrl, Alt, Win and Shift together** on the sideways keyboard, such as Ctrl + Shift + T.
+- The README and the setup explain the [Bluetooth pairing](README.md#pair-the-pc-over-bluetooth) step by step.
 
 ## 1.14
 

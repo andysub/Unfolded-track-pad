@@ -157,7 +157,7 @@ namespace PcTrackpad {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
     [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr d);
-    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr t);
@@ -202,7 +202,7 @@ namespace PcTrackpad {
     static void Talk(string host, int port, byte[] key) {
       using (var tcp = new TcpClient()) {
         var wait = tcp.BeginConnect(host, port, null, null); if (!wait.AsyncWaitHandle.WaitOne(3000)) return; tcp.EndConnect(wait);
-        tcp.NoDelay = true; tcp.ReceiveTimeout = 9000; tcp.SendTimeout = 3000; var s = tcp.GetStream();
+        tcp.NoDelay = true; tcp.ReceiveTimeout = 14000; tcp.SendTimeout = 3000; var s = tcp.GetStream();
         var nonce = new byte[16]; using (var r = RandomNumberGenerator.Create()) r.GetBytes(nonce);
         string cn = BitConverter.ToString(nonce).Replace("-", "").ToLowerInvariant();
         var hello = Encoding.ASCII.GetBytes("GET /pc HTTP/1.1\r\nHost: " + host + "\r\nConnection: Upgrade\r\nUpgrade: pc-trackpad\r\nX-Nonce: " + cn + "\r\n\r\n"); s.Write(hello, 0, hello.Length);
@@ -252,7 +252,7 @@ namespace PcTrackpad {
       if (window == IntPtr.Zero) return false;
       if (window == seen && DateTime.UtcNow < until) return above;
       uint pid; GetWindowThreadProcessId(window, out pid); IntPtr h = OpenProcess(0x1000, false, pid);
-      above = h != IntPtr.Zero && Level(h, true) > own; seen = window; until = DateTime.UtcNow.AddSeconds(1); return above;
+      above = h != IntPtr.Zero ? Level(h, true) > own : Marshal.GetLastWin32Error() == 5; seen = window; until = DateTime.UtcNow.AddSeconds(1); return above;
     }
     static int Level(IntPtr process, bool close) {
       IntPtr t; int level = int.MaxValue, need;                                                 // may not even be asked: more rights

@@ -7,7 +7,7 @@
 // "u UTF-16 units" or "p" (are you there). Back: "1" done, "0" Windows doesn't let the helper do it here.
 const crypto = require("crypto");
 const hmac = (k, ...d) => { const h = crypto.createHmac("sha256", k); for (const x of d) h.update(x); return h.digest(); };
-const LIMIT = 8192, ANSWER = 500, QUIET = 6500, PING = 2500;
+const LIMIT = 8192, ANSWER = 500, GRACE = 200, QUIET = 9000, PING = 4500;
 
 // one direction of one connection
 function lane(key, cn, sn, name) {
@@ -58,11 +58,13 @@ const text = (s) => "u " + Array.from({ length: s.length }, (_, i) => s.charCode
 
 // key() gives the key, log() writes a line, changed() is called when the PC comes or goes.
 function link({ key, log, changed }) {
-  let pc = null, waiting = 0;
+  let pc = null, waiting = 0, refused = false;
   function drop(c, why) { c.sock.destroy(); if (pc !== c) return; pc = null; for (const w of c.wait.splice(0)) w("lost"); log("Wi-Fi: PC gone" + (why ? " (" + why + ")" : "")); changed(); }
   function ask(c, what) {
     return new Promise((resolve) => {
-      const done = (r) => { clearTimeout(t); resolve(r); }, t = setTimeout(() => drop(c, "no answer"), ANSWER);
+      // Loading the word list stops everything for half a second: the answer may be here, only unread. Hence the second look.
+      let t = setTimeout(() => { t = setTimeout(() => drop(c, "no answer"), GRACE); }, ANSWER);
+      const done = (r) => { clearTimeout(t); resolve(r); };
       c.wait.push(done); c.sock.write(c.out.seal(what));
     });
   }
@@ -77,11 +79,11 @@ function link({ key, log, changed }) {
       sock.setNoDelay(true); sock.setTimeout(0);
       sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: pc-trackpad\r\nConnection: Upgrade\r\nX-Nonce: " + sn + "\r\n\r\n");
       const feed = frames((f) => {
-        const s = into.open(f); if (s === null) { log(known ? "Wi-Fi: a broken message, connection closed" : "Wi-Fi: a helper with another key was refused"); return false; }
+        const s = into.open(f); if (s === null) { if (known) log("Wi-Fi: a broken message, connection closed"); else if (!refused) { refused = true; log("Wi-Fi: a helper with another key was refused (it keeps trying: said once)"); } return false; }
         c.heard = Date.now();
         if (!known) {                                            // only the holder of the key gets here
           if (!s.startsWith("hello ")) return false;
-          met(); const old = pc; pc = c; if (old) { old.sock.destroy(); for (const w of old.wait.splice(0)) w("lost"); }
+          met(); refused = false; const old = pc; pc = c; if (old) { old.sock.destroy(); for (const w of old.wait.splice(0)) w("lost"); }
           log("Wi-Fi: PC connected"); changed(); return true;
         }
         const w = c.wait.shift(); if (w) w(s === "1" ? "ok" : "blocked"); return true;

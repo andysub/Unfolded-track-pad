@@ -108,7 +108,9 @@ if (-not $Quiet -and -not $known -and -not $NoDrag -and -not $PSBoundParameters.
 }
 
 # Typing for the remote is a bigger step than the rest, so it is only on after a yes.
-if ($PSBoundParameters.ContainsKey('Wifi')) { if (-not $Wifi) { $Key = '' } }
+if ($PSBoundParameters.ContainsKey('Wifi')) {
+  if (-not $Wifi) { $Key = '' } elseif (-not $Key) { Write-Host 'Wi-Fi needs the whole helper code from the end of the integration''s setup, so it stays off.' }
+}
 elseif ($newKey -and -not $old.Key) {
   if ($Quiet) { $Key = '' }
   else {

@@ -345,7 +345,7 @@ test("over Wi-Fi: Ctrl and Shift together, and it says so", () => withPage(async
   assert.equal(await p.locator("#stxt").textContent(), "PC ready \u2022 Wi-Fi");
   await p.key("BrowserHome"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("Shift"); await p.tap("T"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("t"); await p.tap("Shift"); await p.tap("Tab");
   assert.deepEqual(await pc.take(), ["k 1d 38 2a 14", "u 74", "k 2a f"]);
-  pc.sock.destroy(); await sleep(200); assert.equal(await p.locator("#stxt").textContent(), "PC ready"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("t"); assert.deepEqual(await app.take(), ["LALT+KEY_T"]); ws.close();
+  pc.sock.destroy(); await sleep(200); assert.equal(await p.locator("#stxt").textContent(), "PC ready"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("t"); assert.deepEqual(await app.take(), ["LCTRL+LALT+KEY_T"], "over Bluetooth as well"); ws.close();
 }));
 test("sideways keyboard: opens by itself after a click into a text field, if switched on", () => withPage(async (p, app) => {
   await sideways(p, app); const ws = await page("x"), open = () => p.locator("#side").isVisible(); let n = 0;

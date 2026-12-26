@@ -13,6 +13,7 @@ const uc = require("@unfoldedcircle/integration-api");
 const { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands } = require("./keymap");
 const speller = require("./suggest");
 const options = require("./options");
+const wifiLink = require("./wifi");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
@@ -35,6 +36,8 @@ function loadCfg() {
   if (!cfg.page_token) { cfg.page_token = crypto.randomBytes(18).toString("hex"); saveCfg(); }
   // A separate, low-privilege token for the optional PC helper: it can report the PC's focused
   // control, learn when to hold the left button for a drag, and read the log (/log), never type or open anything.
+  // The key for the Wi-Fi way to the PC, which can move the pointer and type. Shown in the setup only, never sent or logged.
+  if (!/^[0-9a-f]{32}$/.test(cfg.wifi_key || "")) { cfg.wifi_key = crypto.randomBytes(16).toString("hex"); saveCfg(); }
   if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
 }
 function saveCfg() {
@@ -101,8 +104,8 @@ async function checkAccess() {
 }
 
 async function refreshStatus() {
-  try { await checkAccess(); setStatus(pcConnected ? "ready" : "error: pc"); }
-  catch (e) { setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message); }
+  try { await checkAccess(); setStatus(pcConnected || viaWifi() ? "ready" : "error: pc"); }
+  catch (e) { if (viaWifi()) return setStatus("ready"); setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message); }
 }
 // While a page is open, keep an eye on the Bluetooth connection: every 5 s, and every second while it's
 // down, since the remote needs a few seconds to reconnect after standby.
@@ -111,6 +114,23 @@ setInterval(() => {
   statusTick++;
   if (clients.size && !hid.busy && (hid.status !== "ready" || statusTick % 5 === 0)) refreshStatus();
 }, 1000).unref();
+
+// ---------------------------------------------------------------- Wi-Fi to the PC helper
+const wifi = wifiLink.link({ key: () => cfg.wifi_key, log: (s) => evlog(s), changed: () => { toPages(linkMsg()); if (clients.size) refreshStatus(); } });
+const viaWifi = () => cfg.opt.link === "wifi" && wifi.on();
+const linkMsg = () => ({ t: "link", on: viaWifi() });
+let linkShown = false; setInterval(() => { if (viaWifi() !== linkShown) { linkShown = !linkShown; toPages(linkMsg()); } }, 1000).unref();
+// What happened to each command since the last line in the log.
+const none = () => ({ n: 0, ms: 0, max: 0, late: 0, blocked: 0, lost: 0 }); let air = none();
+async function overWifi(what) {
+  hid.moved = Date.now(); const t0 = performance.now(), r = await wifi.send(what), ms = performance.now() - t0;
+  if (r === "ok") { air.n++; air.ms += ms; air.max = Math.max(air.max, ms); if (ms > 30) air.late++; } else air[r]++;
+  return r;
+}
+function logAir() {
+  const a = air; air = none(); if (!(a.n + a.blocked + a.lost)) return;
+  evlog(`Wi-Fi: ${a.n} sent, ${a.n ? (a.ms / a.n).toFixed(1) : 0} ms on average until the PC has done it, slowest ${Math.round(a.max)} ms, ${a.late} over 30 ms, ${a.blocked} left to Bluetooth, ${a.lost} lost`);
+}
 
 // ---------------------------------------------------------------- Bluetooth HID sender
 // Pointer movement is accumulated and sent one request at a time, so a slow request never
@@ -154,13 +174,28 @@ const hid = {
         return this.sendMove(dx, dy);
       }
     } else { if (dx) await this.send(`MOUSE_X_${dx}`); if (dy) await this.send(`MOUSE_Y_${dy}`); }
-    this.moved = Date.now(); this.moves++; this.moveMs += Date.now() - t0;
+    this.moved = Date.now(); if (this.sentBy === "Bluetooth") { this.moves++; this.moveMs += Date.now() - t0; }
   },
   logMoves() {
+    logAir();
     if (this.moves > 20) evlog("movement:", this.moves, "requests, average", Math.round(this.moveMs / this.moves) + " ms");
     this.moves = this.moveMs = 0;
   },
+  // A command goes over Wi-Fi if that is chosen and the PC is there, else over Bluetooth, also where Windows refuses the helper
+  // (sign-in, programs run as administrator). One that was on its way when the Wi-Fi went is not sent again: twice is worse than not.
+  // { u, cmds } is a character: typed as itself over Wi-Fi, with the layout's keys over Bluetooth.
   async send(command) {
+    const ch = typeof command === "object";
+    if (viaWifi()) {
+      const what = ch ? wifiLink.text(command.u) : wifiLink.line(command);
+      if (what && await overWifi(what) !== "blocked") { this.sentBy = "Wi-Fi"; return; }
+    }
+    this.sentBy = "Bluetooth";
+    if (!ch) return this.bluetooth(command);
+    for (const c of command.cmds) await this.bluetooth(c);
+  },
+  async bluetooth(command) {
+    if ((command.match(/L(CTRL|ALT|GUI|SHIFT)/g) || []).length > 1) return;          // the remote's Bluetooth takes one at a time
     const r = await core("PUT", "/entities/" + encodeURIComponent(cfg.bt_entity) + "/command",
       { body: { cmd_id: "remote.send_cmd", params: { command } } });
     if (r.status >= 300) throw Object.assign(new Error("HID " + r.status + " " + (r.json?.message || "")), { status: r.status });
@@ -181,7 +216,7 @@ const hid = {
         if (w) { this.accW -= w; await this.send(`MOUSE_WHEEL_${w}`); continue; }
         break;
       }
-      if (pcConnected) setStatus("ready");
+      if (pcConnected || viaWifi()) setStatus("ready");
     } catch (e) {
       this.accX = this.accY = this.accW = 0; this.queue.length = 0;
       drag.release();                                      // never leave the button held
@@ -248,7 +283,7 @@ function buttonRequest(req, res) {
 }
 setInterval(() => {
   drag.announce();
-  if (hid.moves && Date.now() - hid.moved > 10000) hid.logMoves();
+  if ((hid.moves || air.n + air.blocked + air.lost) && Date.now() - hid.moved > 10000) hid.logMoves();
   if (drag.owner && Date.now() - drag.owner.heard > 5000) { evlog("drag: page went quiet, button released"); drag.release(); }
   if (drag.stageOf && Date.now() - drag.stageOf.heard > 5000) drag.unhold(drag.stageOf);
 }, 1000).unref();
@@ -281,9 +316,9 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), 
 // Ctrl, Alt, Win or Shift with one other key, from the sideways keyboard: k is a character or the name of an action that is a single key.
 const MODS = { CTRL: "LCTRL", ALT: "LALT", WIN: "LGUI", SHIFT: "LSHIFT" }, own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
 function combo(mod, k) {
-  if (!own(MODS, mod) || typeof k !== "string") return;
+  const mods = String(mod).split("+"); if (mods.length > 4 || new Set(mods).size !== mods.length || !mods.every((m) => own(MODS, m)) || typeof k !== "string") return;
   const c = own(ACTIONS, k) ? ACTIONS[k] : [...k].length === 1 ? textToCommands(k.toLowerCase(), cfg.layout).cmds : [], one = Array.isArray(c) ? (c.length === 1 ? c[0] : "") : c;
-  if (/^KEY_\w+$/.test(one)) hid.type([MODS[mod] + "+" + one]);
+  if (/^KEY_\w+$/.test(one)) hid.type([mods.map((m) => MODS[m]).join("+") + "+" + one]);
 }
 // The layout, with the symbols it can type, for the sideways keyboard.
 const SYMBOLS = "!@#$%^&*()-_=+[]{}\\|;:'\"<>/?`~\u00a3\u20ac\u00a7\u00b0";
@@ -292,7 +327,7 @@ const layoutMsg = () => ({ t: "layout", v: cfg.layout, sym: can(SYMBOLS), caps: 
 const optState = () => ({ t: "options", v: cfg.opt, keys: options.quickKeys(cfg.opt.system), version: VERSION });
 function setOption(k, v) {
   const o = options.change(cfg.opt, k, v); if (!o) return;
-  cfg.opt = o; saveCfg(); evlog("setting", k, k === "quick" ? v.at + 1 + " = " + v.id : v); toPages(optState());
+  cfg.opt = o; saveCfg(); evlog("setting", k, k === "quick" ? v.at + 1 + " = " + v.id : v); toPages(optState()); if (k === "link") { toPages(linkMsg()); refreshStatus(); }
 }
 
 // ---------------------------------------------------------------- page server
@@ -329,6 +364,7 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocket.Server({ noServer: true });
 server.on("upgrade", (req, sock, head) => {
+  if (req.url === "/pc") return wifi.upgrade(req, sock);
   if (!authorised(req) || !req.url.startsWith("/ws")) { sock.destroy(); return; }
   wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws, req));
 });
@@ -342,7 +378,7 @@ wss.on("connection", (ws, req) => {
   ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
   ws.send(JSON.stringify(layoutMsg())); spell.tell([ws]);
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed })); ws.send(JSON.stringify(optState()));
-  ws.send(JSON.stringify(drag.state()));
+  ws.send(JSON.stringify(drag.state())); ws.send(JSON.stringify(linkMsg()));
   refreshStatus();
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
@@ -372,7 +408,11 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "suggest" && typeof m.on === "boolean") { cfg.suggest = m.on; saveCfg(); evlog("suggestions switched", m.on ? "on" : "off"); spell.tell(); if (m.on) setTimeout(speller.load, 50); }
     else if (m.t === "forget") spell.forget();
     else if (m.t === "txt" && typeof m.s === "string") {
-      const { cmds, skipped, skippedChars } = textToCommands(m.s.slice(0, 2000), cfg.layout);
+      const s = m.s.slice(0, 2000);
+      if (viaWifi()) {                                           // every character as itself, whatever the layout
+        hid.type([...s].map((c) => { const k = textToCommands(c, cfg.layout).cmds; return /[ \n\t]/.test(c) ? k[0] : { u: c, cmds: k }; })); return;
+      }
+      const { cmds, skipped, skippedChars } = textToCommands(s, cfg.layout);
       hid.type(cmds);
       if (skipped) {
         ws.send(JSON.stringify({ t: "skipped", n: skipped }));
@@ -382,7 +422,7 @@ wss.on("connection", (ws, req) => {
       }
     } else if (m.t === "del" && typeof m.s === "string") {
       // text removed from the box: one Backspace for each character that really reached the PC
-      hid.type(Array(textToCommands(m.s.slice(0, 2000), cfg.layout).typed).fill(ACTIONS.BACKSPACE));
+      const s = m.s.slice(0, 2000); hid.type(Array(viaWifi() ? [...s].length : textToCommands(s, cfg.layout).typed).fill(ACTIONS.BACKSPACE));
     } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
       cfg.layout = m.v; saveCfg(); evlog("layout", m.v);
       for (const c of clients) { try { c.send(JSON.stringify(layoutMsg())); } catch (_) {} }
@@ -778,9 +818,9 @@ function lastScreen() {
       "1. Add the entities PC Trackpad and PC Keyboard on the next screen.\n2. Put a web view widget of PC Trackpad on a page of your activity.\n" +
       "3. Add a button that runs webview.open on PC Keyboard: that is the full screen, with typing and the settings (the last button at the top).") },
     ...(mac ? [] : [{ id: "helper", label: { en: "Optional: the Windows helper, for dragging and one-tap typing" }, field: text(
-      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can't type, move the pointer or read what you type. " +
-      "The token also opens this integration's log, so keep it to yourself.") }]),
+      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this code:\n\n" +
+      cfg.agent_token + "-" + cfg.wifi_key + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It never reads what you type. " +
+      "If you allow it on the PC, it also moves the pointer and types for you, over Wi-Fi instead of Bluetooth. The code is the key to that and to this integration's log, so keep it to yourself.") }]),
   ]);
 }
 function addEntities() {

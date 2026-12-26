@@ -52,8 +52,8 @@ Adds what Bluetooth can't do: **dragging**, a **ring round the mouse pointer** t
 will do, and a **type bar that appears** when you click into a text field.
 
 1. Download `pc-trackpad-helper.zip` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases) and unzip it.
-2. Open **`Install.cmd`**. It asks for your remote's address and the helper token (shown at the end of the setup, and by
-   the *PC helper token* sensor), checks both, and starts the helper at every sign-in. No administrator rights needed.
+2. Open **`Install.cmd`**. It asks for your remote's address and the helper code (shown at the end of the setup),
+   checks both, asks whether the trackpad may also work over Wi-Fi, and starts the helper at every sign-in. No administrator rights needed.
 
 Windows may warn about it, because the scripts aren't signed. They are plain text, so you can read them first.
 Open `Install.cmd` again to update (it keeps your settings) and `Uninstall.cmd` to remove it.
@@ -72,12 +72,16 @@ What you trust when you install this:
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
 - **The helper** sees which app and field has the focus, and sends their names to the remote. It never sees what you
-  type. The remote can ask it to hold or release the left or right mouse button and to show the ring, nothing else, and it lets go by itself
+  type. The remote can ask it to hold or release the left or right mouse button and to show the ring, and it lets go by itself
   after 4 seconds without an answer.
+- **Wi-Fi control** is off until you allow it when installing the helper. It then moves the pointer and types what comes
+  from your remote. The helper connects to the remote, so no port is open on the PC. Everything on that connection is
+  encrypted and checked with a key that is part of the helper code and never sent. Whoever has the code could control the
+  PC, so don't share it. `Install.cmd -Wifi:$false` stops it again.
 - **The helper token** also opens the integration's log, which includes those app and field names. Don't share the
   sensor that shows it.
-- **It isn't encrypted.** The helper and the remote talk plain HTTP on your home network (port 10778), so someone on
-  the same network could listen in, including to the token. Don't use the helper on a network you don't trust, and
+- **The rest isn't encrypted.** Focus reports, dragging and the log are plain HTTP on your home network (port 10778), so someone on
+  the same network could listen in, including to the token (not to the Wi-Fi key or what you type). Don't use the helper on a network you don't trust, and
   never open the port to the internet.
 - **Spelling suggestions** are worked out on the remote. Words you wave away twice are remembered there, but only while
   the helper confirms that it isn't a password field, and never written to the log. The settings
@@ -97,7 +101,7 @@ npm install && npm run build && npm test
 ```
 
 The tests drive the real page in Chrome against a stand-in for the remote. On GitHub, a Windows machine also checks every
-character against Windows' own keyboard layouts, and installs and removes the helper.
+character against Windows' own keyboard layouts, installs and removes the helper, and types into a real window over Wi-Fi.
 
 **Built with AI:** the code is written with Claude (Claude Code), directed by me and tested on my own Remote 3 and PC.
 Reviews, bug reports and pull requests are very welcome.

@@ -61,7 +61,7 @@
   #settings header { display:flex; align-items:center; height:48px; gap:10px; } #settings header b { font-size:19px; font-weight:600; flex:1; }
   #settings header button { height:38px; padding:0 14px; }
   #settings h2 { margin:10px 0 2px; font-size:12px; font-weight:600; color:var(--dim); letter-spacing:.04em; text-transform:uppercase; }
-  .set { display:flex; align-items:center; gap:8px; min-height:40px; border-bottom:1px solid var(--line); }
+  .set { display:flex; align-items:center; gap:8px; min-height:38px; border-bottom:1px solid var(--line); }
   .set > span { flex:1; font-size:15px; } .set button { height:36px; min-width:44px; padding:0 11px; font-size:14px; color:var(--dim); }
   .set button.on { color:#fff; border-color:var(--accent); background:var(--on); } .set button.go { color:var(--text); }
   .set .seg { display:flex; gap:4px; } .set output { width:20px; text-align:center; font-size:16px; }
@@ -186,7 +186,7 @@
   // Pointer speed 1–5, chosen on the page and kept by the integration.
   const SPEEDS = [0, 0.6, 0.8, 1, 1.35, 1.8];
   let speed = 3, dragOK = false, rightOK = false;
-  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", layouts = {}, sugOn = false, learned = 0, syms = "", caps = "", ACC = "";
+  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", layouts = {}, sugOn = false, learned = 0, syms = "", caps = "", wifi = false, ACC = "";
   const themeRgb = () => getComputedStyle(document.documentElement).getPropertyValue("--rgb").trim();
   ACC = themeRgb();
   const $ = (id) => document.getElementById(id);
@@ -203,7 +203,7 @@
   }
   function status(s) {
     const ok = s === "ready", err = s.startsWith("error");
-    stxt.textContent = ok ? "PC ready" : s === "idle" ? "Reconnecting…" :
+    stxt.textContent = ok ? (wifi ? "PC ready \u2022 Wi-Fi" : "PC ready") : s === "idle" ? "Reconnecting…" :
       s === "error: key" ? "API key not accepted – re-run the integration setup" :
       s === "error: pc" ? "PC not connected over Bluetooth" :
       err ? "PC not reachable – is Bluetooth connected?" : s;
@@ -225,6 +225,7 @@
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + (layouts[layout] || layout);
       else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; if (!settings.hidden) showSettings(); }
       else if (m.t === "options") setOptions(m);
+      else if (m.t === "link") { wifi = m.on; if (stxt.textContent.startsWith("PC ready")) stxt.textContent = wifi ? "PC ready \u2022 Wi-Fi" : "PC ready"; if (!settings.hidden) showSettings(); }
       else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
@@ -857,7 +858,7 @@
       for (const k of keys) {
         const d = k.does; if (d.c && layer === "abc") k.el.textContent = d.c === " " ? k.label : shift ? up(d.c) : d.c;
         if (d.shift) { k.el.classList.toggle("on", shift === 1); k.el.classList.toggle("lock", shift === 2); }
-        if (d.mod) k.el.classList.toggle("on", mod === d.mod); if (d.layer) k.el.classList.toggle("on", layer === d.layer);
+        if (d.mod) k.el.classList.toggle("on", mods().includes(d.mod)); if (d.layer) k.el.classList.toggle("on", layer === d.layer);
       }
     }
     // the line at the top: what was typed, and the suggestions
@@ -879,15 +880,18 @@
       let best = null, d = 1e9; for (const q of keys) { if (q === k || !/^[a-z]$/.test(q.does.c || "")) continue; const n = dist(q, x, y); if (n < d) { d = n; best = q; } }
       return best && d < 26 ? best.does.c : " ";
     }
+    // Ctrl, Alt and Win: over Wi-Fi several together, and with Shift; Bluetooth takes one
+    const mods = () => (mod ? mod.split("+") : []), held = () => [...mods(), ...(shift && (wifi || !mod) ? ["SHIFT"] : [])].join("+");
+    function toggleMod(m) { const l = mods(); mod = (l.includes(m) ? l.filter((x) => x !== m) : wifi ? [...l, m] : [m]).join("+") || null; paint(); }
     function unshift() { if (shift === 1) { shift = 0; paint(); } }
     function type(c, aim) {
-      if (mod) { ignore(); send({ t: "combo", mod, k: c }); mod = null; paint(); act0(); return; }
+      if (mod) { ignore(); send({ t: "combo", mod: held(), k: c }); mod = null; unshift(); paint(); act0(); return; }
       const s = shift && layer === "abc" ? up(c) : c, before = prev; tally2.keys++;
       aims.length = before.length; aims[before.length] = aim || " "; if (aim && aim !== " ") tally3.between++;
       put(before + s); typed(before); unshift();
     }
     function back() {
-      tally3.back++; if (mod) { send({ t: "combo", mod, k: "BACKSPACE" }); mod = null; paint(); act0(); return; }
+      tally3.back++; if (mod) { send({ t: "combo", mod: held(), k: "BACKSPACE" }); mod = null; paint(); act0(); return; }
       if (!prev) { send({ t: "a", n: "BACKSPACE" }); return; }
       const before = prev; tally2.keys++; put(Array.from(before).slice(0, -1).join("")); typed(before);
     }
@@ -895,10 +899,10 @@
       const d = k.does;
       if (d.c) type(d.c, layer === "abc" && /[a-z]/.test(d.c) ? nearly(k, x, y) : " ");
       else if (d.back) back();
-      else if (d.enter) { ignore(); if (mod || shift) send({ t: "combo", mod: mod || "SHIFT", k: "ENTER" }); else send({ t: "a", n: "ENTER" }); mod = null; unshift(); paint(); resetField(); }
-      else if (d.n) { ignore(); if (mod || shift) send({ t: "combo", mod: mod || "SHIFT", k: d.n }); else send({ t: "a", n: d.n }); mod = null; unshift(); paint(); act0(); }
+      else if (d.enter) { ignore(); if (mod || shift) send({ t: "combo", mod: held(), k: "ENTER" }); else send({ t: "a", n: "ENTER" }); mod = null; unshift(); paint(); resetField(); }
+      else if (d.n) { ignore(); if (mod || shift) send({ t: "combo", mod: held(), k: d.n }); else send({ t: "a", n: d.n }); mod = null; unshift(); paint(); act0(); }
       else if (d.shift) { const now = performance.now(); shift = shift === 2 ? 0 : shift === 1 ? (now - shiftAt < 450 ? 2 : 0) : 1; shiftAt = now; paint(); }
-      else if (d.mod) { mod = mod === d.mod ? null : d.mod; paint(); }
+      else if (d.mod) toggleMod(d.mod);
       else if (d.layer) { layer = layer === d.layer ? "abc" : d.layer; build(); }
       else if (d.pick !== undefined) take(d.pick);
       else if (d.flip) set("kbflip", flipped ? "no" : "yes");
@@ -979,8 +983,8 @@
       h("Keyboard"), choice("Typing with", "kb", { remote: "Remote's", sideways: "Sideways" }), row("Layout on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
       row("Spelling suggestions (English)", el("div", { className: "seg" }, btn("On", sugOn, () => send({ t: "suggest", on: true })), btn("Off", !sugOn, () => send({ t: "suggest", on: false })))),
       ...(learned ? [row(learned + (learned === 1 ? " learned word" : " learned words"), btn("Forget", false, () => send({ t: "forget" }), "go"))] : []),
-      h("Computer"), choice("Shortcuts for", "system", { windows: "Windows", mac: "Mac" }), row("Quick keys", btn("Change\u2026", false, () => { slot = 0; showSettings(); }, "go")),
-      el("p", { textContent: "PC Trackpad " + version + " \u00b7 PC helper " + (dragOK ? "connected" : "not connected") }));
+      h("Computer"), choice("Connection", "link", { bluetooth: "Bluetooth", wifi: "Wi-Fi" }), choice("Shortcuts for", "system", { windows: "Windows", mac: "Mac" }), row("Quick keys", btn("Change\u2026", false, () => { slot = 0; showSettings(); }, "go")),
+      el("p", { textContent: "PC Trackpad " + version + " \u00b7 PC helper " + (dragOK ? "connected" : "not connected") + (opts.link === "wifi" && !wifi ? " \u00b7 No Wi-Fi link, using Bluetooth" : "") }));
   }
   press($("gear"), () => {
     if (document.activeElement === field) field.blur();

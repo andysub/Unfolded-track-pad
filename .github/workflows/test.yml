@@ -47,3 +47,6 @@ jobs:
       - name: The ring round the mouse pointer
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\ring.ps1 -Out 1
+      - name: Pointer and typing over Wi-Fi
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\wifi.ps1

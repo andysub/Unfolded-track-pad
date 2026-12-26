@@ -35,7 +35,7 @@ async function start({ firmware = "2.15.0", refuseCombined = false, delay = 5, c
   await new Promise((r) => core.listen(0, "127.0.0.1", r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pctp-"));
   fs.writeFileSync(path.join(dir, "pc_trackpad.json"), JSON.stringify({ api_key: "k", bt_entity: "uc_bt.main.profile1",
-    core_host: "127.0.0.1", page_token: COOKIE, layout: "uk", agent_token: TOKEN, ...cfg }));
+    core_host: "127.0.0.1", page_token: COOKIE, layout: "uk", agent_token: TOKEN, wifi_key: WIFI, ...cfg }));
   const root = path.join(__dirname, "..");
   const env = { ...process.env, UC_CONFIG_HOME: dir, UC_INTEGRATION_HTTP_PORT: "9099", UC_CORE_PORT: String(core.address().port), UC_DISABLE_MDNS_PUBLISH: "true" };
   let out = "", proc;
@@ -108,4 +108,24 @@ async function setup() {
   };
   return { begin: (setup_data) => ask("setup_driver", { reconfigure: false, setup_data }), answer: (input_values) => ask("set_driver_user_data", { input_values }), close: () => ws.close() };
 }
-module.exports = { setup, start, get, post, page, helper, sleep, COOKIE, PORT };
+// Plays the Wi-Fi part of the PC helper: notes what it is told to do; refuse = as if a program with more rights were in front.
+const WIFI = "00112233445566778899aabbccddeeff";
+async function wifiPc({ key = WIFI, version = 0 } = {}) {
+  const net = require("net"), { lane, frames } = require("../src/wifi"), cn = require("crypto").randomBytes(16).toString("hex");
+  const pc = { got: [], refuse: false, silent: false, closed: false, raw: [], take: async (ms = 200) => { await sleep(ms); return pc.got.splice(0); } }, s = pc.sock = net.connect(PORT, "127.0.0.1");
+  s.on("close", () => { pc.closed = true; }); s.on("error", () => {}); s.setNoDelay(true);
+  s.write(`GET /pc HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: pc-trackpad\r\nX-Nonce: ${cn}\r\n\r\n`);
+  let head = "", feed = null;
+  s.on("data", (d) => {
+    if (!feed) {
+      head += d.toString("latin1"); const e = head.indexOf("\r\n\r\n"); if (e < 0) return;
+      const sn = /X-Nonce: (\w+)/.exec(head)[1], k = Buffer.from(key, "hex"), mine = lane(k, cn, sn, "remote"), its = lane(k, cn, sn, "pc");
+      pc.seal = (t) => mine.seal(t);
+      feed = frames((f) => { pc.raw.push(Buffer.from(f)); const t = its.open(f); if (t === null) throw new Error("bad frame"); if (pc.silent) return; if (t !== "p" && !pc.refuse) pc.got.push(t); s.write(mine.seal(t !== "p" && pc.refuse ? "0" : "1")); });
+      s.write(mine.seal("hello 1")); d = Buffer.from(head.slice(e + 4), "latin1"); if (!d.length) return;
+    }
+    feed(d);
+  });
+  await sleep(250); return pc;
+}
+module.exports = { wifiPc, WIFI, setup, start, get, post, page, helper, sleep, COOKIE, PORT };

@@ -4,6 +4,7 @@
 const OPTIONS = {
   theme: ["classic", "fire", "miami", "terminal"],
   system: ["windows", "mac"],
+  link: ["bluetooth", "wifi"],                                  // wifi: through the PC helper, else Bluetooth
   start: ["last", "pointer", "swipe", "circle"],
   hold: ["normal", "off", "short", "long"],
   effects: ["on", "off"],

@@ -39,6 +39,11 @@ The [README](../README.md) has the short version.
   Alt, Win and Shift apply to the next key (one at a time); Shift twice is caps lock. Backspace and the arrows repeat when
   held. The d-pad turns with it. Suggestions also use where the finger landed. The screen reports one finger at a time, so
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
+- **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through
+  Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
+  *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in
+  administrator prompts and in programs run as administrator: those go over Bluetooth, if the PC is connected. The log has
+  the times of both; Bluetooth's end when the remote has accepted the command, Wi-Fi's when the PC has carried it out.
 - **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
   dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.
 - **Touch slider scrolling** – point the Remote 3's touch slider at the *PC Scroll* entity.

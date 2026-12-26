@@ -2,7 +2,7 @@
 // Drives the real page in Chrome, the way a finger and the remote's keyboard would.
 const test = require("node:test"), assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
-const { start, helper, page, get, post, sleep, COOKIE, PORT } = require("./helpers");
+const { start, helper, wifiPc, page, get, post, sleep, COOKIE, PORT } = require("./helpers");
 
 async function withPage(fn, { path = "/type", drag = false, old = false } = {}) {
   const app = await start(); const h = drag ? helper(app, { old }) : null; if (h) await sleep(200);
@@ -339,4 +339,11 @@ test("sideways keyboard: every key types in every layout, and fits", () => withP
     }
   }
   ws.close();
+}));
+test("over Wi-Fi: Ctrl and Shift together, and it says so", () => withPage(async (p, app) => {
+  await sideways(p, app); const ws = await page("x"); ws.say({ t: "set", k: "link", v: "wifi" }); const pc = await wifiPc(); await sleep(100);
+  assert.equal(await p.locator("#stxt").textContent(), "PC ready \u2022 Wi-Fi");
+  await p.key("BrowserHome"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("Shift"); await p.tap("T"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("t"); await p.tap("Shift"); await p.tap("Tab");
+  assert.deepEqual(await pc.take(), ["k 1d 38 2a 14", "u 74", "k 2a f"]);
+  pc.sock.destroy(); await sleep(200); assert.equal(await p.locator("#stxt").textContent(), "PC ready"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("t"); assert.deepEqual(await app.take(), ["LALT+KEY_T"]); ws.close();
 }));

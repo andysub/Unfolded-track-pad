@@ -27,7 +27,7 @@ try {
   Check ($b.X -gt $a.X -and $b.Y -lt $a.Y) "the pointer moves ($($b.X - $a.X), $($b.Y - $a.Y))"
   $want = 'Gr' + [char]0xfc + 'ezi ' + [char]0x20ac + [char]0xc9 + [char]::ConvertFromUtf32(0x1f600)
   Pump 1500; $n = [int](Ask 'carets'); Pump 1000; Check ($n -gt 0 -and [int](Ask 'carets') -eq $n) "a field is told once ($n)"
-  $null = Do2 'c 1'; Pump 1000; Check ([int](Ask 'carets') -eq $n + 1) 'and again after a click into it'
+  $null = Do2 'c 1'; Pump 1000; Write-Host "DBG n $n now $(Ask 'carets') clicks $clicks"; Check ([int](Ask 'carets') -eq $n + 1) 'and again after a click into it'
   $at = [Windows.Forms.Cursor]::Position; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 450, 212; Pump 300; $null = Do2 'c 1'; Pump 1000
   Check ([int](Ask 'carets') -eq $n + 1) 'but not after one beside it'; [Windows.Forms.Cursor]::Position = $at; Pump 200
   $r = Do2 ('u ' + (($want.ToCharArray() | ForEach-Object { '{0:x}' -f [int]$_ }) -join ' ')); Check ($t.Text -eq $want) "types any character ($r, $($t.Text.Length) of $($want.Length))"

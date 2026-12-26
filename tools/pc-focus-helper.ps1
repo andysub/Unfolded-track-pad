@@ -309,6 +309,7 @@ function Report-Focus {
   if (-not $e) { return }
   $d = Describe $e
   $key = "$($d.editable)|$($d.ctype)|$($d.name)|$($d.proc)|$($d.password)"
+  if ($clicked) { $pp = [PcTrackpad.Pointer]::At(); Write-Host "DBG click key=$key same=$($key -eq $script:last) at $($pp.X),$($pp.Y) rect $($e.Current.BoundingRectangle)" }
   if ($key -eq $script:last) {
     if (-not $clicked -or -not $d.editable) { return }
     $p = [PcTrackpad.Pointer]::At(); if (-not $e.Current.BoundingRectangle.Contains($p.X, $p.Y)) { return }

@@ -5,10 +5,11 @@
 - **Wi-Fi instead of Bluetooth**, if you want (Settings > Connection > Wi-Fi): needs the new Windows helper and your yes when
   installing it. Types any character whatever the keyboard layout, and Ctrl + Shift shortcuts work on the sideways keyboard.
   Encrypted, nothing listens on the PC. Bluetooth stays the default and takes over whenever Wi-Fi can't.
+- The sideways keyboard can **open by itself** when you click into a text field (full screen, with the helper; off by default).
 
 ## 1.14
 
-- **Sideways keyboard** (trial, off by default: Settings > Typing with > Sideways): a full-screen keyboard for a remote turned
+- **Sideways keyboard** (trial, off by default: Settings > Keyboard > Typing with > Sideways): a full-screen keyboard for a remote turned
   on its side, with wide keys, symbols, Fn keys and Ctrl / Alt / Win shortcuts.
 
 ## 1.13

@@ -39,8 +39,8 @@ The [README](../README.md) has the short version.
   Alt, Win and Shift apply to the next key, also several together; Shift twice is caps lock. Backspace and the arrows repeat when
   held. The d-pad turns with it. Suggestions also use where the finger landed. The screen reports one finger at a time, so
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
-  With *Opens after a click into text* and the PC helper, it comes up when a click from the trackpad puts the PC into a
-  text field, and goes when you leave the field. Clicking a field that already had the focus doesn't count: use HOME.
+  With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
+  field (*Settings > Keyboard > Open when I click into text*). If you close it, it stays closed until you click into a field again.
 - **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through
   Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
   *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in

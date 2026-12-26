@@ -977,7 +977,7 @@
     }
     if (kbPage) {
       settings.replaceChildren(head("Keyboard", btn("Back", false, () => { kbPage = false; showSettings(); })),
-      choice("Typing with", "kb", { remote: "Remote's", sideways: "Sideways" }), ...(opts.kb === "sideways" ? [choice("Opens after a click into text", "kbpop", { off: "Off", on: "On" })] : []), row("Layout on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
+      choice("Typing with", "kb", { remote: "Remote's", sideways: "Sideways" }), ...(opts.kb === "sideways" ? [choice("Open when I click into text", "kbpop", { on: "On", off: "Off" })] : []), row("Layout on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
       row("Spelling suggestions (English)", el("div", { className: "seg" }, btn("On", sugOn, () => send({ t: "suggest", on: true })), btn("Off", !sugOn, () => send({ t: "suggest", on: false })))),
       ...(learned ? [row(learned + (learned === 1 ? " learned word" : " learned words"), btn("Forget", false, () => send({ t: "forget" }), "go"))] : []));
       return;

@@ -347,16 +347,18 @@ test("over Wi-Fi: Ctrl and Shift together, and it says so", () => withPage(async
   assert.deepEqual(await pc.take(), ["k 1d 38 2a 14", "u 74", "k 2a f"]);
   pc.sock.destroy(); await sleep(200); assert.equal(await p.locator("#stxt").textContent(), "PC ready"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("t"); assert.deepEqual(await app.take(), ["LCTRL+LALT+KEY_T"], "over Bluetooth as well"); ws.close();
 }));
-test("sideways keyboard: opens by itself after a click into a text field, if switched on", () => withPage(async (p, app) => {
-  await sideways(p, app); const ws = await page("x"), open = () => p.locator("#side").isVisible(); let n = 0;
+test("sideways keyboard: opens by itself after a click into a text field, unless switched off", () => withPage(async (p, app) => {
+  await sideways(p, app); const ws = await page("x"), open = () => p.locator("#side").isVisible(); let n = 0; ws.say({ t: "set", k: "kbpop", v: "off" }); await sleep(100);
   const field = (editable = true) => post("/caret", { editable, proc: "chrome", name: "Field " + n++, type: "Edit" });
   const b = await p.locator("#pad").boundingBox(), tap = async () => { await p.mouse.move(b.x + 150, b.y + 150); await p.mouse.down(); await p.mouse.up(); };
-  await tap(); await field(); await sleep(900); assert.equal(await open(), false, "off by default"); await field(false); await sleep(900);
+  await tap(); await field(); await sleep(900); assert.equal(await open(), false, "switched off"); await field(false); await sleep(900);
   ws.say({ t: "set", k: "kbpop", v: "on" }); await sleep(2000);
   await field(); await sleep(900); assert.equal(await open(), false, "nobody clicked here"); await field(false); await sleep(900);
   await tap(); await field(); await sleep(150); assert.equal(await open(), false); await tap(); await sleep(250); assert.equal(await open(), false, "waits for the double-click"); await sleep(600); assert.equal(await open(), true);
   await field(); await sleep(900); assert.equal(await open(), true, "Tab to the next field"); await field(false); await sleep(1000); assert.equal(await open(), false, "closes with the field");
   await tap(); await field(); await sleep(900); assert.equal(await open(), true); await p.key("BrowserHome"); await sleep(900); assert.equal(await open(), false, "stays closed");
+  const same = { editable: true, proc: "chrome", name: "Same", type: "Edit" }; await tap(); await post("/caret", same); await sleep(900); await p.key("BrowserHome"); await sleep(2600); await post("/caret", same); await sleep(900); assert.equal(await open(), false);
+  await tap(); await post("/caret", same); await sleep(900); assert.equal(await open(), true, "a click into the same field"); await p.key("BrowserHome"); await sleep(100);
   await p.key("BrowserHome"); await field(false); await sleep(1000); assert.equal(await open(), true, "opened by hand: stays"); await p.key("BrowserHome"); ws.close();
   assert.match((await get("/log")).body, /open via a click into a text field/);
 }));

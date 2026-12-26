@@ -291,12 +291,28 @@ function Describe($e) {
   [ordered]@{ editable = [bool]$editable; ctype = $ctype; name = [string]$c.Name; cls = [string]$c.ClassName; proc = $proc; password = [bool]$c.IsPassword }
 }
 
+# A click into the field that has the focus already changes nothing, but is told to the remote again: it may want to open its keyboard.
+Add-Type -Namespace PcTrackpad -Name Pointer -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct XY { public int X, Y; }
+[DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+[DllImport("user32.dll")] static extern bool GetCursorPos(out XY p);
+[DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+public static bool Clicked() { return GetAsyncKeyState(1) != 0; }
+public static XY At() {                                      // in real pixels, like the frames of the controls
+  IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+  XY p; GetCursorPos(out p); if (old != IntPtr.Zero) SetThreadDpiAwarenessContext(old); return p;
+}
+'@
 function Report-Focus {
+  $clicked = [PcTrackpad.Pointer]::Clicked()
   $e = $A::FocusedElement
   if (-not $e) { return }
   $d = Describe $e
   $key = "$($d.editable)|$($d.ctype)|$($d.name)|$($d.proc)|$($d.password)"
-  if ($key -eq $script:last) { return }
+  if ($key -eq $script:last) {
+    if (-not $clicked -or -not $d.editable) { return }
+    $p = [PcTrackpad.Pointer]::At(); if (-not $e.Current.BoundingRectangle.Contains($p.X, $p.Y)) { return }
+  }
   $script:last = $key
   $mark = if ($d.editable) { "TEXT " } else { "     " }
   Write-Host ("{0} {1,-10} {2,-14} {3}" -f $mark, $d.ctype, $d.proc, $d.name)

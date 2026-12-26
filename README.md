@@ -15,7 +15,7 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 - **Typing** with the remote's own on-screen keyboard, in 11 keyboard layouts. Typos get a one-tap suggestion
   (English); nothing is ever changed by itself.
 - **Sideways keyboard**, if you prefer: turn the remote on its side for a full-screen one with wide keys, symbols, Fn keys
-  and Ctrl / Alt / Win shortcuts.
+  and Ctrl / Alt / Win shortcuts. With the helper it opens by itself when you click into a text field.
 - **CH+ / CH− as mouse buttons:** press to click, hold and slide to drag (with the helper). Or set them to scroll and zoom.
 - **Scroll:** the strip on the right, or Circle mode.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
@@ -131,7 +131,7 @@ What you trust when you install this:
   key in the web configurator to cut it off.
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
-- **The helper** sees which app and field has the focus, and sends their names to the remote. It never sees what you
+- **The helper** sees which app and field has the focus and whether you click into it, and sends their names to the remote. It never sees what you
   type. The remote can ask it to hold or release the left or right mouse button and to show the ring, and it lets go by itself
   after 4 seconds without an answer.
 - **Wi-Fi control** is off until you allow it when installing the helper. It then moves the pointer and types what comes

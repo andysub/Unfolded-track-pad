@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14
+
+- **Themes:** Classic, Fire, Miami and Terminal, in the settings. The finger's trail goes with them: sparks, neon lines or blocks.
+- **Sideways keyboard** (off by default: Settings > Keyboard > Typing with > Sideways): a full-screen keyboard for a remote
+  turned on its side, with wide keys, symbols, Fn keys and Ctrl / Alt / Win shortcuts. With the PC helper it can open by
+  itself when you click into a text field. It is new, so reports are welcome.
+- The keyboard settings have a page of their own.
+
 ## 1.12
 
 - **CH+ / CH− are mouse buttons** in full screen: press to click, hold and slide to drag. They can be swapped or set back to

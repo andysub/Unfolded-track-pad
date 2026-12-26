@@ -8,6 +8,12 @@ test("typical slips", () => {
   for (const [a, b] of Object.entries(want)) assert.equal(S.suggest(a), b, a);
   assert.equal(S.suggest("Teh", { start: true }), "The");
 });
+test("the key the finger nearly hit settles it", () => {
+  const best = (w, aim) => S.choices(w, { done: true, aim })[0];
+  assert.equal(best("cst", " a "), "cat"); assert.equal(best("wint", " e  "), "went"); assert.equal(best("fon", " i "), "fin");
+  assert.deepEqual(S.choices("wint", { done: true, aim: "xx" }), S.choices("wint", { done: true }));    // not as long as the word: ignored
+  assert.equal(S.choices("hello", { done: true, aim: "  k  " }), null);                                 // a right word stays right
+});
 test("quiet when it should be", () => {
   for (const w of ["hello", "yikes", "colour", "color", "realise", "don't", "dog's", "its", "were", "well", "ill", "Zurich", "Teh", "NASA", "iPhone", "h264", "a", "ok", "xkcd", "jellyfin", "townscaper", "über", ""]) assert.equal(S.suggest(w), null, w);
   assert.equal(S.suggest("keybo", { done: false }), null, "not finished yet");

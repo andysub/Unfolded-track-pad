@@ -266,6 +266,8 @@ const ACTIONS = {
   // browser / shape gestures
   BACKNAV: "LALT+KEY_LEFT_ARROW", FWDNAV: "LALT+KEY_RIGHT_ARROW", REFRESH: "KEY_F5",
   CLOSETAB: "LCTRL+KEY_W", NEWTAB: "LCTRL+KEY_T", NEXTTAB: "LCTRL+KEY_TAB",
+  F1: "KEY_F1", F2: "KEY_F2", F3: "KEY_F3", F4: "KEY_F4", F5: "KEY_F5", F6: "KEY_F6", F7: "KEY_F7", F8: "KEY_F8", F9: "KEY_F9", F10: "KEY_F10", F11: "KEY_F11", F12: "KEY_F12",
+  HOME: "KEY_HOME", END: "KEY_END", PGUP: "KEY_PAGE_UP", PGDN: "KEY_PAGE_DOWN", INSERT: "KEY_INSERT", PRTSC: "KEY_SYSRQ",
   CUT: "LCTRL+KEY_X", UNDO: "LCTRL+KEY_Z", SELECTALL: "LCTRL+KEY_A", FIND: "LCTRL+KEY_F", SAVE: "LCTRL+KEY_S",
 };
 // Where a Mac uses something else.
@@ -276,6 +278,17 @@ const MAC = {
   BACKNAV: "LGUI+KEY_LEFT_ARROW", FWDNAV: "LGUI+KEY_RIGHT_ARROW", REFRESH: "LGUI+KEY_R", CLOSETAB: "LGUI+KEY_W", NEWTAB: "LGUI+KEY_T",
 };
 const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version;
+// Ctrl, Alt, Win or Shift with one other key, from the sideways keyboard: k is a character or the name of an action that is a single key.
+const MODS = { CTRL: "LCTRL", ALT: "LALT", WIN: "LGUI", SHIFT: "LSHIFT" }, own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
+function combo(mod, k) {
+  if (!own(MODS, mod) || typeof k !== "string") return;
+  const c = own(ACTIONS, k) ? ACTIONS[k] : [...k].length === 1 ? textToCommands(k.toLowerCase(), cfg.layout).cmds : [], one = Array.isArray(c) ? (c.length === 1 ? c[0] : "") : c;
+  if (/^KEY_\w+$/.test(one)) hid.type([MODS[mod] + "+" + one]);
+}
+// The layout, with the symbols it can type, for the sideways keyboard.
+const SYMBOLS = "!@#$%^&*()-_=+[]{}\\|;:'\"<>/?`~\u00a3\u20ac\u00a7\u00b0";
+const can = (s) => [...s].filter((c) => !textToCommands(c, cfg.layout).skipped).join("");
+const layoutMsg = () => ({ t: "layout", v: cfg.layout, sym: can(SYMBOLS), caps: can("\u00c4\u00d6\u00dc\u00c9\u00c8\u00c0\u00c7\u00d9\u00d1\u00d2\u00cc\u00c5\u00d8\u00c6") });
 const optState = () => ({ t: "options", v: cfg.opt, keys: options.quickKeys(cfg.opt.system), version: VERSION });
 function setOption(k, v) {
   const o = options.change(cfg.opt, k, v); if (!o) return;
@@ -295,7 +308,9 @@ function authorised(req) {
   return ck.split(";").some((p) => p.trim() === "tpk=" + cfg.page_token);
 }
 
-const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
+const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
+const page = () => PAGE.replace('data-theme="classic"', 'data-theme="' + cfg.opt.theme + '"');     // already right in the first frame
+const ART = Object.fromEntries(["fire", "miami"].map((n) => ["/themes/" + n + ".jpg", fs.readFileSync(path.join(__dirname, "public", "themes", n + ".jpg"))]));
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/caret") return caretRequest(req, res);
   if (req.method === "GET" && req.url.split("?")[0] === "/button") return buttonRequest(req, res);
@@ -303,12 +318,13 @@ const server = http.createServer((req, res) => {
   if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
   if (req.url === "/" || req.url.startsWith("/?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(PAGE);
+    return res.end(page());
   }
   if (req.url === "/type" || req.url.startsWith("/type?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(PAGE);
+    return res.end(page());
   }
+  if (Object.prototype.hasOwnProperty.call(ART, req.url)) { res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "max-age=86400" }); return res.end(ART[req.url]); }
   res.writeHead(404); res.end();
 });
 const wss = new WebSocket.Server({ noServer: true });
@@ -324,7 +340,7 @@ wss.on("connection", (ws, req) => {
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
   ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
-  ws.send(JSON.stringify({ t: "layout", v: cfg.layout })); spell.tell([ws]);
+  ws.send(JSON.stringify(layoutMsg())); spell.tell([ws]);
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed })); ws.send(JSON.stringify(optState()));
   ws.send(JSON.stringify(drag.state()));
   refreshStatus();
@@ -332,7 +348,7 @@ wss.on("connection", (ws, req) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
     ws.heard = Date.now();
     if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
-    if (["m", "s", "a", "drag", "txt", "del"].includes(m.t)) health.used = Date.now();
+    if (["m", "s", "a", "combo", "drag", "txt", "del"].includes(m.t)) health.used = Date.now();
     const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
     else if (m.t === "s") hid.wheel(num(m.n));
@@ -340,6 +356,7 @@ wss.on("connection", (ws, req) => {
       const c = (cfg.opt.system === "mac" && MAC[m.n]) || ACTIONS[m.n];
       if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c)); else hid.cmd(c);   // a click lands after the movement before it
     }
+    else if (m.t === "combo") combo(m.mod, m.k);
     else if (m.t === "drag") { if (m.on) drag.start(ws, m.right === true); else drag.end(ws); }
     else if (m.t === "hold" && [0, 1, 2, 3].includes(m.s)) drag.hold(ws, m.s);
     else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
@@ -368,7 +385,7 @@ wss.on("connection", (ws, req) => {
       hid.type(Array(textToCommands(m.s.slice(0, 2000), cfg.layout).typed).fill(ACTIONS.BACKSPACE));
     } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
       cfg.layout = m.v; saveCfg(); evlog("layout", m.v);
-      for (const c of clients) { try { c.send(JSON.stringify({ t: "layout", v: cfg.layout })); } catch (_) {} }
+      for (const c of clients) { try { c.send(JSON.stringify(layoutMsg())); } catch (_) {} }
       spell.tell();
     }
   });
@@ -412,7 +429,7 @@ const spell = {
   answer(ws, m) {
     const f = this.field(); let s = null, why = "quiet";            // why nothing is offered, for the counts in the log
     if (this.on() && typeof m.w === "string" && m.w.length <= 30 && !(f && (f.password || QUIET_IN.test(f.proc)))) {
-      s = speller.choices(m.w, { start: m.start === true, done: m.done === true, learned: this.learned });
+      s = speller.choices(m.w, { start: m.start === true, done: m.done === true, learned: this.learned, aim: m.aim });
       const fine = speller.isKnown(m.w) || this.learned.has(m.w.toLowerCase()); why = s ? "" : fine ? "known" : "unsure";
       if (m.done && m.again !== true && m.w.length > 2) {
         // mostly words that are neither English nor close to it: another language, or not text at all
@@ -787,7 +804,7 @@ async function setupHandler(msg) {
       if (Object.prototype.hasOwnProperty.call(LAYOUTS, v.layout)) cfg.layout = v.layout;
       cfg.opt = options.change(cfg.opt, "system", v.system) || cfg.opt; saveCfg(); fresh = false;
       driver.clearAvailableEntities(); addEntities(); refreshStatus();
-      toPages({ t: "layout", v: cfg.layout }); toPages(optState()); spell.tell();
+      toPages(layoutMsg()); toPages(optState()); spell.tell();
       return lastScreen();
     }
     return new uc.SetupComplete();

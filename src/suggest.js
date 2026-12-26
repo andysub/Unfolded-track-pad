@@ -45,7 +45,8 @@ const AZ = "abcdefghijklmnopqrstuvwxyz", POS = {};
 const near = (a, b) => !!(POS[a] && POS[b]) && a !== b && Math.hypot(POS[a][0] - POS[b][0], POS[a][1] - POS[b][1]) <= 1.2;
 // What a slip costs. The first letter is rarely wrong.
 const VOWEL = /[aeiou]/;                                                          // seperate, definately
-const subst = (a, b) => (near(a, b) ? 1 : VOWEL.test(a) && VOWEL.test(b) ? 1.5 : 2.5), SWAP = 1, FIRST = 0.8;
+let aim = "";                                                                     // per letter the key the finger nearly hit, if known
+const subst = (a, b, i) => (aim[i] === b ? 0.45 : near(a, b) ? 1 : VOWEL.test(a) && VOWEL.test(b) ? 1.5 : 2.5), SWAP = 1, FIRST = 0.8;
 const missed = (c, l, r) => (c === l || c === r ? 1 : 1.3);                       // c left out between l and r
 const extra = (c, l, r) => (c === l || c === r ? 1 : near(c, l) || near(c, r) ? 1.3 : 2.2);
 
@@ -55,7 +56,7 @@ function oneSlip(w) {
     const a = w.slice(0, i), b = w.slice(i), f = i === 0 ? FIRST : 0;
     if (b) add(a + b.slice(1), extra(b[0], w[i - 1], b[1]) + f);
     if (b.length > 1 && b[0] !== b[1]) add(a + b[1] + b[0] + b.slice(2), SWAP);
-    for (const c of AZ) { if (b && c !== b[0]) add(a + c + b.slice(1), subst(b[0], c) + f); add(a + c + b, missed(c, w[i - 1], b[0]) + f); }
+    for (const c of AZ) { if (b && c !== b[0]) add(a + c + b.slice(1), subst(b[0], c, i) + f); add(a + c + b, missed(c, w[i - 1], b[0]) + f); }
   }
   return out;
 }
@@ -68,7 +69,7 @@ function twoSlips(w, max = 2.4) {
     for (let i = 1; i <= n && ok; i++) {
       const cur = [i * 1.3]; let low = cur[0];
       for (let j = 1; j <= l; j++) {
-        let k = w[i - 1] === c[j - 1] ? p[j - 1] : p[j - 1] + subst(w[i - 1], c[j - 1]);
+        let k = w[i - 1] === c[j - 1] ? p[j - 1] : p[j - 1] + subst(w[i - 1], c[j - 1], i - 1);
         k = Math.min(k, p[j] + extra(w[i - 1], w[i - 2], w[i]), cur[j - 1] + missed(c[j - 1], w[i - 1], w[i]));
         if (pp && w[i - 1] === c[j - 2] && w[i - 2] === c[j - 1]) k = Math.min(k, pp[j - 2] + SWAP);
         cur[j] = k; if (k < low) low = k;
@@ -115,7 +116,11 @@ const known = (w) => words.has(w) || words.has(w.replace(/'s?$/, "")) || (w.incl
 // raw: the word as typed. start: it begins a sentence (a capital is normal there, elsewhere it is a name).
 // done: it is finished; otherwise the beginning of a longer word stays quiet. learned: words to leave alone.
 // Returns one word, two when it could well be either, or none.
-function choices(raw, { start = false, done = true, learned = new Set() } = {}) {
+function choices(raw, o = {}) {
+  aim = typeof o.aim === "string" && o.aim.length === raw.length ? o.aim : "";
+  try { return pick(raw, o); } finally { aim = ""; }
+}
+function pick(raw, { start = false, done = true, learned = new Set() } = {}) {
   load();
   raw = clean(raw);
   if (raw.length < 2 || raw.length > 24 || !/^[A-Za-z']+$/.test(raw)) return null;   // digits, @, dots, other alphabets

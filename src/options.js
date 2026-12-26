@@ -2,6 +2,7 @@
 // What can be set on the remote's settings screen, and the quick keys to choose from.
 // The first value is the default; anything else a page sends is refused.
 const OPTIONS = {
+  theme: ["classic", "fire", "miami", "terminal"],
   system: ["windows", "mac"],
   start: ["last", "pointer", "swipe", "circle"],
   hold: ["normal", "off", "short", "long"],
@@ -10,6 +11,9 @@ const OPTIONS = {
   scrollspeed: [3, 1, 2, 4, 5],
   ch: ["clicks", "swapped", "scroll"],
   strip: ["right", "left", "off"],
+  kb: ["remote", "sideways"],
+  kbpop: ["off", "on"],                                         // opens by itself after a click into a text field
+  kbflip: ["no", "yes"],                                        // which way the remote is turned for it
 };
 // Plain words only: the remote's font has few symbols and shows a box for the others.
 // id: [on the button, in the list] and the same for a Mac where it differs; null = not on a Mac

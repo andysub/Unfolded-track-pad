@@ -1,6 +1,6 @@
 # The helper's Wi-Fi part against the integration's own code, typing and clicking into a real window.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, PresentationFramework, PresentationCore, WindowsBase, WindowsFormsIntegration
 $bad = $false
 function Check($ok, $what) { if ($ok) { Write-Host "ok   $what" } else { Write-Host "FAIL $what"; $script:bad = $true } }
 function Pump([int]$ms) { $e = (Get-Date).AddMilliseconds($ms); while ((Get-Date) -lt $e) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 10 } }
@@ -26,9 +26,10 @@ try {
   $a = [Windows.Forms.Cursor]::Position; $null = Do2 'm 6 -4'; $b = [Windows.Forms.Cursor]::Position
   Check ($b.X -gt $a.X -and $b.Y -lt $a.Y) "the pointer moves ($($b.X - $a.X), $($b.Y - $a.Y))"
   $want = 'Gr' + [char]0xfc + 'ezi ' + [char]0x20ac + [char]0xc9 + [char]::ConvertFromUtf32(0x1f600)
-  $one = New-Object Windows.Forms.TextBox; $one.Dock = 'Top'; $f.Controls.Add($one); Pump 300
-  $at = [Windows.Forms.Cursor]::Position; [Windows.Forms.Cursor]::Position = $one.PointToScreen((New-Object Drawing.Point 60, 8)); Pump 200; $null = Do2 'c 1'
-  Pump 1500; $n = [int](Ask 'carets'); Pump 1000; Check ($one.Focused -and $n -gt 0 -and [int](Ask 'carets') -eq $n) "a field is told once ($n)"
+  $box = New-Object Windows.Controls.TextBox; $one = New-Object Windows.Forms.Integration.ElementHost; $one.Child = $box; $one.Height = 40; $one.Dock = 'Top';     # tells Windows that it is a text field, as browsers do
+  $f.Controls.Add($one); Pump 300
+  $at = [Windows.Forms.Cursor]::Position; [Windows.Forms.Cursor]::Position = $one.PointToScreen((New-Object Drawing.Point 60, 20)); Pump 200; $null = Do2 'c 1'
+  Pump 1500; $n = [int](Ask 'carets'); Pump 1000; Check ($box.IsKeyboardFocused -and $n -gt 0 -and [int](Ask 'carets') -eq $n) "a field is told once ($n)"
   $null = Ask 'look'; Pump 1200; $c = [int](Ask 'carets'); Check ($c -eq $n + 1) "again when asked, with the pointer in it ($c)"
   [Windows.Forms.Cursor]::Position = $at; Pump 200; $null = Ask 'look'; Pump 1200; $c = [int](Ask 'carets'); Check ($c -eq $n + 1) "not with the pointer beside it ($c)"
   $f.Controls.Remove($one); $t.Focus() | Out-Null; Pump 300

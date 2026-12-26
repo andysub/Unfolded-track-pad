@@ -4,6 +4,7 @@
 const OPTIONS = {
   theme: ["classic", "fire", "miami", "terminal"],
   system: ["windows", "mac"],
+  link: ["bluetooth", "wifi"],                                  // wifi: through the PC helper, else Bluetooth
   start: ["last", "pointer", "swipe", "circle"],
   hold: ["normal", "off", "short", "long"],
   effects: ["on", "off"],
@@ -12,7 +13,7 @@ const OPTIONS = {
   ch: ["clicks", "swapped", "scroll"],
   strip: ["right", "left", "off"],
   kb: ["remote", "sideways"],
-  kbpop: ["off", "on"],                                         // opens by itself after a click into a text field
+  kbpop: ["on", "off"],                                         // opens by itself after a click into a text field
   kbflip: ["no", "yes"],                                        // which way the remote is turned for it
 };
 // Plain words only: the remote's font has few symbols and shows a box for the others.

@@ -36,11 +36,17 @@ The [README](../README.md) has the short version.
 - **Sideways keyboard** (off by default, *Settings > Keyboard > Typing with > Sideways*) – HOME or a tap on the type bar opens a keyboard of
   the integration's own, for a remote turned on its side. *Turn* swaps the side, *Close* or HOME closes it. Letters follow
   the keyboard layout, *&123* has the symbols that layout can type, *Fn* has F1–F12, arrows, Home / End and shortcuts. Ctrl,
-  Alt, Win and Shift apply to the next key (one at a time); Shift twice is caps lock. Backspace and the arrows repeat when
+  Alt, Win and Shift apply to the next key, also several together; Shift twice is caps lock. Backspace and the arrows repeat when
   held. The d-pad turns with it. Suggestions also use where the finger landed. The screen reports one finger at a time, so
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
-  With *Opens after a click into text* and the PC helper, it comes up when a click from the trackpad puts the PC into a
-  text field, and goes when you leave the field. Clicking a field that already had the focus doesn't count: use HOME.
+  With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
+  field (*Settings > Keyboard > Open when I click into text*). If you close it, it stays closed until you click into a field again.
+- **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through
+  Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
+  *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in
+  administrator prompts and in programs run as administrator: those go over Bluetooth, if the PC is connected, and otherwise
+  the page says so. [Bluetooth or Wi-Fi?](../README.md#bluetooth-or-wi-fi) compares the two. The log has
+  the times of both; Bluetooth's end when the remote has accepted the command, Wi-Fi's when the PC has carried it out.
 - **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
   dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.
 - **Touch slider scrolling** – point the Remote 3's touch slider at the *PC Scroll* entity.
@@ -105,8 +111,12 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 ## Troubleshooting
 
-- **Setup says "Pair your computer first".** The remote has no Bluetooth device profile yet: add one in its Bluetooth settings,
-  pair from the computer, then continue the setup.
+- **Setup says "Pair your computer first".** The remote has no Bluetooth device profile yet:
+  [pair the PC](../README.md#pair-the-pc-over-bluetooth), then continue the setup. Or go on with Wi-Fi only.
+- **It says "No Wi-Fi link, using Bluetooth".** Check that the helper runs and was allowed to use Wi-Fi: run `Install.cmd` again
+  with the code from the end of the setup. The log says "another key was refused" when the code is an old one. Guest networks and
+  "client isolation" keep the PC and the remote apart.
+- **"Not possible here over Wi-Fi".** Windows keeps the helper out of this program or screen, and Bluetooth isn't connected.
 
 - **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it
   came from – `via tap`, `via HOME`, `via button/OK` – skipped characters with their code points, firmware,

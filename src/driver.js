@@ -13,6 +13,7 @@ const uc = require("@unfoldedcircle/integration-api");
 const { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands } = require("./keymap");
 const speller = require("./suggest");
 const options = require("./options");
+const wifiLink = require("./wifi");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
@@ -36,6 +37,8 @@ function loadCfg() {
   // A separate, low-privilege token for the optional PC helper: it can report the PC's focused
   // control, learn when to hold the left button for a drag, and read the log (/log), never type or open anything.
   if (!cfg.agent_token) { cfg.agent_token = crypto.randomBytes(12).toString("hex"); saveCfg(); }
+  // The key for the Wi-Fi way to the PC, which can move the pointer and type. Shown in the setup only, never sent or logged.
+  if (!/^[0-9a-f]{32}$/.test(cfg.wifi_key || "")) { cfg.wifi_key = crypto.randomBytes(16).toString("hex"); saveCfg(); }
 }
 function saveCfg() {
   try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) { LOG("save failed", e.message); }
@@ -93,7 +96,9 @@ async function createApiKey(pin) {
 
 // The entity also says whether the PC is really connected; firmware that doesn't report it counts as connected.
 let pcConnected = true;
+const noBluetooth = () => cfg.bt_entity === "none";                  // set up for Wi-Fi only
 async function checkAccess() {
+  if (noBluetooth()) { pcConnected = false; return null; }
   const r = await core("GET", "/entities/" + encodeURIComponent(cfg.bt_entity));
   if (r.status === 200) { pcConnected = r.json?.attributes?.connected !== false; return r.json; }
   const err = new Error(r.status === 401 || r.status === 403 ? "API key not accepted" : "BT entity " + r.status);
@@ -101,8 +106,8 @@ async function checkAccess() {
 }
 
 async function refreshStatus() {
-  try { await checkAccess(); setStatus(pcConnected ? "ready" : "error: pc"); }
-  catch (e) { setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message); }
+  try { await checkAccess(); setStatus(pcConnected || viaWifi() ? "ready" : noBluetooth() ? "error: wifi" : cfg.opt.link === "wifi" ? "error: both" : "error: pc"); }
+  catch (e) { if (viaWifi()) return setStatus("ready"); setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message); }
 }
 // While a page is open, keep an eye on the Bluetooth connection: every 5 s, and every second while it's
 // down, since the remote needs a few seconds to reconnect after standby.
@@ -111,6 +116,23 @@ setInterval(() => {
   statusTick++;
   if (clients.size && !hid.busy && (hid.status !== "ready" || statusTick % 5 === 0)) refreshStatus();
 }, 1000).unref();
+
+// ---------------------------------------------------------------- Wi-Fi to the PC helper
+const wifi = wifiLink.link({ key: () => cfg.wifi_key, log: (s) => evlog(s), changed: () => { toPages(linkMsg()); if (clients.size) refreshStatus(); } });
+const viaWifi = () => (cfg.opt.link === "wifi" || noBluetooth()) && wifi.on();
+const linkMsg = () => ({ t: "link", on: viaWifi() });
+let linkShown = false; setInterval(() => { if (viaWifi() !== linkShown) { linkShown = !linkShown; toPages(linkMsg()); } }, 1000).unref();
+// What happened to each command since the last line in the log.
+const none = () => ({ n: 0, ms: 0, max: 0, late: 0, blocked: 0, lost: 0 }); let air = none();
+async function overWifi(what) {
+  hid.moved = Date.now(); const t0 = performance.now(), r = await wifi.send(what), ms = performance.now() - t0;
+  if (r === "ok") { air.n++; air.ms += ms; air.max = Math.max(air.max, ms); if (ms > 30) air.late++; } else air[r]++;
+  return r;
+}
+function logAir() {
+  const a = air; air = none(); if (!(a.n + a.blocked + a.lost)) return;
+  evlog(`Wi-Fi: ${a.n} sent, ${a.n ? (a.ms / a.n).toFixed(1) : 0} ms on average until the PC has done it, slowest ${Math.round(a.max)} ms, ${a.late} over 30 ms, ${a.blocked} left to Bluetooth, ${a.lost} lost`);
+}
 
 // ---------------------------------------------------------------- Bluetooth HID sender
 // Pointer movement is accumulated and sent one request at a time, so a slow request never
@@ -154,13 +176,31 @@ const hid = {
         return this.sendMove(dx, dy);
       }
     } else { if (dx) await this.send(`MOUSE_X_${dx}`); if (dy) await this.send(`MOUSE_Y_${dy}`); }
-    this.moved = Date.now(); this.moves++; this.moveMs += Date.now() - t0;
+    this.moved = Date.now(); if (this.sentBy === "Bluetooth") { this.moves++; this.moveMs += Date.now() - t0; }
   },
   logMoves() {
+    logAir();
     if (this.moves > 20) evlog("movement:", this.moves, "requests, average", Math.round(this.moveMs / this.moves) + " ms");
     this.moves = this.moveMs = 0;
   },
+  // A command goes over Wi-Fi if that is chosen and the PC is there, else over Bluetooth, also where Windows refuses the helper
+  // (sign-in, programs run as administrator). One that was on its way when the Wi-Fi went is not sent again: twice is worse than not.
+  // { u, cmds } is a character: typed as itself over Wi-Fi, with the layout's keys over Bluetooth.
   async send(command) {
+    const ch = typeof command === "object";
+    if (viaWifi()) {
+      const what = ch ? wifiLink.text(command.u) : wifiLink.line(command);
+      if (what && await overWifi(what) !== "blocked") { this.sentBy = "Wi-Fi"; return; }
+    }
+    this.sentBy = "Bluetooth";
+    if (!ch) return this.bluetooth(command);
+    for (const c of command.cmds) await this.bluetooth(c);
+  },
+  async bluetooth(command) {
+    if (noBluetooth() || (viaWifi() && !pcConnected)) {                       // Windows refused it over Wi-Fi, and there is no other way
+      if (!viaWifi()) throw new Error("wifi");
+      if (Date.now() - (this.told || 0) > 2000) { this.told = Date.now(); toPages({ t: "blocked" }); } return;
+    }
     const r = await core("PUT", "/entities/" + encodeURIComponent(cfg.bt_entity) + "/command",
       { body: { cmd_id: "remote.send_cmd", params: { command } } });
     if (r.status >= 300) throw Object.assign(new Error("HID " + r.status + " " + (r.json?.message || "")), { status: r.status });
@@ -181,7 +221,7 @@ const hid = {
         if (w) { this.accW -= w; await this.send(`MOUSE_WHEEL_${w}`); continue; }
         break;
       }
-      if (pcConnected) setStatus("ready");
+      if (pcConnected || viaWifi()) setStatus("ready");
     } catch (e) {
       this.accX = this.accY = this.accW = 0; this.queue.length = 0;
       drag.release();                                      // never leave the button held
@@ -200,6 +240,9 @@ const drag = {
   // What the helper draws round the pointer: 0 nothing, 1 holding, 2 held (right-click or drag), 3 held for the
   // right button, 4 dragging left, 5 dragging right. 1 to 3 come from the page.
   stage: 0, stageOf: null,
+  // Raised a moment after a click: the helper then says again which field has the focus, if the pointer is in it.
+  look: 0,
+  clicked() { if (cfg.opt.kb === "sideways" && cfg.opt.kbpop === "on") setTimeout(() => { this.look = this.look % 1e6 + 1; for (const p of [...this.polls]) p(); }, 350); },
   ring() { return this.want ? this.want + 3 : this.stage; },
   hold(ws, n) { if (this.owner || (this.stage && this.stageOf !== ws)) return; this.stage = n; this.stageOf = n ? ws : null; ws.heard = Date.now(); for (const p of [...this.polls]) p(); },
   unhold(ws) { if (this.stage && this.stageOf === ws) this.hold(ws, 0); },
@@ -233,13 +276,13 @@ const drag = {
 function buttonRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
   drag.have = Number((/[?&]have=([12])/.exec(req.url) || [0, 0])[1]); drag.right = /[?&]v=2/.test(req.url); drag.seen = Date.now();
-  const ring = /[?&]ring=([0-5])/.exec(req.url), shows = ring ? Number(ring[1]) : null;   // null: a helper from before 1.9
+  const ring = /[?&]ring=([0-5])/.exec(req.url), shows = ring ? Number(ring[1]) : null, look = /[?&]look=(\d{1,7})(?:&|$)/.exec(req.url), saw = look ? Number(look[1]) : null;   // null: a helper from before 1.9
   for (const a of [...drag.acks]) a();
   const answer = () => {
     clearTimeout(t); drag.polls.delete(poke); drag.seen = Date.now();
-    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2, ring: drag.ring() })); }
+    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2, ring: drag.ring(), look: drag.look })); }
   };
-  const changed = () => drag.have !== drag.want || (shows !== null && shows !== drag.ring());
+  const changed = () => drag.have !== drag.want || (shows !== null && shows !== drag.ring()) || (saw !== null && saw !== drag.look);
   const poke = () => { if (changed()) answer(); };
   const t = setTimeout(answer, drag.ring() ? 1500 : 8000);
   res.on("close", () => { clearTimeout(t); drag.polls.delete(poke); });
@@ -248,7 +291,7 @@ function buttonRequest(req, res) {
 }
 setInterval(() => {
   drag.announce();
-  if (hid.moves && Date.now() - hid.moved > 10000) hid.logMoves();
+  if ((hid.moves || air.n + air.blocked + air.lost) && Date.now() - hid.moved > 10000) hid.logMoves();
   if (drag.owner && Date.now() - drag.owner.heard > 5000) { evlog("drag: page went quiet, button released"); drag.release(); }
   if (drag.stageOf && Date.now() - drag.stageOf.heard > 5000) drag.unhold(drag.stageOf);
 }, 1000).unref();
@@ -281,9 +324,9 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), 
 // Ctrl, Alt, Win or Shift with one other key, from the sideways keyboard: k is a character or the name of an action that is a single key.
 const MODS = { CTRL: "LCTRL", ALT: "LALT", WIN: "LGUI", SHIFT: "LSHIFT" }, own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
 function combo(mod, k) {
-  if (!own(MODS, mod) || typeof k !== "string") return;
+  const mods = String(mod).split("+"); if (mods.length > 4 || new Set(mods).size !== mods.length || !mods.every((m) => own(MODS, m)) || typeof k !== "string") return;
   const c = own(ACTIONS, k) ? ACTIONS[k] : [...k].length === 1 ? textToCommands(k.toLowerCase(), cfg.layout).cmds : [], one = Array.isArray(c) ? (c.length === 1 ? c[0] : "") : c;
-  if (/^KEY_\w+$/.test(one)) hid.type([MODS[mod] + "+" + one]);
+  if (/^KEY_\w+$/.test(one)) hid.type([mods.map((m) => MODS[m]).join("+") + "+" + one]);
 }
 // The layout, with the symbols it can type, for the sideways keyboard.
 const SYMBOLS = "!@#$%^&*()-_=+[]{}\\|;:'\"<>/?`~\u00a3\u20ac\u00a7\u00b0";
@@ -292,7 +335,7 @@ const layoutMsg = () => ({ t: "layout", v: cfg.layout, sym: can(SYMBOLS), caps: 
 const optState = () => ({ t: "options", v: cfg.opt, keys: options.quickKeys(cfg.opt.system), version: VERSION });
 function setOption(k, v) {
   const o = options.change(cfg.opt, k, v); if (!o) return;
-  cfg.opt = o; saveCfg(); evlog("setting", k, k === "quick" ? v.at + 1 + " = " + v.id : v); toPages(optState());
+  cfg.opt = o; saveCfg(); evlog("setting", k, k === "quick" ? v.at + 1 + " = " + v.id : v); toPages(optState()); if (k === "link") { toPages(linkMsg()); refreshStatus(); }
 }
 
 // ---------------------------------------------------------------- page server
@@ -329,6 +372,7 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocket.Server({ noServer: true });
 server.on("upgrade", (req, sock, head) => {
+  if (req.url === "/pc") return wifi.upgrade(req, sock);
   if (!authorised(req) || !req.url.startsWith("/ws")) { sock.destroy(); return; }
   wss.handleUpgrade(req, sock, head, (ws) => wss.emit("connection", ws, req));
 });
@@ -342,7 +386,7 @@ wss.on("connection", (ws, req) => {
   ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
   ws.send(JSON.stringify(layoutMsg())); spell.tell([ws]);
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed })); ws.send(JSON.stringify(optState()));
-  ws.send(JSON.stringify(drag.state()));
+  ws.send(JSON.stringify(drag.state())); ws.send(JSON.stringify(linkMsg()));
   refreshStatus();
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
@@ -354,7 +398,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "s") hid.wheel(num(m.n));
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) {
       const c = (cfg.opt.system === "mac" && MAC[m.n]) || ACTIONS[m.n];
-      if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c)); else hid.cmd(c);   // a click lands after the movement before it
+      if (c.startsWith("MOUSE_BTN")) hid.step(async () => { await hid.send(c); if (m.n === "LCLICK") drag.clicked(); }); else hid.cmd(c);   // a click lands after the movement before it
     }
     else if (m.t === "combo") combo(m.mod, m.k);
     else if (m.t === "drag") { if (m.on) drag.start(ws, m.right === true); else drag.end(ws); }
@@ -362,7 +406,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "speed" && Number.isInteger(m.v) && m.v >= 1 && m.v <= 5) { cfg.speed = m.v; saveCfg(); toPages({ t: "speed", v: cfg.speed }); }
     else if (m.t === "set") setOption(m.k, m.v);
     else if (m.t === "defaults") {                              // not the layout: that has to match the computer
-      cfg.opt = options.read({ system: cfg.opt.system }); cfg.speed = 3; saveCfg(); evlog("settings back to the defaults");
+      cfg.opt = options.read({ system: cfg.opt.system, link: cfg.opt.link }); cfg.speed = 3; saveCfg(); evlog("settings back to the defaults");
       toPages(optState()); toPages({ t: "speed", v: cfg.speed });
     }
     else if (m.t === "open_kb") openKeyboard();
@@ -372,7 +416,11 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "suggest" && typeof m.on === "boolean") { cfg.suggest = m.on; saveCfg(); evlog("suggestions switched", m.on ? "on" : "off"); spell.tell(); if (m.on) setTimeout(speller.load, 50); }
     else if (m.t === "forget") spell.forget();
     else if (m.t === "txt" && typeof m.s === "string") {
-      const { cmds, skipped, skippedChars } = textToCommands(m.s.slice(0, 2000), cfg.layout);
+      const s = m.s.slice(0, 2000);
+      if (viaWifi()) {                                           // every character as itself, whatever the layout
+        hid.type([...s].map((c) => { const k = textToCommands(c, cfg.layout).cmds; return /[ \n\t]/.test(c) ? k[0] : { u: c, cmds: k }; })); return;
+      }
+      const { cmds, skipped, skippedChars } = textToCommands(s, cfg.layout);
       hid.type(cmds);
       if (skipped) {
         ws.send(JSON.stringify({ t: "skipped", n: skipped }));
@@ -382,7 +430,7 @@ wss.on("connection", (ws, req) => {
       }
     } else if (m.t === "del" && typeof m.s === "string") {
       // text removed from the box: one Backspace for each character that really reached the PC
-      hid.type(Array(textToCommands(m.s.slice(0, 2000), cfg.layout).typed).fill(ACTIONS.BACKSPACE));
+      const s = m.s.slice(0, 2000); hid.type(Array(viaWifi() ? [...s].length : textToCommands(s, cfg.layout).typed).fill(ACTIONS.BACKSPACE));
     } else if (m.t === "layout" && Object.prototype.hasOwnProperty.call(LAYOUTS, m.v)) {
       cfg.layout = m.v; saveCfg(); evlog("layout", m.v);
       for (const c of clients) { try { c.send(JSON.stringify(layoutMsg())); } catch (_) {} }
@@ -752,19 +800,22 @@ const COUNTRY = { GB: "uk", IE: "uk", DE: "de", AT: "de", CH: "ch", FR: "fr", ES
 async function guessLayout() {
   try { const r = await core("GET", "/cfg/localization"); return COUNTRY[String((r.json || {}).country_code).toUpperCase()] || "us"; } catch (_) { return "us"; }
 }
-async function choosePc() {
-  const pcs = await bluetoothPcs();
-  if (pcs && !pcs.length) {
+async function choosePc(only) {
+  const pcs = await bluetoothPcs(), without = pcs && !pcs.length && (only || (noBluetooth() && !fresh));
+  if (pcs && !pcs.length && !without) {
     step = "pair";
     return new uc.RequestUserInput({ en: "Pair your computer first" }, [{ id: "pair", label: { en: "No computer is paired yet" }, field: text(
-      "1. On the remote, open Settings, then Bluetooth, and add a device profile.\n2. On the computer, open the Bluetooth settings, add a device and pick the remote.\n\n" +
-      "Then continue here: the computer will be in the list.") }]);
+      "1. In another tab, open this web configurator, go to Remotes and click the plus under Bluetooth. Give it a name, keep the Default profile and click Start pairing.\n" +
+      "2. On the computer, open the Bluetooth settings, add a device and pick the name shown by the remote.\n3. The computer shows a PIN: enter it where the remote asks for it.\n\n" +
+      "Then continue here: the computer will be in the list. More help: the README, under Pair the PC over Bluetooth.") },
+    { id: "how", label: { en: "Continue" }, field: list("paired", [["paired", "The computer is paired"], ["wifi", "Without Bluetooth: only Wi-Fi, for a Windows PC with the helper"]]) }]);
   }
   if (fresh) cfg.layout = await guessLayout();
   step = "choose";
   const pick = pcs && (pcs.find((p) => p.id === cfg.bt_entity && (p.connected || !fresh)) || pcs.find((p) => p.connected) || pcs[0]);
   return new uc.RequestUserInput({ en: "Your computer" }, [
-    pcs ? { id: "bt_entity", label: { en: "Computer" }, field: list(pick.id, pcs.map((p) => [p.id, p.name + (p.connected ? " (connected)" : " (not connected now)")])) }
+    without ? { id: "bt_entity", label: { en: "Computer" }, field: list("none", [["none", "A Windows PC over Wi-Fi, without Bluetooth"]]) }
+      : pcs ? { id: "bt_entity", label: { en: "Computer" }, field: list(pick.id, pcs.map((p) => [p.id, p.name + (p.connected ? " (connected)" : " (not connected now)")])) }
       : { id: "bt_entity", label: { en: "Bluetooth profile entity" }, field: { text: { value: cfg.bt_entity } } },
     { id: "system", label: { en: "It runs" }, field: list(cfg.opt.system, [["windows", "Windows, or another system with Ctrl shortcuts"], ["mac", "macOS"]]) },
     { id: "layout", label: { en: "Keyboard layout chosen on the computer" }, field: list(cfg.layout, Object.entries(LAYOUT_NAMES)) },
@@ -777,10 +828,10 @@ function lastScreen() {
     { id: "next", label: { en: "What to do next" }, field: text(
       "1. Add the entities PC Trackpad and PC Keyboard on the next screen.\n2. Put a web view widget of PC Trackpad on a page of your activity.\n" +
       "3. Add a button that runs webview.open on PC Keyboard: that is the full screen, with typing and the settings (the last button at the top).") },
-    ...(mac ? [] : [{ id: "helper", label: { en: "Optional: the Windows helper, for dragging and one-tap typing" }, field: text(
-      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this token:\n\n" +
-      cfg.agent_token + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can't type, move the pointer or read what you type. " +
-      "The token also opens this integration's log, so keep it to yourself.") }]),
+    ...(mac ? [] : [{ id: "helper", label: { en: noBluetooth() ? "Now install the Windows helper, and allow Wi-Fi when it asks" : "Optional: the Windows helper, for dragging, one-tap typing and Wi-Fi" }, field: text(
+      "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this code:\n\n" +
+      cfg.agent_token + "-" + cfg.wifi_key + "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It never reads what you type. " +
+      "If you allow it on the PC, it also moves the pointer and types for you, over Wi-Fi instead of Bluetooth. The code is the key to that and to this integration's log, so keep it to yourself.") }]),
   ]);
 }
 function addEntities() {
@@ -798,11 +849,11 @@ async function setupHandler(msg) {
     if (!(msg instanceof uc.UserDataResponse)) { step = null; return new uc.SetupError(); }
     const v = msg.inputValues || {};
     if (step === "pin") return await usePin(String(v.pin || "").trim());
-    if (step === "pair") return await choosePc();
+    if (step === "pair") return await choosePc(v.how === "wifi");
     if (step === "choose") {
       const ent = String(v.bt_entity || "").trim(); if (ent) cfg.bt_entity = ent;
       if (Object.prototype.hasOwnProperty.call(LAYOUTS, v.layout)) cfg.layout = v.layout;
-      cfg.opt = options.change(cfg.opt, "system", v.system) || cfg.opt; saveCfg(); fresh = false;
+      cfg.opt = options.change(cfg.opt, "system", noBluetooth() ? "windows" : v.system) || cfg.opt; if (noBluetooth()) cfg.opt.link = "wifi"; saveCfg(); fresh = false;
       driver.clearAvailableEntities(); addEntities(); refreshStatus();
       toPages(layoutMsg()); toPages(optState()); spell.tell();
       return lastScreen();

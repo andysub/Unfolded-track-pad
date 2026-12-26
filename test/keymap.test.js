@@ -31,3 +31,7 @@ test("shortcuts follow the layout", () => {
   assert.equal(shortcut("LCTRL+KEY_W", "fr"), "LCTRL+KEY_Z"); assert.equal(shortcut("LCTRL+KEY_W", "de"), "LCTRL+KEY_W");
   assert.equal(shortcut("LCTRL+KEY_EQUAL", "de"), "LCTRL+KEY_RIGHT_BRACE"); assert.equal(shortcut("LCTRL+KEY_EQUAL", "uk"), "LCTRL+KEY_EQUAL");
 });
+test("the logo is what the remote takes: PNG, 90 x 90, up to 16 KB, in the root of the archive", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, "../build"), name = JSON.parse(fs.readFileSync(path.join(root, "driver.json"), "utf8")).icon.replace("custom:", ""), b = fs.readFileSync(path.join(root, name));
+  assert.equal(b.toString("latin1", 1, 4), "PNG"); assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [90, 90]); assert.ok(b.length <= 16384);
+});

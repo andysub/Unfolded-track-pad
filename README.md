@@ -1,7 +1,9 @@
+<img src="art/icon.svg" width="72" align="right" alt="">
+
 # PC Trackpad for the Unfolded Circle Remote 3
 
 Turns the Remote 3's touchscreen into a **trackpad and keyboard for your PC**, over the remote's own Bluetooth.
-Nothing to install on the PC; an optional Windows helper adds dragging and one-tap typing.
+Nothing to install on the PC; an optional Windows helper adds dragging, one-tap typing and [Wi-Fi as an alternative](#bluetooth-or-wi-fi).
 
 [![Demo: moving the pointer, right-click, dragging a window, scrolling, typing with a spelling suggestion, and the settings](docs/demo.webp)](docs/demo.mp4)
 
@@ -13,7 +15,7 @@ Nothing to install on the PC; an optional Windows helper adds dragging and one-t
 - **Typing** with the remote's own on-screen keyboard, in 11 keyboard layouts. Typos get a one-tap suggestion
   (English); nothing is ever changed by itself.
 - **Sideways keyboard**, if you prefer: turn the remote on its side for a full-screen one with wide keys, symbols, Fn keys
-  and Ctrl / Alt / Win shortcuts.
+  and Ctrl / Alt / Win shortcuts. With the helper it opens by itself when you click into a text field.
 - **CH+ / CH− as mouse buttons:** press to click, hold and slide to drag (with the helper). Or set them to scroll and zoom.
 - **Scroll:** the strip on the right, or Circle mode.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
@@ -31,16 +33,41 @@ Everything else, how it works and its limits: **[docs/DETAILS.md](docs/DETAILS.m
 
 - A **Remote 3** with **beta firmware 2.14 or newer**. The trackpad is a web view, and those are only in the beta updates
   so far. HOME opens the keyboard from 2.15.
-- A PC paired with the remote over **Bluetooth**: on the remote, Settings → Bluetooth → add a device profile, then
-  pair it from the PC. Developed and tested on Windows 11. Macs get their own shortcuts, but like other systems that
-  accept a Bluetooth keyboard and mouse they are untested: reports are welcome.
+- A PC paired with the remote over **Bluetooth**: [how to pair it](#pair-the-pc-over-bluetooth). Or a Windows PC with the
+  helper, over [Wi-Fi](#bluetooth-or-wi-fi).
+- Developed and tested on Windows 11. Macs get their own shortcuts, but like other systems that accept a Bluetooth
+  keyboard and mouse they are untested: reports are welcome.
+
+## Pair the PC over Bluetooth
+
+Do this first. The remote acts as a Bluetooth keyboard and mouse, so the **PC** connects to the **remote**, and you start in the
+web configurator, not on the remote's screen. Your PC needs Bluetooth Low Energy (4.0 or newer).
+
+1. In the remote's **web configurator**, open **Remotes** and click the **plus** under **Bluetooth**.
+2. Give it a name, such as the PC's. Leave the device profile on **Default**: that one has all commands.
+3. Click **Start pairing**, and note the *Advertisement name* it shows. Carry on within a minute or so, or it times out.
+4. On Windows: **Settings → Bluetooth & devices → Add device → Bluetooth**, and pick that name.
+5. Windows shows a **PIN**. Enter it where the remote asks for it and click **Confirm**. It takes a few seconds.
+6. The PC should now show as connected. The setup below then has it in its list.
+
+**If it doesn't work:**
+
+- Try once more; the first attempt often fails. If not, switch Bluetooth on the PC off and on, or restart the PC.
+- Remove a half-finished pairing on **both** sides before trying again: in Windows (*Remove device*) and in the web configurator.
+- The remote only pairs with **one** device unless you allow more: web configurator, **Settings → Development → Preview
+  features**, then restart the remote.
+- Some PCs never show a PIN. The same page has an option to pair without one (*just works*).
+- Some Bluetooth adapters can't do it: other users got it going with another adapter, or by removing an older remote.
+  If yours is one of them, use Wi-Fi instead.
+
+Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/hc/en-us/articles/14695799302940-How-to-pair-with-a-Bluetooth-LE-device).
 
 ## Install
 
 1. Download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases).
 2. In the web configurator: **Integrations → Add new / Install custom**, and upload it.
 3. Run the setup. Enter the web configurator PIN ([why?](#security)), then pick your computer, Windows or Mac, and the
-   keyboard layout from the lists. If nothing is paired yet, it tells you how. To change these later, run the setup
+   keyboard layout from the lists. If nothing is paired yet, it tells you how, or lets you go on with Wi-Fi only. To change these later, run the setup
    again and leave the PIN empty.
 4. Add the entities **PC Trackpad** and **PC Keyboard** (full screen, with typing). *PC Scroll* is for the touch slider.
 5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button with `webview.open` on
@@ -58,12 +85,39 @@ Adds what Bluetooth can't do: **dragging**, a **ring round the mouse pointer** t
 will do, and a **type bar that appears** when you click into a text field.
 
 1. Download `pc-trackpad-helper.zip` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases) and unzip it.
-2. Open **`Install.cmd`**. It asks for your remote's address and the helper token (shown at the end of the setup, and by
-   the *PC helper token* sensor), checks both, and starts the helper at every sign-in. No administrator rights needed.
+2. Open **`Install.cmd`**. It asks for your remote's address and the helper code (shown at the end of the setup),
+   checks both, asks whether the trackpad may also work over Wi-Fi, and starts the helper at every sign-in. No administrator rights needed.
 
 Windows may warn about it, because the scripts aren't signed. They are plain text, so you can read them first.
 Open `Install.cmd` again to update (it keeps your settings) and `Uninstall.cmd` to remove it.
 `Install.cmd -NoDrag` leaves dragging out, `Install.cmd -NoRing` the ring.
+
+## Bluetooth or Wi-Fi?
+
+Bluetooth is the default. With the helper on a Windows PC you can switch to Wi-Fi: *Settings → Connection* on the remote.
+
+| | Bluetooth | Wi-Fi |
+|---|---|---|
+| On the PC | Nothing to install | The helper has to run, and you have to allow it |
+| Works with | Anything that takes a Bluetooth keyboard and mouse | Windows only |
+| Setting it up | Pairing, which can be fiddly | No pairing: paste one code |
+| Sign-in screen, admin prompts, programs run as administrator | Yes | No, Windows blocks it |
+| Characters | Those of your keyboard layout, which has to be set right | Any, including É and emoji, whatever the layout (a few programs, such as games and virtual machines, may ignore them) |
+| Depends on | The PC being in Bluetooth range | Your home network: remote and PC on the same one, with good Wi-Fi |
+| After the remote slept | A few seconds to reconnect | Usually quicker, once the remote's Wi-Fi is up |
+| Privacy | Bluetooth's own encryption | Encrypted by the integration, no open port on the PC |
+| What you trust | The remote's Bluetooth | A helper that may move the pointer and type on your PC |
+
+**Which one?** Start with Bluetooth: it works everywhere and needs nothing on the PC. Choose Wi-Fi if pairing won't work or keeps
+dropping, or if you type characters your layout doesn't have.
+
+**Best is both:** pair Bluetooth and choose Wi-Fi. Whatever Wi-Fi can't do, or when it drops, then goes over Bluetooth by itself.
+A key pressed in the very moment Wi-Fi drops can get lost.
+
+To switch it on: install the current helper, paste the long code from the last page of the integration's setup (*Start setup*; not the
+shorter token in the sensor, which has no Wi-Fi key), answer **y** to Wi-Fi, then
+choose it on the remote. The status shows *PC ready • Wi-Fi*. No Bluetooth at all? Choose that in the setup, where it says no
+computer is paired.
 
 ## Security
 
@@ -77,13 +131,17 @@ What you trust when you install this:
   key in the web configurator to cut it off.
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
-- **The helper** sees which app and field has the focus, and sends their names to the remote. It never sees what you
-  type. The remote can ask it to hold or release the left or right mouse button and to show the ring, nothing else, and it lets go by itself
+- **The helper** sees which app and field has the focus and, after a click from the remote, whether the pointer is in it, and sends their names to the remote. It never sees what you
+  type. The remote can ask it to hold or release the left or right mouse button and to show the ring, and it lets go by itself
   after 4 seconds without an answer.
+- **Wi-Fi control** is off until you allow it when installing the helper. It then moves the pointer and types what comes
+  from your remote. The helper connects to the remote, so no port is open on the PC. Everything on that connection is
+  encrypted and checked with a key that is part of the helper code and never sent. Whoever has the code could control the
+  PC, so don't share it. `Install.cmd -NoWifi` stops it again.
 - **The helper token** also opens the integration's log, which includes those app and field names. Don't share the
   sensor that shows it.
-- **It isn't encrypted.** The helper and the remote talk plain HTTP on your home network (port 10778), so someone on
-  the same network could listen in, including to the token. Don't use the helper on a network you don't trust, and
+- **The rest isn't encrypted.** Focus reports, dragging and the log are plain HTTP on your home network (port 10778), so someone on
+  the same network could listen in, including to the token (not to the Wi-Fi key or what you type). Don't use the helper on a network you don't trust, and
   never open the port to the internet.
 - **Spelling suggestions** are worked out on the remote. Words you wave away twice are remembered there, but only while
   the helper confirms that it isn't a password field, and never written to the log. The settings
@@ -103,7 +161,7 @@ npm install && npm run build && npm test
 ```
 
 The tests drive the real page in Chrome against a stand-in for the remote. On GitHub, a Windows machine also checks every
-character against Windows' own keyboard layouts, and installs and removes the helper.
+character against Windows' own keyboard layouts, installs and removes the helper, and types into a real window over Wi-Fi.
 
 **Built with AI:** the code is written with Claude (Claude Code), directed by me and tested on my own Remote 3 and PC.
 Reviews, bug reports and pull requests are very welcome.

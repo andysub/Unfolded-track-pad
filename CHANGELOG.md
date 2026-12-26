@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.14
+
+- **Sideways keyboard** (trial, off by default: Settings > Typing with > Sideways): a full-screen keyboard for a remote turned
+  on its side, with wide keys, symbols, Fn keys and Ctrl / Alt / Win shortcuts.
+
 ## 1.13
 
 - **Themes:** Classic, Fire, Miami and Terminal, in the settings. The finger's trail goes with them: sparks, neon lines or blocks.

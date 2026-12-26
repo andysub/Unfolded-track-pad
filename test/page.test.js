@@ -2,7 +2,7 @@
 // Drives the real page in Chrome, the way a finger and the remote's keyboard would.
 const test = require("node:test"), assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
-const { start, helper, sleep, COOKIE, PORT } = require("./helpers");
+const { start, helper, page, get, post, sleep, COOKIE, PORT } = require("./helpers");
 
 async function withPage(fn, { path = "/type", drag = false, old = false } = {}) {
   const app = await start(); const h = drag ? helper(app, { old }) : null; if (h) await sleep(200);
@@ -268,3 +268,75 @@ test("themes: switched in the settings, kept, and readable in every state", () =
   }
   assert.deepEqual(bad, []); assert.equal((await get("/themes/fire.jpg")).status, 403, "only for the page");
 }, { drag: true }));
+
+// ---- the sideways keyboard
+const sideways = async (p, app) => {
+  const ws = await page("side"); ws.say({ t: "set", k: "kb", v: "sideways" }); await sleep(150); ws.close();
+  p.at = (label) => p.evaluate((t) => {
+    const e = [...document.querySelectorAll("#side div:not(.txt)")].find((d) => d.style.display !== "none" && (d.textContent === t || (t === "BACK" && d.style.top === "61px" && d.querySelector("svg")) || (t === "ENTER" && d.style.top !== "61px" && d.querySelector("svg"))));
+    if (!e) throw new Error("no key " + t); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width, b.height];
+  }, label);
+  p.tap = async (label, dx = 0, dy = 0) => { const [x, y] = await p.at(label); await p.mouse.move(x + dx, y + dy); await p.mouse.down(); await p.mouse.up(); };
+  p.write = async (t) => { for (const c of t) await p.tap(c === " " ? "space" : c); };
+  p.line = () => p.locator("#side .txt").textContent(); await app.take(50);
+};
+test("sideways keyboard: typing, Shift, symbols, Backspace, Enter, open and close", () => withPage(async (p, app) => {
+  await sideways(p, app); const open = () => p.locator("#side").isVisible();
+  assert.equal(await open(), false);
+  await p.key("BrowserHome"); assert.equal(await open(), true);
+  await p.tap("Shift"); await p.tap("H"); await p.write("i "); await p.tap("&123"); await p.tap("?"); await p.tap("abc"); await p.tap("BACK");
+  assert.deepEqual(await app.take(), ["LSHIFT+KEY_H", "KEY_I", "KEY_SPACE", "LSHIFT+KEY_SLASH", "KEY_BACKSPACE"]);
+  assert.equal(await p.line(), "Hi |");
+  await p.tap("Shift"); await p.tap("Shift"); await p.tap("A"); await p.tap("B"); await p.tap("Shift"); await p.tap("ENTER");
+  assert.deepEqual(await app.take(), ["LSHIFT+KEY_A", "LSHIFT+KEY_B", "KEY_RETURN"]);
+  assert.doesNotMatch(await p.line(), /Hi/);
+  await p.tap("BACK"); assert.deepEqual(await app.take(), ["KEY_BACKSPACE"]);          // nothing in the line: still a Backspace
+  await p.tap("Close"); assert.equal(await open(), false);
+  await p.key("BrowserHome"); await p.key("BrowserHome"); assert.equal(await open(), false);
+  assert.match((await get("/log")).body, /sideways keyboard: \d+ keys/);
+  assert.doesNotMatch((await get("/log")).body, /Hi/);                                   // counts only, never the text
+}));
+test("sideways keyboard: shortcuts and the Fn keys", () => withPage(async (p, app) => {
+  await sideways(p, app); await p.key("BrowserHome");
+  await p.tap("Ctrl"); await p.tap("t"); await p.tap("Alt"); await p.tap("Fn"); await p.tap("F4"); await p.tap("F5"); await p.tap("Win"); await p.tap("Left"); await p.tap("Home");
+  await p.tap("Shift"); await p.tap("End"); await p.tap("Fn"); await p.tap("Ctrl"); await p.tap("BACK"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("a");
+  assert.deepEqual(await app.take(), ["LCTRL+KEY_T", "LALT+KEY_F4", "KEY_F5", "LGUI+KEY_LEFT_ARROW", "KEY_HOME", "LSHIFT+KEY_END", "LCTRL+KEY_BACKSPACE", "KEY_A"]);
+}));
+test("sideways keyboard: suggestions, also from where the finger landed", () => withPage(async (p, app) => {
+  await sideways(p, app); await p.key("BrowserHome");
+  await p.write("teh "); await sleep(200); await p.tap("the"); await p.write("x"); assert.equal(await p.line(), "the x|"); await app.take();
+}));
+test("sideways keyboard: holding Backspace, gaps, a second finger, turning round", () => withPage(async (p, app) => {
+  await sideways(p, app); await p.key("BrowserHome"); await p.write("abcdefgh"); await app.take();
+  let [x, y] = await p.at("BACK"); await p.mouse.move(x, y); await p.mouse.down(); await sleep(800); await p.mouse.up();
+  const n = (await app.take()).length; assert.ok(n >= 3 && n <= 7, n + " backspaces");
+  const [, , , len] = await p.at("d"); await p.tap("d", 0, len / 2 + 1); assert.equal((await app.take()).length, 1);            // between two keys
+  [x, y] = await p.at("s"); const [x2, y2] = await p.at("l"); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x2, y2); await p.mouse.up();
+  assert.deepEqual(await app.take(), ["KEY_S", "KEY_L"]);                                                                       // the finger "jumped"
+  await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i < 8; i++) await p.mouse.move(x, y + i * 5); await p.mouse.up();
+  assert.deepEqual(await app.take(), ["KEY_S"]);                                                                                // a finger that rolls
+  await p.key("ArrowUp"); assert.deepEqual(await app.take(), ["KEY_LEFT_ARROW"]);
+  const a = await p.at("q"); await p.tap("Turn"); await sleep(150); const b = await p.at("q"); assert.ok(a[1] < 200 && b[1] > 600, "q moved to the other end");
+  await p.tap("q"); await p.key("ArrowUp"); assert.deepEqual(await app.take(), ["KEY_Q", "KEY_RIGHT_ARROW"]);
+}));
+test("sideways keyboard: a password field on the PC hides the line", () => withPage(async (p, app) => {
+  await sideways(p, app); await post("/caret", { editable: true, password: true, proc: "chrome", name: "Password", type: "Edit" }); await sleep(150);
+  await p.key("BrowserHome"); await p.write("abc"); assert.equal(await p.line(), "\u2022\u2022\u2022|");
+}));
+test("sideways keyboard: every key types in every layout, and fits", () => withPage(async (p, app) => {
+  await sideways(p, app); const ws = await page("side"), { LAYOUTS, textToCommands } = require("../src/keymap");
+  await p.key("BrowserHome");
+  for (const l of Object.keys(LAYOUTS)) {
+    ws.say({ t: "layout", v: l }); await sleep(120);
+    for (const layer of ["abc", "Shift", "&123"]) {
+      if (layer !== "abc") await p.tap(layer);                                         // an accented capital the layout lacks stays small
+      const k = await p.evaluate(() => [...document.querySelectorAll("#side div:not(.txt):not(.s):not(.sug)")].map((d) => ({ c: d.textContent, over: d.scrollWidth > d.clientWidth, w: d.offsetWidth })));
+      assert.ok(k.length > 30, l + " " + k.length);
+      for (const { c: x, over, w } of k) {
+        assert.equal(textToCommands(x, l).skipped, 0, l + " can't type " + x); assert.ok(!over && w > 45, l + " " + x + " " + w); assert.match(x, /^[\x20-\x7E\u00A0-\u00FF\u20AC]$/);
+      }
+      if (layer !== "abc") await p.tap(layer === "Shift" ? "Shift" : "abc"); await sleep(10);
+    }
+  }
+  ws.close();
+}));

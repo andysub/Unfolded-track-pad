@@ -11,6 +11,8 @@ const OPTIONS = {
   scrollspeed: [3, 1, 2, 4, 5],
   ch: ["clicks", "swapped", "scroll"],
   strip: ["right", "left", "off"],
+  kb: ["remote", "sideways"],
+  kbflip: ["no", "yes"],                                        // which way the remote is turned for it
 };
 // Plain words only: the remote's font has few symbols and shows a box for the others.
 // id: [on the button, in the list] and the same for a Mac where it differs; null = not on a Mac

@@ -131,7 +131,7 @@ What you trust when you install this:
   key in the web configurator to cut it off.
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
-- **The helper** sees which app and field has the focus and whether you click into it, and sends their names to the remote. It never sees what you
+- **The helper** sees which app and field has the focus and, after a click from the remote, whether the pointer is in it, and sends their names to the remote. It never sees what you
   type. The remote can ask it to hold or release the left or right mouse button and to show the ring, and it lets go by itself
   after 4 seconds without an answer.
 - **Wi-Fi control** is off until you allow it when installing the helper. It then moves the pointer and types what comes

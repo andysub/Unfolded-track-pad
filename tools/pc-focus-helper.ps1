@@ -291,20 +291,19 @@ function Describe($e) {
   [ordered]@{ editable = [bool]$editable; ctype = $ctype; name = [string]$c.Name; cls = [string]$c.ClassName; proc = $proc; password = [bool]$c.IsPassword }
 }
 
-# A click into the field that has the focus already changes nothing, but is told to the remote again: it may want to open its keyboard.
+# After a click from the remote it asks whether that went into the field that has the focus already: it may want to open its keyboard.
 Add-Type -Namespace PcTrackpad -Name Pointer -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] public struct XY { public int X, Y; }
-[DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
 [DllImport("user32.dll")] static extern bool GetCursorPos(out XY p);
 [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
-public static bool Clicked() { return GetAsyncKeyState(1) != 0; }
 public static XY At() {                                      // in real pixels, like the frames of the controls
   IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
   XY p; GetCursorPos(out p); if (old != IntPtr.Zero) SetThreadDpiAwarenessContext(old); return p;
 }
 '@
+$script:look = 0; $script:asked = $false
 function Report-Focus {
-  $clicked = [PcTrackpad.Pointer]::Clicked()
+  $clicked = $script:asked; $script:asked = $false
   $e = $A::FocusedElement
   if (-not $e) { return }
   $d = Describe $e
@@ -355,6 +354,7 @@ try {
             $r = $poll.Result | ConvertFrom-Json
             Set-Button $(if (-not $r.down) { 0 } elseif ($r.right) { 2 } else { 1 })
             Set-Ring ([int]$r.ring)
+            if ($r.look -and [int]$r.look -ne $script:look) { $script:look = [int]$r.look; $script:asked = $true; $nextFocus = $now }
           } catch {}
         } else {
           # remote asleep, or an integration older than 1.8: let go and try again later
@@ -363,7 +363,7 @@ try {
         $poll = $null
       }
       if (-not $poll -and $now -ge $retryAt) {
-        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$($script:down)&v=2&ring=$($script:ring)")
+        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$($script:down)&v=2&ring=$($script:ring)&look=$($script:look)")
       }
     }
     if ($now -ge $nextFocus) {

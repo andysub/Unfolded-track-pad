@@ -8,7 +8,7 @@ function Ask([string]$path) { (Invoke-WebRequest "http://127.0.0.1:10779/$path" 
 function Do2([string]$m) { $r = Ask ('do?m=' + [uri]::EscapeDataString($m)); Pump 150; $r }
 $helper = Join-Path $PSScriptRoot '..\..\tools\pc-focus-helper.ps1'; $key = '00112233445566778899aabbccddeeff'
 $node = Start-Process node -ArgumentList "`"$PSScriptRoot\wifi-remote.js`"" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\wifi-node.txt"
-function Helper([string[]]$more) { Start-Process powershell.exe -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Remote', '127.0.0.1', '-Port', '10779', '-Token', 'x', '-NoRing', '-NoDrag') + $more) -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\wifi-helper.txt" }
+function Helper([string[]]$more) { Start-Process powershell.exe -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Remote', '127.0.0.1', '-Port', '10779', '-Token', 'x', '-NoRing') + $more) -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\wifi-helper.txt" }
 $p = $null
 try {
   Start-Sleep 2
@@ -26,10 +26,12 @@ try {
   $a = [Windows.Forms.Cursor]::Position; $null = Do2 'm 6 -4'; $b = [Windows.Forms.Cursor]::Position
   Check ($b.X -gt $a.X -and $b.Y -lt $a.Y) "the pointer moves ($($b.X - $a.X), $($b.Y - $a.Y))"
   $want = 'Gr' + [char]0xfc + 'ezi ' + [char]0x20ac + [char]0xc9 + [char]::ConvertFromUtf32(0x1f600)
-  Pump 1500; $n = [int](Ask 'carets'); Pump 1000; Check ($n -gt 0 -and [int](Ask 'carets') -eq $n) "a field is told once ($n)"
-  $null = Do2 'c 1'; Pump 1000; Check ([int](Ask 'carets') -eq $n + 1) 'and again after a click into it'
-  $at = [Windows.Forms.Cursor]::Position; [Windows.Forms.Cursor]::Position = New-Object Drawing.Point 450, 212; Pump 300; $null = Do2 'c 1'; Pump 1000
-  Check ([int](Ask 'carets') -eq $n + 1) 'but not after one beside it'; [Windows.Forms.Cursor]::Position = $at; Pump 200
+  $one = New-Object Windows.Forms.TextBox; $one.Dock = 'Top'; $f.Controls.Add($one); Pump 300
+  $at = [Windows.Forms.Cursor]::Position; [Windows.Forms.Cursor]::Position = $one.PointToScreen((New-Object Drawing.Point 60, 8)); Pump 200; $null = Do2 'c 1'
+  Pump 1500; $n = [int](Ask 'carets'); Pump 1000; Check ($one.Focused -and $n -gt 0 -and [int](Ask 'carets') -eq $n) "a field is told once ($n)"
+  $null = Ask 'look'; Pump 1200; $c = [int](Ask 'carets'); Check ($c -eq $n + 1) "again when asked, with the pointer in it ($c)"
+  [Windows.Forms.Cursor]::Position = $at; Pump 200; $null = Ask 'look'; Pump 1200; $c = [int](Ask 'carets'); Check ($c -eq $n + 1) "not with the pointer beside it ($c)"
+  $f.Controls.Remove($one); $t.Focus() | Out-Null; Pump 300
   $r = Do2 ('u ' + (($want.ToCharArray() | ForEach-Object { '{0:x}' -f [int]$_ }) -join ' ')); Check ($t.Text -eq $want) "types any character ($r, $($t.Text.Length) of $($want.Length))"
   $null = Do2 'k 1d 1e'; Check ($t.SelectionLength -eq $want.Length) 'Ctrl A'
   $null = Do2 'k 2a 23'; $null = Do2 'k 17'; Check ($t.Text -ceq 'Hi') "keys by their position ($($t.Text))"

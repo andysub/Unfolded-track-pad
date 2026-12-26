@@ -240,6 +240,9 @@ const drag = {
   // What the helper draws round the pointer: 0 nothing, 1 holding, 2 held (right-click or drag), 3 held for the
   // right button, 4 dragging left, 5 dragging right. 1 to 3 come from the page.
   stage: 0, stageOf: null,
+  // Raised a moment after a click: the helper then says again which field has the focus, if the pointer is in it.
+  look: 0,
+  clicked() { if (cfg.opt.kb === "sideways" && cfg.opt.kbpop === "on") setTimeout(() => { this.look = this.look % 1e6 + 1; for (const p of [...this.polls]) p(); }, 350); },
   ring() { return this.want ? this.want + 3 : this.stage; },
   hold(ws, n) { if (this.owner || (this.stage && this.stageOf !== ws)) return; this.stage = n; this.stageOf = n ? ws : null; ws.heard = Date.now(); for (const p of [...this.polls]) p(); },
   unhold(ws) { if (this.stage && this.stageOf === ws) this.hold(ws, 0); },
@@ -273,13 +276,13 @@ const drag = {
 function buttonRequest(req, res) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) { res.writeHead(403); return res.end("forbidden"); }
   drag.have = Number((/[?&]have=([12])/.exec(req.url) || [0, 0])[1]); drag.right = /[?&]v=2/.test(req.url); drag.seen = Date.now();
-  const ring = /[?&]ring=([0-5])/.exec(req.url), shows = ring ? Number(ring[1]) : null;   // null: a helper from before 1.9
+  const ring = /[?&]ring=([0-5])/.exec(req.url), shows = ring ? Number(ring[1]) : null, look = /[?&]look=(\d{1,7})(?:&|$)/.exec(req.url), saw = look ? Number(look[1]) : null;   // null: a helper from before 1.9
   for (const a of [...drag.acks]) a();
   const answer = () => {
     clearTimeout(t); drag.polls.delete(poke); drag.seen = Date.now();
-    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2, ring: drag.ring() })); }
+    if (!res.writableEnded) { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2, ring: drag.ring(), look: drag.look })); }
   };
-  const changed = () => drag.have !== drag.want || (shows !== null && shows !== drag.ring());
+  const changed = () => drag.have !== drag.want || (shows !== null && shows !== drag.ring()) || (saw !== null && saw !== drag.look);
   const poke = () => { if (changed()) answer(); };
   const t = setTimeout(answer, drag.ring() ? 1500 : 8000);
   res.on("close", () => { clearTimeout(t); drag.polls.delete(poke); });
@@ -395,7 +398,7 @@ wss.on("connection", (ws, req) => {
     else if (m.t === "s") hid.wheel(num(m.n));
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) {
       const c = (cfg.opt.system === "mac" && MAC[m.n]) || ACTIONS[m.n];
-      if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c)); else hid.cmd(c);   // a click lands after the movement before it
+      if (c.startsWith("MOUSE_BTN")) hid.step(async () => { await hid.send(c); if (m.n === "LCLICK") drag.clicked(); }); else hid.cmd(c);   // a click lands after the movement before it
     }
     else if (m.t === "combo") combo(m.mod, m.k);
     else if (m.t === "drag") { if (m.on) drag.start(ws, m.right === true); else drag.end(ws); }

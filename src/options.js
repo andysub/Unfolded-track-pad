@@ -2,6 +2,7 @@
 // What can be set on the remote's settings screen, and the quick keys to choose from.
 // The first value is the default; anything else a page sends is refused.
 const OPTIONS = {
+  theme: ["classic", "fire", "miami", "terminal"],
   system: ["windows", "mac"],
   start: ["last", "pointer", "swipe", "circle"],
   hold: ["normal", "off", "short", "long"],

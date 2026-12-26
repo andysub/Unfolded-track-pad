@@ -16,7 +16,8 @@ Nothing to install on the PC; an optional Windows helper adds dragging and one-t
 - **Scroll:** the strip on the right, or Circle mode.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
 - **Quick keys** for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs; each one can be changed.
-- **Settings on the remote:** speeds, scroll direction, hold time, scroll strip left or right, Windows or Mac shortcuts.
+- **Settings on the remote:** speeds, scroll direction, hold time, scroll strip left or right, Windows or Mac shortcuts,
+  and four **themes**: Classic, Fire, Miami and Terminal.
 
 Everything else, how it works and its limits: **[docs/DETAILS.md](docs/DETAILS.md)**.
 

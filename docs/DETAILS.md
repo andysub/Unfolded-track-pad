@@ -17,7 +17,8 @@ The [README](../README.md) has the short version.
   - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
 - **Pointer speed** – the *Speed* button at the top right steps through five speeds and is remembered.
 - **Browser shortcuts** in the full-screen view: back, forward, reload, next tab, new tab, close tab.
-- **Settings** – the last button at the top of the full-screen view: pointer and scroll speed, scroll direction (for the
+- **Settings** – the last button at the top of the full-screen view: theme (Classic, Fire, Miami or Terminal; the remote's own
+  keyboard keeps its look), pointer and scroll speed, scroll direction (for the
   strip and CH-hold), hold gestures (short 0.4 s, normal 0.55 s, long 0.8 s, or off:
   then holding never right-clicks, drags or opens the menu, and right-click can be a quick key), the mode it starts in, touch effects, the
   scroll strip left, right or off, layout, spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back

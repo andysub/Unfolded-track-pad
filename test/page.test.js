@@ -250,3 +250,21 @@ test("the small panel says what its last button opens", () => withPage(async (p)
   assert.ok(await p.evaluate(() => { const b = document.getElementById("typeBtn"); return b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight; }), "fits");
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/panel.png" });
 }, { path: "/" }));
+test("themes: switched in the settings, kept, and readable in every state", () => withPage(async (p, app, h) => {
+  const shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/t-" + n + ".png" }); };
+  const css = (q, k) => p.evaluate(([q, k]) => getComputedStyle(document.querySelector(q))[k], [q, k]), { get } = require("./helpers");
+  await p.setViewportSize({ width: 480, height: 800 }); const bad = []; p.on("pageerror", (e) => bad.push(e.message)); p.on("response", (r) => { if (r.status() >= 400) bad.push(r.url()); });
+  for (const [name, id] of [["Fire", "fire"], ["Miami", "miami"], ["Terminal", "terminal"], ["Classic", "classic"]]) {
+    await p.slide(120, 60); await p.locator("#gear").click(); await p.locator(".set", { hasText: "Theme" }).getByText(name, { exact: true }).click(); await sleep(150);
+    assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), id); await shot(id + "-settings");
+    assert.ok(await p.evaluate(() => { const s = document.getElementById("settings"); return s.scrollHeight <= s.clientHeight && s.scrollWidth <= s.clientWidth; }), id + ": the settings fit");
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("button")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent)), [], id);
+    await p.getByText("Done", { exact: true }).click(); await p.reload(); await sleep(400); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), id, "kept");
+    assert.equal((await css("#pad", "backgroundImage")).includes("/themes/"), id === "fire" || id === "miami");
+    const b = await p.locator("#pad").boundingBox(), x = b.x + 200, y = b.y + 250; await p.mouse.move(x, y); await p.mouse.down(); await sleep(450); await shot(id + "-hold"); await sleep(350);
+    for (let i = 1; i < 10; i++) { await p.mouse.move(x + i * 8, y + i * 4); await sleep(20); } await shot(id + "-drag"); await p.mouse.up(); await sleep(1000);
+    app.pc.connected = false; await sleep(200); await p.evaluate(() => document.body.classList.add("offline")); assert.equal(await css("#pad", "backgroundImage") === "none", true, "no picture without a link"); await shot(id + "-off");
+    app.pc.connected = true; await p.reload(); await sleep(400);
+  }
+  assert.deepEqual(bad, []); assert.equal((await get("/themes/fire.jpg")).status, 403, "only for the page");
+}, { drag: true }));

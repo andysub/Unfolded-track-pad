@@ -295,7 +295,9 @@ function authorised(req) {
   return ck.split(";").some((p) => p.trim() === "tpk=" + cfg.page_token);
 }
 
-const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"));
+const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
+const page = () => PAGE.replace('data-theme="classic"', 'data-theme="' + cfg.opt.theme + '"');     // already right in the first frame
+const ART = Object.fromEntries(["fire", "miami"].map((n) => ["/themes/" + n + ".jpg", fs.readFileSync(path.join(__dirname, "public", "themes", n + ".jpg"))]));
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/caret") return caretRequest(req, res);
   if (req.method === "GET" && req.url.split("?")[0] === "/button") return buttonRequest(req, res);
@@ -303,12 +305,13 @@ const server = http.createServer((req, res) => {
   if (!authorised(req)) { res.writeHead(403); return res.end("forbidden"); }
   if (req.url === "/" || req.url.startsWith("/?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(PAGE);
+    return res.end(page());
   }
   if (req.url === "/type" || req.url.startsWith("/type?")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-    return res.end(PAGE);
+    return res.end(page());
   }
+  if (Object.prototype.hasOwnProperty.call(ART, req.url)) { res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "max-age=86400" }); return res.end(ART[req.url]); }
   res.writeHead(404); res.end();
 });
 const wss = new WebSocket.Server({ noServer: true });

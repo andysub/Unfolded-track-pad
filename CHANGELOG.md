@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13
+
+- **Themes:** Classic, Fire, Miami and Terminal, in the settings. The finger's trail goes with them: sparks, neon lines or blocks.
+
 ## 1.12
 
 - **CH+ / CH− are mouse buttons** in full screen: press to click, hold and slide to drag. They can be swapped or set back to

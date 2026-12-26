@@ -61,7 +61,7 @@
   #settings header { display:flex; align-items:center; height:48px; gap:10px; } #settings header b { font-size:19px; font-weight:600; flex:1; }
   #settings header button { height:38px; padding:0 14px; }
   #settings h2 { margin:10px 0 2px; font-size:12px; font-weight:600; color:var(--dim); letter-spacing:.04em; text-transform:uppercase; }
-  .set { display:flex; align-items:center; gap:8px; min-height:40px; border-bottom:1px solid var(--line); }
+  .set { display:flex; align-items:center; gap:8px; min-height:43px; border-bottom:1px solid var(--line); }
   .set > span { flex:1; font-size:15px; } .set button { height:36px; min-width:44px; padding:0 11px; font-size:14px; color:var(--dim); }
   .set button.on { color:#fff; border-color:var(--accent); background:var(--on); } .set button.go { color:var(--text); }
   .set .seg { display:flex; gap:4px; } .set output { width:20px; text-align:center; font-size:16px; }
@@ -121,6 +121,7 @@
   #side .s { font-size:16px; color:color-mix(in srgb, var(--text) 72%, transparent); } #side .on { background:var(--on); border-color:var(--accent); color:var(--text); } #side .lock { background:var(--accent); color:var(--bg); }
   #side .hit { background:var(--accent); border-color:var(--accent); color:var(--bg); } #side .sug { font-size:21px; background:var(--on); border-color:var(--accent); }
   #side .txt { justify-content:flex-end; font-size:22px; white-space:pre; padding:0 12px; } #side .txt.empty { justify-content:flex-start; color:var(--dim); font-size:16px; }
+  #side .txt.off { color:#ff8a73; border-color:#e5533b; }
   html[data-theme=terminal] #side div { border-radius:2px; }
   body.sideways #field { pointer-events:none; }                                         /* its taps open the sideways keyboard instead */
   @keyframes invite { 0%,100% { box-shadow:0 0 0 0 rgba(var(--rgb),0); } 50% { box-shadow:0 0 0 4px rgba(var(--rgb),.28); } }
@@ -196,7 +197,7 @@
   // with what is wrong. A heartbeat catches a link that died while the remote slept: no answer
   // within 3.5 s and the page reconnects at once instead of dropping taps into a dead socket.
   let offT = null, lastPong = 0, pendingKb = 0;
-  function setOffline(on) { document.body.classList.toggle("offline", on); ACC = on ? "229,83,59" : themeRgb(); try { kick(); } catch (_) {} }
+  function setOffline(on) { document.body.classList.toggle("offline", on); ACC = on ? "229,83,59" : themeRgb(); try { kick(); side.show(); } catch (_) {} }
   function link(ok, now) {
     clearTimeout(offT);
     if (ok) setOffline(false); else if (now) setOffline(true); else offT = setTimeout(() => setOffline(true), 800);
@@ -679,7 +680,7 @@
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
   function act0() { if (field.value || prev) resetField(); }
-  function act(n) { send({ t: "a", n }); act0(); }
+  function act(n) { if (n === "LCLICK") pop.clicked = performance.now(); send({ t: "a", n }); act0(); }
   // Whatever changed in the box is replayed on the PC: deletions as Backspace, new text as key
   // presses. This also copes with the remote keyboard's corrections and suggestions.
   // The remote's text box enters a typed space as a non-breaking space and swaps it for a normal one
@@ -866,8 +867,8 @@
       const s = sug ? sug.s : []; let right = W - 151;
       for (const i of [1, 0]) { const k = pick[i], on = !!s[i]; k.el.hidden = !on; k.el.style.display = on ? "" : "none"; k.on = on; if (!on) continue;
         k.el.textContent = s[i]; k.w = Math.min(190, 34 + s[i].length * 13); k.x = right - k.w; right = k.x - GAP; k.el.style.left = k.x + "px"; k.el.style.width = k.w + "px"; }
-      txt.el.style.width = right - GAP + "px"; txt.el.classList.toggle("empty", !prev);
-      txt.el.textContent = prev ? (hideTxt ? "\u2022".repeat(Math.min(40, prev.length)) : prev.slice(-60)) + "|" : note.textContent || field.placeholder.replace("Tap to type", "Typing");
+      txt.el.style.width = right - GAP + "px"; const off = document.body.classList.contains("offline"); txt.el.classList.toggle("empty", off || !prev); txt.el.classList.toggle("off", off);
+      txt.el.textContent = off ? stxt.textContent : prev ? (hideTxt ? "\u2022".repeat(Math.min(40, prev.length)) : prev.slice(-60)) + "|" : note.textContent || field.placeholder.replace("Tap to type", "Typing");
     }
     // screen -> keyboard
     function local2(e) { const r = box.getBoundingClientRect(), z = r.height / W; return flipped ? [(r.bottom - e.clientY) / z, (e.clientX - r.left) / z] : [(e.clientY - r.top) / z, (r.right - e.clientX) / z]; }
@@ -908,7 +909,8 @@
       const [x, y] = local2(e), now = performance.now(), k = keyAt(x, y); up2(); last = { x, y, t: now }; if (!k) return;
       if (tally3.at && now - tally3.at < 2000) tally3.busy += now - tally3.at; tally3.at = now; tally3.keys++;
       cur = k; k.el.classList.add("hit"); setTimeout(() => k.el.classList.remove("hit"), 110); keepAwake(); run(k, x, y);
-      if (k.does.back || ["LEFT", "RIGHT", "UP", "DOWN"].includes(k.does.n)) rep = setTimeout(function again() { if (box.hidden) return; run(k, x, y); rep = setTimeout(again, 75); }, 450);
+      let n = 0;                                                  // should the finger's release get lost, it ends by itself
+      if (k.does.back || ["LEFT", "RIGHT", "UP", "DOWN"].includes(k.does.n)) rep = setTimeout(function again() { if (box.hidden || document.hidden || ++n > 100) return; run(k, x, y); rep = setTimeout(again, 75); }, 450);
     }
     function up2() { clearTimeout(rep); rep = null; cur = null; }
     box.addEventListener("pointerdown", (e) => { e.preventDefault(); down(e); });
@@ -926,7 +928,7 @@
     function open(via) {
       if (document.activeElement === field) field.blur(); resetField(); layer = "abc"; shift = 0; mod = null; box.hidden = false; build(); plog("sideways keyboard open via " + via);
     }
-    function close(via) { leaving = false; if (box.hidden) return; up2(); last = null; box.hidden = true; log(); logSuggestions(); resetField(); plog("sideways keyboard closed: " + via); }
+    function close(via) { leaving = pop.open = false; if (box.hidden) return; up2(); last = null; box.hidden = true; log(); logSuggestions(); resetField(); plog("sideways keyboard closed: " + via); }
     // the d-pad turns with the remote
     const TURN = { UP: "LEFT", LEFT: "DOWN", DOWN: "RIGHT", RIGHT: "UP" }, BACKTURN = { LEFT: "UP", DOWN: "LEFT", RIGHT: "DOWN", UP: "RIGHT" };
     return { build, show, open, close, isOpen: () => !box.hidden, wanted: () => FULL && !!opts && opts.kb === "sideways", dpad: (n) => (box.hidden ? n : (flipped ? BACKTURN : TURN)[n] || n),
@@ -937,7 +939,7 @@
   // ---------------------------------------------------------------- settings (full screen)
   // Kept by the integration, so the panel and the full screen share them. Built afresh after every change.
   const settings = $("settings");
-  let opts = null, keys = [], version = "", slot = null, started = false, sure = false;
+  let opts = null, keys = [], version = "", slot = null, kbPage = false, started = false, sure = false;
   const HOLDS = { short: 400, normal: 550, long: 800 }, WHEELS = [0, 44, 32, 22, 15, 10];
   function setOptions(m) {
     opts = m.v; keys = m.keys; version = m.version;
@@ -968,6 +970,13 @@
         el("div", { className: "pick" }, ...keys.map((k) => btn(k.name, k.id === opts.quick[slot], () => set("quick", { at: slot, id: k.id })))));
       return;
     }
+    if (kbPage) {
+      settings.replaceChildren(head("Keyboard", btn("Back", false, () => { kbPage = false; showSettings(); })),
+      choice("Typing with", "kb", { remote: "Remote's", sideways: "Sideways" }), ...(opts.kb === "sideways" ? [choice("Opens after a click into text", "kbpop", { off: "Off", on: "On" })] : []), row("Layout on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
+      row("Spelling suggestions (English)", el("div", { className: "seg" }, btn("On", sugOn, () => send({ t: "suggest", on: true })), btn("Off", !sugOn, () => send({ t: "suggest", on: false })))),
+      ...(learned ? [row(learned + (learned === 1 ? " learned word" : " learned words"), btn("Forget", false, () => send({ t: "forget" }), "go"))] : []));
+      return;
+    }
     settings.replaceChildren(
       head("Settings", btn(sure ? "Sure?" : "Reset", sure, () => { if (sure) send({ t: "defaults" }); sure = !sure; showSettings(); }), btn("Done", false, () => { settings.hidden = true; })),
       h("Look"), choice("Theme", "theme", { classic: "Classic", fire: "Fire", miami: "Miami", terminal: "Terminal" }), choice("Touch effects", "effects", { on: "On", off: "Off" }),
@@ -976,21 +985,30 @@
       choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }),
       h("Scrolling"), stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)), choice("Direction", "scroll", { normal: "Normal", reversed: "Reversed" }),
       choice("Scroll strip", "strip", { left: "Left", right: "Right", off: "Off" }),
-      h("Keyboard"), choice("Typing with", "kb", { remote: "Remote's", sideways: "Sideways" }), row("Layout on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
-      row("Spelling suggestions (English)", el("div", { className: "seg" }, btn("On", sugOn, () => send({ t: "suggest", on: true })), btn("Off", !sugOn, () => send({ t: "suggest", on: false })))),
-      ...(learned ? [row(learned + (learned === 1 ? " learned word" : " learned words"), btn("Forget", false, () => send({ t: "forget" }), "go"))] : []),
-      h("Computer"), choice("Shortcuts for", "system", { windows: "Windows", mac: "Mac" }), row("Quick keys", btn("Change\u2026", false, () => { slot = 0; showSettings(); }, "go")),
+      h("Computer"), row("Keyboard", btn((opts.kb === "sideways" ? "Sideways" : "Remote's") + "\u2026", false, () => { kbPage = true; showSettings(); }, "go")), choice("Shortcuts for", "system", { windows: "Windows", mac: "Mac" }), row("Quick keys", btn("Change\u2026", false, () => { slot = 0; showSettings(); }, "go")),
       el("p", { textContent: "PC Trackpad " + version + " \u00b7 PC helper " + (dragOK ? "connected" : "not connected") }));
   }
   press($("gear"), () => {
     if (document.activeElement === field) field.blur();
-    slot = null; sure = false; settings.hidden = false; showSettings(); settings.scrollTop = 0;
+    slot = null; kbPage = sure = false; settings.hidden = false; showSettings(); settings.scrollTop = 0;
   });
   // ---------------------------------------------------------------- one-tap typing + auto-hide
   // The optional PC helper reports when a text field on the PC gets or loses the focus. The remote
   // opens its keyboard for a tap on the text box (or HOME on firmware 2.15+), so: PC text field
   // focused -> the type bar shows and glows, one tap types; PC focus leaves the field -> the keyboard closes.
   let hideT = null;
+  // The sideways keyboard is the page's own, so it can also open by itself: when a click from here puts the PC into a text field,
+  // not when a program or the PC's own mouse does. It waits until the finger has been away for a moment, so that the second tap of
+  // a double-click doesn't land on a key.
+  const pop = { clicked: -1e9, open: false, down: false, up: -1e9, t: null };
+  addEventListener("pointerdown", () => { pop.down = true; }, true);
+  for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { pop.down = false; pop.up = performance.now(); }, true);
+  function popUp(until) {
+    clearTimeout(pop.t); const now = performance.now();
+    if (now > until || !side.wanted() || opts.kbpop !== "on" || side.isOpen() || !settings.hidden || !picker.hidden || !document.body.classList.contains("pctext")) return;
+    if (pop.down || now - pop.up < 450) { pop.t = setTimeout(popUp, 100, until); return; }
+    side.open("a click into a text field"); pop.open = true;
+  }
   function pcFocus(m) {
     document.body.classList.add("helper");
     clearTimeout(hideT); side.secret(m.editable && m.password === true);
@@ -999,12 +1017,14 @@
       const nm = (m.name || "").trim();
       field.placeholder = nm ? "Tap to type into “" + (nm.length > 28 ? nm.slice(0, 27) + "…" : nm) + "”" : "Tap to type…";
       $("typeBtn").textContent = "Type \u2022";
+      if (performance.now() - pop.clicked < 2500) popUp(performance.now() + 3000);
     } else {
       // short pause: focus often passes through a list or a button for a moment (autocomplete etc.)
       hideT = setTimeout(() => {
         document.body.classList.remove("pctext");
         field.placeholder = "Tap to type…"; $("typeBtn").textContent = "Type / full screen";
         if (document.activeElement === field) field.blur();
+        if (pop.open) side.close("left the text field");                       // only if it came by itself
       }, 700);
     }
   }

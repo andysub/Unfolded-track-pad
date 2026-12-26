@@ -12,6 +12,7 @@ const OPTIONS = {
   ch: ["clicks", "swapped", "scroll"],
   strip: ["right", "left", "off"],
   kb: ["remote", "sideways"],
+  kbpop: ["off", "on"],                                         // opens by itself after a click into a text field
   kbflip: ["no", "yes"],                                        // which way the remote is turned for it
 };
 // Plain words only: the remote's font has few symbols and shows a box for the others.

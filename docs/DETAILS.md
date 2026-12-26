@@ -21,7 +21,7 @@ The [README](../README.md) has the short version.
   keyboard keeps its look), pointer and scroll speed, scroll direction (for the
   strip and CH-hold), hold gestures (short 0.4 s, normal 0.55 s, long 0.8 s, or off:
   then holding never right-clicks, drags or opens the menu, and right-click can be a quick key), the mode it starts in, touch effects, the
-  scroll strip left, right or off, layout, spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back
+  scroll strip left, right or off, the keyboard, its layout and spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back
   except the layout and the computer. They are kept by the integration and survive updates.
 - **CH+ / CH−** in the full-screen view are the left and right mouse button: press to click, or hold one and slide to drag
   (needs the PC helper; the finger may lift and carry on while the button is held). *Settings* can swap them or give them
@@ -33,12 +33,14 @@ The [README](../README.md) has the short version.
 - **HOME opens the keyboard** (firmware 2.15 or later, full-screen view) – a short press opens the
   remote's keyboard on the type bar, a second press closes it. Press and hold HOME still goes to the
   home screen. The integration checks the firmware and only takes HOME over on 2.15+.
-- **Sideways keyboard** (trial, *Settings > Typing with > Sideways*) – HOME or a tap on the type bar opens a keyboard of
+- **Sideways keyboard** (off by default, *Settings > Keyboard > Typing with > Sideways*) – HOME or a tap on the type bar opens a keyboard of
   the integration's own, for a remote turned on its side. *Turn* swaps the side, *Close* or HOME closes it. Letters follow
   the keyboard layout, *&123* has the symbols that layout can type, *Fn* has F1–F12, arrows, Home / End and shortcuts. Ctrl,
   Alt, Win and Shift apply to the next key (one at a time); Shift twice is caps lock. Backspace and the arrows repeat when
   held. The d-pad turns with it. Suggestions also use where the finger landed. The screen reports one finger at a time, so
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
+  With *Opens after a click into text* and the PC helper, it comes up when a click from the trackpad puts the PC into a
+  text field, and goes when you leave the field. Clicking a field that already had the focus doesn't count: use HOME.
 - **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
   dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.
 - **Touch slider scrolling** – point the Remote 3's touch slider at the *PC Scroll* entity.

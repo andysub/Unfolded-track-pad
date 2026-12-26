@@ -72,7 +72,7 @@ if ($known -and ($askRemote -or $askToken)) {
   Write-Host 'Updating with your saved settings.'
   if (-not $Quiet -and $askToken -and -not $Key) {
     Write-Host "`nNew: the trackpad can also work over Wi-Fi. For that, paste the helper code from the end of the integration's setup."
-    $in = Read-Host 'Helper code (Enter = no Wi-Fi)'; if ($in.Trim()) { $Token = $in; Split-Code; if (-not $newKey) { Write-Host 'That is not the whole code, so no Wi-Fi. Run this again to try once more.'; $Token = $old.Token } }
+    $in = Read-Host 'Helper code (Enter = no Wi-Fi)'; if ($in.Trim()) { $Token = $in; Split-Code; if (-not $newKey) { Write-Host 'That is not the whole code.'; $Token = $old.Token } }
   }
 }
 
@@ -107,6 +107,10 @@ if (-not $Quiet -and -not $known -and -not $NoDrag -and -not $NoRing -and -not $
   $NoRing = (Read-Host "`nShow a ring round the mouse pointer while you hold a finger on the trackpad? (Y/n)") -match '^\s*n'
 }
 
+if (-not $Quiet -and -not $Key -and -not $NoWifi -and -not $newKey) {
+  Write-Host "`nWi-Fi stays off: for that, the code has to be the long one, with a dash in it, from the last page of the"
+  Write-Host "integration's setup (web configurator > Integrations > PC Trackpad > Start setup). Run this again when you have it."
+}
 # Typing for the remote is a bigger step than the rest, so it is only on after a yes.
 if ($NoWifi) { $Key = '' }
 elseif ($Wifi) {

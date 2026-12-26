@@ -1,3 +1,5 @@
+<img src="art/icon.svg" width="72" align="right" alt="">
+
 # PC Trackpad for the Unfolded Circle Remote 3
 
 Turns the Remote 3's touchscreen into a **trackpad and keyboard for your PC**, over the remote's own Bluetooth.
@@ -112,7 +114,8 @@ dropping, or if you type characters your layout doesn't have.
 **Best is both:** pair Bluetooth and choose Wi-Fi. Whatever Wi-Fi can't do, or when it drops, then goes over Bluetooth by itself.
 A key pressed in the very moment Wi-Fi drops can get lost.
 
-To switch it on: install the current helper, paste the code from the end of the integration's setup, answer **y** to Wi-Fi, then
+To switch it on: install the current helper, paste the long code from the last page of the integration's setup (*Start setup*; not the
+shorter token in the sensor, which has no Wi-Fi key), answer **y** to Wi-Fi, then
 choose it on the remote. The status shows *PC ready • Wi-Fi*. No Bluetooth at all? Choose that in the setup, where it says no
 computer is paired.
 

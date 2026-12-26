@@ -121,6 +121,7 @@
   #side .s { font-size:16px; color:color-mix(in srgb, var(--text) 72%, transparent); } #side .on { background:var(--on); border-color:var(--accent); color:var(--text); } #side .lock { background:var(--accent); color:var(--bg); }
   #side .hit { background:var(--accent); border-color:var(--accent); color:var(--bg); } #side .sug { font-size:21px; background:var(--on); border-color:var(--accent); }
   #side .txt { justify-content:flex-end; font-size:22px; white-space:pre; padding:0 12px; } #side .txt.empty { justify-content:flex-start; color:var(--dim); font-size:16px; }
+  #side .txt.off { color:#ff8a73; border-color:#e5533b; }
   html[data-theme=terminal] #side div { border-radius:2px; }
   body.sideways #field { pointer-events:none; }                                         /* its taps open the sideways keyboard instead */
   @keyframes invite { 0%,100% { box-shadow:0 0 0 0 rgba(var(--rgb),0); } 50% { box-shadow:0 0 0 4px rgba(var(--rgb),.28); } }
@@ -196,7 +197,7 @@
   // with what is wrong. A heartbeat catches a link that died while the remote slept: no answer
   // within 3.5 s and the page reconnects at once instead of dropping taps into a dead socket.
   let offT = null, lastPong = 0, pendingKb = 0;
-  function setOffline(on) { document.body.classList.toggle("offline", on); ACC = on ? "229,83,59" : themeRgb(); try { kick(); } catch (_) {} }
+  function setOffline(on) { document.body.classList.toggle("offline", on); ACC = on ? "229,83,59" : themeRgb(); try { kick(); side.show(); } catch (_) {} }
   function link(ok, now) {
     clearTimeout(offT);
     if (ok) setOffline(false); else if (now) setOffline(true); else offT = setTimeout(() => setOffline(true), 800);
@@ -867,8 +868,8 @@
       const s = sug ? sug.s : []; let right = W - 151;
       for (const i of [1, 0]) { const k = pick[i], on = !!s[i]; k.el.hidden = !on; k.el.style.display = on ? "" : "none"; k.on = on; if (!on) continue;
         k.el.textContent = s[i]; k.w = Math.min(190, 34 + s[i].length * 13); k.x = right - k.w; right = k.x - GAP; k.el.style.left = k.x + "px"; k.el.style.width = k.w + "px"; }
-      txt.el.style.width = right - GAP + "px"; txt.el.classList.toggle("empty", !prev);
-      txt.el.textContent = prev ? (hideTxt ? "\u2022".repeat(Math.min(40, prev.length)) : prev.slice(-60)) + "|" : note.textContent || field.placeholder.replace("Tap to type", "Typing");
+      txt.el.style.width = right - GAP + "px"; const off = document.body.classList.contains("offline"); txt.el.classList.toggle("empty", off || !prev); txt.el.classList.toggle("off", off);
+      txt.el.textContent = off ? stxt.textContent : prev ? (hideTxt ? "\u2022".repeat(Math.min(40, prev.length)) : prev.slice(-60)) + "|" : note.textContent || field.placeholder.replace("Tap to type", "Typing");
     }
     // screen -> keyboard
     function local2(e) { const r = box.getBoundingClientRect(), z = r.height / W; return flipped ? [(r.bottom - e.clientY) / z, (e.clientX - r.left) / z] : [(e.clientY - r.top) / z, (r.right - e.clientX) / z]; }
@@ -912,7 +913,8 @@
       const [x, y] = local2(e), now = performance.now(), k = keyAt(x, y); up2(); last = { x, y, t: now }; if (!k) return;
       if (tally3.at && now - tally3.at < 2000) tally3.busy += now - tally3.at; tally3.at = now; tally3.keys++;
       cur = k; k.el.classList.add("hit"); setTimeout(() => k.el.classList.remove("hit"), 110); keepAwake(); run(k, x, y);
-      if (k.does.back || ["LEFT", "RIGHT", "UP", "DOWN"].includes(k.does.n)) rep = setTimeout(function again() { if (box.hidden) return; run(k, x, y); rep = setTimeout(again, 75); }, 450);
+      let n = 0;                                                  // should the finger's release get lost, it ends by itself
+      if (k.does.back || ["LEFT", "RIGHT", "UP", "DOWN"].includes(k.does.n)) rep = setTimeout(function again() { if (box.hidden || document.hidden || ++n > 100) return; run(k, x, y); rep = setTimeout(again, 75); }, 450);
     }
     function up2() { clearTimeout(rep); rep = null; cur = null; }
     box.addEventListener("pointerdown", (e) => { e.preventDefault(); down(e); });

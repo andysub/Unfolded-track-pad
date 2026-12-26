@@ -12,12 +12,18 @@ Nothing to install on the PC; an optional Windows helper adds dragging and one-t
 - **Trackpad:** slide to move, tap to click, hold for right-click. With the helper, hold and slide to drag.
 - **Typing** with the remote's own on-screen keyboard, in 11 keyboard layouts. Typos get a one-tap suggestion
   (English); nothing is ever changed by itself.
+- **Sideways keyboard**, if you prefer: turn the remote on its side for a full-screen one with wide keys, symbols, Fn keys
+  and Ctrl / Alt / Win shortcuts.
 - **CH+ / CH− as mouse buttons:** press to click, hold and slide to drag (with the helper). Or set them to scroll and zoom.
 - **Scroll:** the strip on the right, or Circle mode.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
 - **Quick keys** for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs; each one can be changed.
 - **Settings on the remote:** speeds, scroll direction, hold time, scroll strip left or right, Windows or Mac shortcuts,
   and four **themes**: Classic, Fire, Miami and Terminal.
+
+![Themes: Classic, Fire, Miami and Terminal](docs/themes.png)
+
+![The sideways keyboard, in Classic and Miami](docs/keyboard.png)
 
 Everything else, how it works and its limits: **[docs/DETAILS.md](docs/DETAILS.md)**.
 

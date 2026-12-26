@@ -369,3 +369,8 @@ test("the settings fit with the sideways keyboard and learned words too", () => 
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/kbpage.png" });
   r = await m(); assert.ok(r[0] && r[1] <= r[2], r.join(" ")); await p.locator("#settings header").getByText("Back", { exact: true }).click(); assert.equal(await p.locator("#settings header b").textContent(), "Settings");
 }));
+test("sideways keyboard: says when the PC is gone", () => withPage(async (p, app) => {
+  await sideways(p, app); await p.key("BrowserHome"); await p.write("ab"); app.pc.connected = false; await sleep(7000); assert.equal(await p.line(), "PC not connected over Bluetooth");
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/side-off.png" });
+  app.pc.connected = true; await sleep(2500); assert.equal(await p.line(), "ab|");
+}));

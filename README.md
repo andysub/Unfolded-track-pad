@@ -134,7 +134,7 @@ What you trust when you install this:
 - **Wi-Fi control** is off until you allow it when installing the helper. It then moves the pointer and types what comes
   from your remote. The helper connects to the remote, so no port is open on the PC. Everything on that connection is
   encrypted and checked with a key that is part of the helper code and never sent. Whoever has the code could control the
-  PC, so don't share it. `Install.cmd -Wifi:$false` stops it again.
+  PC, so don't share it. `Install.cmd -NoWifi` stops it again.
 - **The helper token** also opens the integration's log, which includes those app and field names. Don't share the
   sensor that shows it.
 - **The rest isn't encrypted.** Focus reports, dragging and the log are plain HTTP on your home network (port 10778), so someone on

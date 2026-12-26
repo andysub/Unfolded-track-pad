@@ -26,6 +26,9 @@ try {
   $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json; Check ($s.Token -eq 'good' -and -not $s.Key) 'Wi-Fi stays off without a yes'
   Check ((Run @('-Token', $code, '-Wifi')) -eq 0) 'allows Wi-Fi'
   $null = Run @(); $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json; Check ($s.Key -eq '0123456789abcdef' * 2) 'and an update keeps it'
+  Check ((Run @('-NoWifi', '-NoRing')) -eq 0) 'switches Wi-Fi and the ring off'
+  $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json; Check (-not $s.Key -and $s.NoRing) 'both are off'
+  $null = Run @('-Ring'); $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json; Check (-not $s.Key -and -not $s.NoRing) 'the ring comes back, Wi-Fi stays off'
   # an installation from before 1.9 had the settings inside the helper
   Remove-Item "$dir\settings.json"; Set-Content "$dir\pc-focus-helper.ps1" "param(`n  [string]`$Remote = `"127.0.0.1`",`n  [string]`$Token  = `"good`"`n)"
   Check ((Run @('-NoDrag')) -eq 0) 'updates an installation from before 1.9'

@@ -5,14 +5,14 @@
 #
 #   -Uninstall                    stops the helper and removes everything again
 #   -Remote ADDRESS -Token CODE   gives the settings instead of being asked
-#   -Wifi                         lets the remote move the pointer and type over Wi-Fi (-Wifi:$false stops it)
+#   -Wifi                         lets the remote move the pointer and type over Wi-Fi (-NoWifi stops it)
 #   -NoDrag                       only one-tap typing, the helper never presses a mouse button
-#   -NoRing                       no ring round the mouse pointer (-NoRing:$false brings it back)
+#   -NoRing                       no ring round the mouse pointer (-Ring brings it back)
 #   -Quiet                        asks nothing (for scripts)
 #
 # What it does: copies pc-focus-helper.ps1 to %LOCALAPPDATA%\PC Trackpad with a settings file and a small
 # launcher that runs it without a window, and registers the scheduled task "PC Trackpad focus helper" for you.
-param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$NoRing, [switch]$Wifi, [switch]$Uninstall, [switch]$Quiet)
+param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$NoRing, [switch]$Ring, [switch]$Wifi, [switch]$NoWifi, [switch]$Uninstall, [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $task = 'PC Trackpad focus helper'
 $dir  = Join-Path $env:LOCALAPPDATA 'PC Trackpad'
@@ -59,7 +59,7 @@ if (Test-Path $settingsFile) {
   if ($text -match '\$Token\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'AGENT_TOKEN') { $old.Token = $Matches[1] }
 }
 if (-not $PSBoundParameters.ContainsKey('NoDrag')) { $NoDrag = $old.NoDrag }
-if (-not $PSBoundParameters.ContainsKey('NoRing')) { $NoRing = $old.NoRing }
+if (-not $NoRing) { $NoRing = $old.NoRing -and -not $Ring }
 # The code is the token, and after the dash the key for Wi-Fi.
 $Key = $old.Key; $newKey = $false
 function Split-Code { if ($script:Token -match '^\s*([^\s-]+)-([0-9a-fA-F]{32})\s*$') { $script:Token = $Matches[1]; $script:Key = $Matches[2].ToLower(); $script:newKey = $true } }
@@ -103,13 +103,14 @@ while ($true) {
   $known = $false
 }
 
-if (-not $Quiet -and -not $known -and -not $NoDrag -and -not $PSBoundParameters.ContainsKey('NoRing')) {
+if (-not $Quiet -and -not $known -and -not $NoDrag -and -not $NoRing -and -not $Ring) {
   $NoRing = (Read-Host "`nShow a ring round the mouse pointer while you hold a finger on the trackpad? (Y/n)") -match '^\s*n'
 }
 
 # Typing for the remote is a bigger step than the rest, so it is only on after a yes.
-if ($PSBoundParameters.ContainsKey('Wifi')) {
-  if (-not $Wifi) { $Key = '' } elseif (-not $Key) { Write-Host 'Wi-Fi needs the whole helper code from the end of the integration''s setup, so it stays off.' }
+if ($NoWifi) { $Key = '' }
+elseif ($Wifi) {
+  if (-not $Key) { Write-Host 'Wi-Fi needs the whole helper code from the end of the integration''s setup, so it stays off.' }
 }
 elseif ($newKey -and -not $old.Key) {
   if ($Quiet) { $Key = '' }

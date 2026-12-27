@@ -42,6 +42,10 @@ The [README](../README.md) has the short version.
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
   With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
   field (*Settings > Keyboard > Open when I click into text*). If you close it, it stays closed until you click into a field again.
+- **Copy menu** – after dragging with the left button in full screen, for example over text: Copy, Cut, Paste, Search and History
+  (Windows + V, which Windows offers to switch on the first time). It presses shortcuts and never reads the clipboard. *Search*
+  copies, opens a tab, pastes and presses Enter; it only shows with a browser in front, and stops if the new tab doesn't take the
+  cursor. The menu can't tell a selection from a window that was moved. *Settings > Quick keys* switches it off.
 - **Scrolling** – over Wi-Fi in 120ths of a wheel notch, over Bluetooth in whole notches. A few older programs only understand whole
   notches and may scroll oddly. *Glide on after a flick* lets the page run on; the next touch or key on the remote ends it.
 - **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through

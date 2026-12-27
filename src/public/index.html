@@ -48,6 +48,9 @@
   #modes button { font-size:11px; padding:2px 7px; height:26px; border-radius:8px; color:var(--dim); }
   #modes button.on { color:#fff; border-color:var(--accent); background:var(--on); }
   #locks { position:absolute; top:12px; right:12px; z-index:2; padding:9px 14px; border-radius:12px; border:0; background:var(--accent); color:var(--bg); font-size:16px; } #locks[hidden] { display:none; }
+  #sel { position:absolute; left:10px; right:10px; bottom:10px; z-index:2; display:flex; gap:7px; } #sel[hidden] { display:none; }
+  #sel button { flex:1 1 0; min-width:0; height:60px; padding:0; border-radius:12px; border:1px solid var(--accent); background:var(--on); color:var(--text); font-size:16px; }
+  html[data-theme=terminal] #sel button { border-radius:2px; font-size:14px; }
   #hint { position:absolute; inset:auto 0 12px 0; text-align:center; color:var(--hint, var(--dim)); font-size:12px; pointer-events:none; }
   .row { display:grid; gap:6px; flex:none; }
   button { background:var(--pad); color:var(--text); border:1px solid var(--line); border-radius:12px; font:inherit;
@@ -159,7 +162,7 @@
     <button tabindex="-1" data-a="CLOSETAB">Close tab</button>
   </div>
   <div id="main">
-    <div id="pad"><canvas id="fx"></canvas><div id="cue"></div><button id="locks" tabindex="-1" hidden></button><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
+    <div id="pad"><canvas id="fx"></canvas><div id="cue"></div><button id="locks" tabindex="-1" hidden></button><div id="sel" hidden></div><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
     <div id="strip" title="Scroll"></div>
   </div>
   <div id="buttons" class="row">
@@ -229,6 +232,7 @@
       else if (m.t === "options") setOptions(m);
       else if (m.t === "link") { wifi = m.on; fine = !!m.fine; if (stxt.textContent.startsWith("PC ready")) stxt.textContent = wifi ? "PC ready \u2022 Wi-Fi" : "PC ready"; if (!settings.hidden) showSettings(); }
       else if (m.t === "blocked") { const c = m.why === "click"; cue(c ? "This click needs Wi-Fi and the new PC helper" : "Not possible here over Wi-Fi", "bad", 2000); if (!c) { note.textContent = "Windows blocks this over Wi-Fi"; side.show(); } }
+      else if (m.t === "nosearch") cue("Search stopped", "bad", 2000);
       else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
@@ -269,18 +273,24 @@
   }
   // Scrolling with a finger, and the glide after it (off unless chosen): it starts at the speed of the last moments, slows down,
   // and ends at once with the next touch or key, so that a Ctrl doesn't turn it into a zoom.
+  const tallyS = { n: 0, glides: 0, stopped: 0, long: 0, t: null };
+  function logScroll() {
+    const c = tallyS; if (!c.n) return; send({ t: "log", s: `scrolling: ${c.n} strokes, ${fine ? "fine steps" : "whole notches"}, ${c.glides} glides` + (c.glides ? `, longest ${Math.round(c.long)} ms, ${c.stopped} stopped by a touch or key` : "") });
+    c.n = c.glides = c.stopped = c.long = 0;
+  }
   const glide = { on: false, trace: [], v: 0, t: 0, raf: 0, stopped: -1e9 };
   function scrollPx(d) { accS += d; glide.trace.push([performance.now(), d]); if (glide.trace.length > 40) glide.trace.shift(); moved(); }
-  function glideOff() { if (glide.raf) { cancelAnimationFrame(glide.raf); glide.raf = 0; accS = 0; glide.stopped = performance.now(); } glide.trace = []; }
+  function glideOff() { if (glide.raf) { cancelAnimationFrame(glide.raf); glide.raf = 0; accS = 0; glide.stopped = performance.now(); tallyS.stopped++; tallyS.long = Math.max(tallyS.long, glide.stopped - glide.t0); } glide.trace = []; }
   function glideOn() {
     const now = performance.now(), last = glide.trace.filter((p) => now - p[0] < 100); glide.trace = [];
+    tallyS.n++; clearTimeout(tallyS.t); tallyS.t = setTimeout(logScroll, 5000);
     if (!glide.on || last.length < 3) return;
     glide.v = last.reduce((n, p) => n + p[1], 0) / Math.max(16, now - last[0][0]); glide.v = Math.max(-3, Math.min(3, glide.v));   // px per ms
     if (Math.abs(glide.v) < 0.25) return;
-    glide.t = now; const end = fine ? 0.02 : 0.12;                  // whole notches one by one at the end would look like stumbling
+    glide.t = glide.t0 = now; tallyS.glides++; const end = fine ? 0.02 : 0.12;                  // whole notches one by one at the end would look like stumbling
     glide.raf = requestAnimationFrame(function step() {
       const t = performance.now(), dt = Math.min(50, t - glide.t); glide.t = t;
-      if (document.hidden || document.body.classList.contains("offline") || Math.abs(glide.v) < end) { glide.raf = 0; if (!fine) accS = 0; return; }
+      if (document.hidden || document.body.classList.contains("offline") || Math.abs(glide.v) < end) { glide.raf = 0; tallyS.long = Math.max(tallyS.long, t - glide.t0); if (!fine) accS = 0; return; }
       accS += glide.v * dt; glide.v *= Math.exp(-dt / 330); flush(); glide.raf = requestAnimationFrame(step);
     });
   }
@@ -510,7 +520,7 @@
   }
   function chUp() {
     const b = mb; mb = null;
-    if (b.drag) { send({ t: "drag", on: false }); pad.classList.remove("drag", "right"); cue("Dropped", "go", 700); return; }
+    if (b.drag) { send({ t: "drag", on: false }); pad.classList.remove("drag", "right"); cue("Dropped", "go", 700); if (!b.right) menuShow(); return; }
     tally.ch++; act(b.right ? "RCLICK" : "LCLICK"); cue(b.right ? "Right-click" : "Click", "", 500);
     clearTimeout(tallyT); tallyT = setTimeout(logHolds, 10000);
   }
@@ -518,14 +528,14 @@
   function chDrag(dx, dy) {
     if (!mb || mb.drag || !canDrag(mb.right)) return false;
     mb.dx += dx; mb.dy += dy; if (Math.hypot(mb.dx, mb.dy) < TAP_PX) return true;   // from where it was, so trembling doesn't count
-    mb.drag = true; tally.chdrag++; flush(); act0(); send({ t: "drag", on: true, right: mb.right });
+    mb.drag = true; tally.chdrag++; flush(); act0(); menu.dx = menu.dy = 0; send({ t: "drag", on: true, right: mb.right });
     pad.classList.add("drag"); if (mb.right) pad.classList.add("right"); cue("Dragging", mb.right ? "right" : "go"); return false;
   }
   // a held button repeats; when that stops without a release, it was let go
   setInterval(() => { if (mb && performance.now() - mb.last > 900) chUp(); }, 200);
 
   // --- the gesture engine
-  let g = null, dropT = null, lastTapAt = 0, tapTimer = null;
+  let g = null, dropT = null, dropNow = null, lastTapAt = 0, tapTimer = null;
   const turn = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   // Has the finger settled? Compares where it is with where it was REST_MS ago.
   function rested(now) {
@@ -567,7 +577,7 @@
     send({ t: "log", s: `holds: ${c.rclick} right-click, ${c.drag} drag, ${c.rdrag} right drag, ${c.missed} missed` +
       (c.last ? ` (last: ${c.last})` : "") + `, tremble up to ${Math.round(c.tremble)} px` });
   }
-  addEventListener("pagehide", logHolds);
+  addEventListener("pagehide", () => { logHolds(); logScroll(); });
 
   pad.addEventListener("pointerdown", (e) => {
     if (g) return;
@@ -620,10 +630,10 @@
         if (Math.hypot(g.x - g.ax, g.y - g.ay) < DRAG_PX) return;   // still resting: the pointer stays put
         clearTimeout(g.holdT); g.drag = true; pad.classList.add("drag"); cue("Dragging", g.right ? "right" : "go"); act0();
         if (g.right) tally.rdrag++; else tally.drag++;
-        told = 0; send({ t: "drag", on: true, right: g.right });   // the integration goes on to the dragging ring by itself
+        told = 0; menu.dx = menu.dy = 0; send({ t: "drag", on: true, right: g.right });   // the integration goes on to the dragging ring by itself
       }
       const v = Math.hypot(dx, dy), f = SENS * SPEEDS[speed] * (1 + Math.min(v, 40) * ACCEL);
-      accX += dx * f; accY += dy * f; g.mx += dx * f; g.my += dy * f; moved();
+      accX += dx * f; accY += dy * f; g.mx += dx * f; g.my += dy * f; menu.dx += dx * f; menu.dy += dy * f; moved();
     } else if (mode === "circle") {
       if (Math.hypot(dx, dy) < 1.5) return;
       const dir = Math.atan2(dy, dx);
@@ -664,9 +674,10 @@
       // A short pause before letting go, so a long drag can be done in several strokes. A tap drops at once.
       const at = { x: g.x, y: g.y }, right = g.right;
       const drop = () => {
-        dropT = null; fx.drop = null; pad.classList.remove("drag", "right"); send({ t: "drag", on: false });
+        clearTimeout(dropT); dropT = null; fx.drop = null; pad.classList.remove("drag", "right"); send({ t: "drag", on: false });
         cue("Dropped", "go", 700); ripple(at.x, at.y, right ? "rgba(167,139,250," : "rgba(60,207,122,");
       };
+      dropNow = drop; if (!right) menuShow();
       if (g.far < TAP_PX) drop();
       else { dropT = setTimeout(drop, DROP_MS); fx.drop = { ...local(at.x, at.y), t: performance.now(), right }; cue("Touch to keep dragging", right ? "right" : "go"); }
     } else if (g.armed) { tally.rclick++; pad.classList.remove("right"); act("RCLICK"); cue("Right-click", "", 700); ripple(g.x, g.y, "rgba(229,168,59,"); }
@@ -705,12 +716,36 @@
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
   function act0() { if (field.value || prev) resetField(); }
+  // After dragging with the left button something may be selected: a few buttons at the foot of the pad for it, gone with the
+  // next touch or key, or after a while. They only press shortcuts. Search needs a browser in front, which the helper tells.
+  const BROWSER = /^(chrome|chromium|msedge|firefox|brave|opera|vivaldi|librewolf|waterfox|zen)$/i;
+  const menu = { dx: 0, dy: 0, t: 0, timer: null, front: "" };
+  function menuShow() {
+    const far = Math.hypot(menu.dx, menu.dy); if (!FULL || !opts || opts.menu !== "on" || far < 25 || !settings.hidden || side.isOpen()) return;
+    const all = { COPY: "Copy", CUT: "Cut", PASTE: "Paste" }; if (dragOK && BROWSER.test(menu.front)) all.SEARCH = "Search"; if (opts.system !== "mac") all.HISTORY = "History";
+    $("sel").replaceChildren(...Object.entries(all).map(([id, text]) => {
+      const b = document.createElement("button"); b.tabIndex = -1; b.textContent = text;
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); e.stopPropagation(); if (dropT !== null) dropNow();       // the mouse button is let go first
+        menuHide(text); if (id === "SEARCH") { send({ t: "search" }); act0(); } else act(id); cue(text, "", 700);
+      });
+      return b;
+    }));
+    menu.t = performance.now(); menu.far = far; $("sel").hidden = false; $("hint").hidden = true; clearTimeout(menu.timer); menu.timer = setTimeout(menuHide, 7000, "nothing, ran out");
+  }
+  function menuHide(why) {
+    if ($("sel").hidden) return; clearTimeout(menu.timer); $("sel").hidden = true; $("hint").hidden = false;
+    plog(`copy menu in ${menu.front || "?"} after a drag of ${Math.round(menu.far)}: ${why} after ${((performance.now() - menu.t) / 1000).toFixed(1)} s`);
+  }
+  addEventListener("pointerdown", (e) => { if (!e.target.closest || !e.target.closest("#sel")) menuHide("nothing, touched elsewhere"); }, true);
+  addEventListener("keydown", () => menuHide("nothing, a button"), true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) menuHide("nothing, page hidden"); });
   // Keys locked on the sideways keyboard with two taps. They stay for clicks and the keys below when it is closed, shown on the pad.
   const locks = new Set(), LOCKABLE = ["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "TAB", "DELETE", "BACKSPACE", "SPACE", "HOME", "END", "PGUP", "PGDN"];
   const lockName = (m) => { const mac = opts && opts.system === "mac"; return { CTRL: "Ctrl", SHIFT: "Shift", ALT: mac ? "Opt" : "Alt", WIN: mac ? "Cmd" : "Win" }[m]; };
   function showLocks() { $("locks").hidden = !locks.size; $("locks").textContent = [...locks].map(lockName).join(" + ") + " locked \u2022 tap to end"; }
-  function unlock() { if (locks.size) { locks.clear(); showLocks(); side.build(); } }
-  $("locks").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); glideOff(); unlock(); });
+  function unlock(why) { if (locks.size) { plog("lock ended by " + (why || "the page") + ": " + [...locks].join("+")); locks.clear(); showLocks(); side.build(); } }
+  $("locks").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); glideOff(); unlock("the label"); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) unlock(); });          // nobody expects it after a sleep
   function act(n) {
     const mod = [...locks].join("+");
@@ -924,11 +959,11 @@
     let modAt = 0, modLast = null;
     function toggleMod(m) {
       const now = performance.now(), l = mod ? mod.split("+") : [], twice = modLast === m && now - modAt < 450; modAt = now; modLast = m;
-      if (locks.has(m)) { locks.delete(m); modLast = null; } else if (twice && l.includes(m)) { locks.add(m); mod = l.filter((x) => x !== m).join("+") || null; }
+      if (locks.has(m)) { locks.delete(m); modLast = null; plog("lock ended on the keyboard: " + m); } else if (twice && l.includes(m)) { locks.add(m); plog("locked " + m); mod = l.filter((x) => x !== m).join("+") || null; }
       else mod = (l.includes(m) ? l.filter((x) => x !== m) : [...l, m]).join("+") || null;
       showLocks(); paint();
     }
-    function setShift(v) { shift = v; if (v === 2) locks.add("SHIFT"); else locks.delete("SHIFT"); showLocks(); paint(); }
+    function setShift(v) { shift = v; if (v === 2) { locks.add("SHIFT"); plog("locked SHIFT"); } else locks.delete("SHIFT"); showLocks(); paint(); }
     function unshift() { if (shift === 1) { shift = 0; paint(); } }
     function type(c, aim) {
       if (mods().length) { ignore(); send({ t: "combo", mod: held(), k: c }); mod = null; unshift(); paint(); act0(); return; }
@@ -1014,7 +1049,7 @@
     const head = (title, ...b) => el("header", {}, el("b", { textContent: title }), ...b), h = (t) => el("h2", { textContent: t });
     if (slot !== null) {                                          // choosing the quick keys: tap a button, then what it does
       settings.replaceChildren(head("Quick keys", btn("Back", false, () => { slot = null; showSettings(); })),
-        el("p", { textContent: "Tap a button, then choose what it does." }),
+        choice("Copy menu after a drag", "menu", { on: "On", off: "Off" }), el("p", { textContent: "Tap a button, then choose what it does." }),
         el("div", { className: "keys" }, ...opts.quick.map((id, i) => btn(keyOf(id).short, i === slot, () => { slot = i; showSettings(); }))), h("What it does"),
         el("div", { className: "pick" }, ...keys.map((k) => btn(k.name, k.id === opts.quick[slot], () => set("quick", { at: slot, id: k.id })))));
       return;
@@ -1059,6 +1094,7 @@
     side.open("a click into a text field"); pop.open = true;
   }
   function pcFocus(m) {
+    if (m.proc) menu.front = m.proc;
     document.body.classList.add("helper");
     clearTimeout(hideT); side.secret(m.editable && m.password === true);
     if (m.editable) {

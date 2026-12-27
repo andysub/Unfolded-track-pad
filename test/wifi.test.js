@@ -59,7 +59,7 @@ test("a pause of the integration itself is not taken for a lost PC", async () =>
   // the other end in a process of its own, so that it answers while this one is busy
   const { spawn } = require("child_process"), pc = spawn(process.execPath, ["-e", "require('./test/helpers').wifiPc()"], { cwd: require("path").join(__dirname, "..") });
   for (let i = 0; i < 50 && !l.on(); i++) await sleep(100); assert.ok(l.on()); const r = l.send("m 1 1"); await new Promise((f) => setImmediate(f)); const t = Date.now(); while (Date.now() - t < 650);
-  assert.equal(await r, "ok"); assert.deepEqual(logs, ["Wi-Fi: PC connected"]); pc.kill(); await sleep(200); assert.equal(l.on(), false); s.closeAllConnections(); s.close();
+  assert.equal(await r, "ok"); assert.deepEqual(logs, ["Wi-Fi: PC connected (helper 2)"]); pc.kill(); await sleep(200); assert.equal(l.on(), false); s.closeAllConnections(); s.close();
 });
 test("after a click the helper is asked where it went, only if the sideways keyboard may open", run({ opt: { kb: "sideways" } }, async (app) => {
   const ws = await page(), ask = async (n) => JSON.parse((await get("/button?have=0&v=2&ring=0&look=" + n)).body);

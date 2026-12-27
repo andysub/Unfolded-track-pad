@@ -85,7 +85,7 @@ function link({ key, log, changed }) {
         if (!known) {                                            // only the holder of the key gets here
           if (!s.startsWith("hello ")) return false; c.version = parseInt(s.slice(6), 10) || 1;
           met(); refused = false; const old = pc; pc = c; if (old) { old.sock.destroy(); for (const w of old.wait.splice(0)) w("lost"); }
-          log("Wi-Fi: PC connected"); changed(); return true;
+          log("Wi-Fi: PC connected (helper " + c.version + ")"); changed(); return true;
         }
         const w = c.wait.shift(); if (w) w(s === "1" ? "ok" : "blocked"); return true;
       });

@@ -402,3 +402,21 @@ test("two taps lock Ctrl and Shift, also for clicks after the keyboard has close
   await p.tap("Ctrl"); await p.tap("Ctrl"); await p.key("BrowserHome"); pc.sock.destroy(); await sleep(200); await app.take(50); await tap(); assert.deepEqual(await app.take(), []); assert.match(await p.locator("#cue").textContent(), /needs Wi-Fi/);
   await p.key("ArrowDown"); assert.deepEqual(await app.take(), ["LCTRL+KEY_DOWN_ARROW"]); ws.close();
 }));
+test("the copy menu after a drag: what it sends, when it goes, Search only with a browser in front", () => withPage(async (p, app, h) => {
+  const front = (proc, editable = false, name = "Page") => post("/caret", { editable, proc, name, type: "Document" }), open = () => p.locator("#sel").isVisible();
+  const names = () => p.locator("#sel button").allTextContents(), b = await p.locator("#pad").boundingBox(), ws = await page("x");
+  const drag = async (dy = 120) => { await p.mouse.move(b.x + 100, b.y + 150); await p.mouse.down(); await sleep(1000); for (let i = 1; i <= 8; i++) { await p.mouse.move(b.x + 100, b.y + 150 + i * dy / 8); await sleep(16); } await p.mouse.up(); await sleep(60); };
+  const hit = async (t) => { const r = await p.locator("#sel button", { hasText: t }).boundingBox(); await p.mouse.move(r.x + 20, r.y + 20); await p.mouse.down(); await p.mouse.up(); };
+  const keys = async (ms) => (await app.take(ms)).filter((x) => !x.startsWith("MOUSE_"));
+  await front("WINWORD"); await drag(); assert.deepEqual(await names(), ["Copy", "Cut", "Paste", "History"]); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/menu.png" });
+  await hit("Copy"); assert.equal(await open(), false); assert.deepEqual(await keys(400), ["LCTRL+KEY_C"]); assert.match((await get("/log")).body.split("\n").slice(0, 6).join(), /drag: released/, "the mouse button is let go");
+  await drag(); await hit("History"); assert.deepEqual(await keys(400), ["LGUI+KEY_V"]);
+  await drag(); await p.mouse.move(b.x + 60, b.y + 60); await p.mouse.down(); await p.mouse.up(); assert.equal(await open(), false, "a touch elsewhere"); await sleep(1000); await keys();
+  await drag(8); assert.equal(await open(), false, "hardly moved"); await sleep(1000);
+  await front("chrome"); await drag(); assert.deepEqual(await names(), ["Copy", "Cut", "Paste", "Search", "History"]);
+  await keys(50); await hit("Search"); await sleep(400); assert.deepEqual(await keys(0), ["LCTRL+KEY_C", "LCTRL+KEY_T"], "waits for the new tab"); await front("chrome", true, "Address"); assert.deepEqual(await keys(500), ["LCTRL+KEY_V", "KEY_RETURN"]);
+  await front("chrome"); await drag(); await hit("Search"); await sleep(2700); assert.deepEqual(await keys(0), ["LCTRL+KEY_C", "LCTRL+KEY_T"], "no address bar: nothing pasted"); assert.match(await p.locator("#cue").textContent(), /stopped/);
+  await front("WINWORD"); ws.say({ t: "search" }); assert.deepEqual(await keys(400), [], "nor when asked in Word");
+  ws.say({ t: "set", k: "menu", v: "off" }); await sleep(100); await drag(); assert.equal(await open(), false); await sleep(900); ws.close();
+  const log = (await get("/log")).body; for (const x of [/copy menu in WINWORD after a drag of \d+: Copy after/, /touched elsewhere/, /search: done in/, /search: stopped, the new tab/, /search: stopped, no browser/, /using 1\.16\.0: .*menu=on/]) assert.match(log, x);
+}, { drag: true, path: "/type" }));

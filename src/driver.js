@@ -120,7 +120,8 @@ setInterval(() => {
 // ---------------------------------------------------------------- Wi-Fi to the PC helper
 const wifi = wifiLink.link({ key: () => cfg.wifi_key, log: (s) => evlog(s), changed: () => { toPages(linkMsg()); if (clients.size) refreshStatus(); } });
 const viaWifi = () => (cfg.opt.link === "wifi" || noBluetooth()) && wifi.on();
-const linkMsg = () => ({ t: "link", on: viaWifi() });
+const fineScroll = () => viaWifi() && wifi.newer();
+const linkMsg = () => ({ t: "link", on: viaWifi(), fine: fineScroll() });
 let linkShown = false; setInterval(() => { if (viaWifi() !== linkShown) { linkShown = !linkShown; toPages(linkMsg()); } }, 1000).unref();
 // What happened to each command since the last line in the log.
 const none = () => ({ n: 0, ms: 0, max: 0, late: 0, blocked: 0, lost: 0 }); let air = none();
@@ -144,6 +145,14 @@ const hid = {
   accX: 0, accY: 0, accW: 0, queue: [], busy: false, status: "idle", moves: 0, moveMs: 0,
   move(dx, dy) { this.accX += dx; this.accY += dy; this.pump(); },
   wheel(n) { this.accW += n; this.pump(); },
+  // Scrolling in 120ths of a notch, which only Wi-Fi can pass on. Over Bluetooth, or where Windows refuses it, they add up to whole notches.
+  accF: 0,
+  fine(n) { this.accF += n; this.pump(); },
+  async sendFine(n) {
+    if (fineScroll() && await overWifi("f " + n) !== "blocked") { this.sentBy = "Wi-Fi"; return; }
+    this.sentBy = "Bluetooth"; this.rest = (this.rest || 0) + n; const w = Math.trunc(this.rest / 120); this.rest -= w * 120;
+    if (w) await this.bluetooth(`MOUSE_WHEEL_${w}`);
+  },
   // Repeating gestures (arrows, zoom) must not run on long after the finger stopped, so at most 20
   // of the same one wait. Everything else, above all Enter and Backspace, is never dropped quietly.
   cmd(c) {
@@ -217,13 +226,15 @@ const hid = {
           await this.sendMove(dx, dy);
           continue;
         }
+        const f = Math.max(-1200, Math.min(1200, this.accF));
+        if (f) { this.accF -= f; await this.sendFine(f); continue; }
         const w = clamp(this.accW);
         if (w) { this.accW -= w; await this.send(`MOUSE_WHEEL_${w}`); continue; }
         break;
       }
       if (pcConnected || viaWifi()) setStatus("ready");
     } catch (e) {
-      this.accX = this.accY = this.accW = 0; this.queue.length = 0;
+      this.accX = this.accY = this.accW = this.accF = 0; this.queue.length = 0;
       drag.release();                                      // never leave the button held
       setStatus(e.status === 401 || e.status === 403 ? "error: key" : "error: " + e.message);
     } finally { this.busy = false; }
@@ -312,6 +323,7 @@ const ACTIONS = {
   F1: "KEY_F1", F2: "KEY_F2", F3: "KEY_F3", F4: "KEY_F4", F5: "KEY_F5", F6: "KEY_F6", F7: "KEY_F7", F8: "KEY_F8", F9: "KEY_F9", F10: "KEY_F10", F11: "KEY_F11", F12: "KEY_F12",
   HOME: "KEY_HOME", END: "KEY_END", PGUP: "KEY_PAGE_UP", PGDN: "KEY_PAGE_DOWN", INSERT: "KEY_INSERT", PRTSC: "KEY_SYSRQ",
   CUT: "LCTRL+KEY_X", UNDO: "LCTRL+KEY_Z", SELECTALL: "LCTRL+KEY_A", FIND: "LCTRL+KEY_F", SAVE: "LCTRL+KEY_S",
+  HISTORY: "LGUI+KEY_V",                                       // Windows' own list of what was copied
 };
 // Where a Mac uses something else.
 const MAC = {
@@ -323,8 +335,28 @@ const MAC = {
 const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version;
 // Ctrl, Alt, Win or Shift with one other key, from the sideways keyboard: k is a character or the name of an action that is a single key.
 const MODS = { CTRL: "LCTRL", ALT: "LALT", WIN: "LGUI", SHIFT: "LSHIFT" }, own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
+function modsOf(mod) { const l = String(mod).split("+"); return l.length <= 4 && new Set(l).size === l.length && l.every((m) => own(MODS, m)) ? l : null; }
+// A click with keys held. The remote's Bluetooth only takes them with other keys, and a plain click instead would undo a selection: so not at all.
+async function heldClick(mods, button) {
+  const t0 = performance.now();
+  const what = wifiLink.line(mods.map((m) => MODS[m]).join("+") + "+" + button), r = fineScroll() ? await overWifi(what) : "none";
+  evlog("click with", mods.join("+") + ":", r === "none" ? "not possible without Wi-Fi and a new helper" : r, r === "ok" ? Math.round(performance.now() - t0) + " ms" : "");
+  if (r === "none" || r === "blocked") toPages({ t: "blocked", why: r === "none" ? "click" : undefined });
+}
+// Searches the web for what is selected: copy, new tab, paste, Enter. Elsewhere than in a browser that would do damage (in Word it
+// would replace the selection), so the helper has to say that one is in front, and then that the new tab waits for an address.
+const BROWSER = /^(chrome|chromium|msedge|firefox|brave|opera|vivaldi|librewolf|waterfox|zen)$/i;
+async function searchSelection() {
+  const key = (n) => hid.send((cfg.opt.system === "mac" && MAC[n]) || ACTIONS[n]), t0 = Date.now();
+  const stop = (why) => { evlog("search: stopped,", why); toPages({ t: "nosearch" }); };
+  if (!drag.available() || !lastCaret || !BROWSER.test(lastCaret.proc)) return stop("no browser in front");
+  await key("COPY"); await sleep(150); const t1 = Date.now(); await key("NEWTAB");
+  while (!(lastCaret.at >= t1 && lastCaret.editable)) { if (Date.now() - t1 > 2000) return stop("the new tab didn't take the cursor"); await sleep(30); }
+  if (!BROWSER.test(lastCaret.proc) || lastCaret.password) return stop("something else has the cursor");
+  await sleep(60); await key("PASTE"); await sleep(100); await key("ENTER"); evlog("search: done in", Date.now() - t0, "ms");
+}
 function combo(mod, k) {
-  const mods = String(mod).split("+"); if (mods.length > 4 || new Set(mods).size !== mods.length || !mods.every((m) => own(MODS, m)) || typeof k !== "string") return;
+  const mods = modsOf(mod); if (!mods || typeof k !== "string") return;
   const c = own(ACTIONS, k) ? ACTIONS[k] : [...k].length === 1 ? textToCommands(k.toLowerCase(), cfg.layout).cmds : [], one = Array.isArray(c) ? (c.length === 1 ? c[0] : "") : c;
   if (/^KEY_\w+$/.test(one)) hid.type([mods.map((m) => MODS[m]).join("+") + "+" + one]);
 }
@@ -380,6 +412,7 @@ wss.on("connection", (ws, req) => {
   clients.add(ws);
   ws.page = ((req && req.url) || "").split("p=")[1] || "?";
   evlog("page open:", ws.page); logHealth(60000);
+  if (ws.page === "type") evlog("using", VERSION + ":", Object.entries(cfg.opt).filter(([k]) => k !== "quick").map(([k, v]) => k + "=" + v).join(" "), "speed=" + cfg.speed, "layout=" + cfg.layout);
   // a page that opens while the PC is already in a text field shows the type bar straight away
   if (lastCaret && Date.now() - lastCaret.at < 10 * 60000) { try { ws.send(JSON.stringify(lastCaret)); } catch (_) {} }
   ws.send(JSON.stringify({ t: "status", s: hid.status }));
@@ -392,14 +425,17 @@ wss.on("connection", (ws, req) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
     ws.heard = Date.now();
     if (m.t === "ping") { try { ws.send('{"t":"pong"}'); } catch (_) {} return; }
-    if (["m", "s", "a", "combo", "drag", "txt", "del"].includes(m.t)) health.used = Date.now();
+    if (["m", "s", "a", "search", "combo", "drag", "txt", "del"].includes(m.t)) health.used = Date.now();
     const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
     if (m.t === "m") hid.move(num(m.dx), num(m.dy));
-    else if (m.t === "s") hid.wheel(num(m.n));
+    else if (m.t === "s") { if (m.f !== undefined) hid.fine(Math.trunc(num(m.f))); else hid.wheel(num(m.n)); }
     else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) {
       const c = (cfg.opt.system === "mac" && MAC[m.n]) || ACTIONS[m.n];
-      if (c.startsWith("MOUSE_BTN")) hid.step(async () => { await hid.send(c); if (m.n === "LCLICK") drag.clicked(); }); else hid.cmd(c);   // a click lands after the movement before it
+      const held = m.mod === undefined ? null : modsOf(m.mod);
+      if (held && c.startsWith("MOUSE_BTN")) hid.step(() => heldClick(held, c));
+      else if (c.startsWith("MOUSE_BTN")) hid.step(async () => { await hid.send(c); if (m.n === "LCLICK") drag.clicked(); }); else hid.cmd(c);   // a click lands after the movement before it
     }
+    else if (m.t === "search") hid.step(searchSelection);
     else if (m.t === "combo") combo(m.mod, m.k);
     else if (m.t === "drag") { if (m.on) drag.start(ws, m.right === true); else drag.end(ws); }
     else if (m.t === "hold" && [0, 1, 2, 3].includes(m.s)) drag.hold(ws, m.s);
@@ -598,7 +634,7 @@ function scrollEntities() {
 // else out). The full history, the last 300 lines, can be read with the helper token:
 //   GET http://<remote>:10778/log   header X-Agent-Token: <token>
 const evLines = [], pcLines = [], evAll = [];
-const EV_SHOWN = 30, PC_SHOWN = 3, EV_KEPT = 300;
+const EV_SHOWN = 30, PC_SHOWN = 3, EV_KEPT = 800;
 const evText = () => [...evLines, ...pcLines].sort((a, b) => b.at - a.at).map((l) => l.s);
 function evlog(...a) {
   const now = new Date(), s = now.toTimeString().slice(0, 8) + " " + a.join(" ");

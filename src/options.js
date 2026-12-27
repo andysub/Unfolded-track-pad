@@ -10,8 +10,10 @@ const OPTIONS = {
   effects: ["on", "off"],
   scroll: ["normal", "reversed"],
   scrollspeed: [3, 1, 2, 4, 5],
+  glide: ["off", "on"],                                         // scrolling runs on for a moment after the finger has left
   ch: ["clicks", "swapped", "scroll"],
   strip: ["right", "left", "off"],
+  menu: ["on", "off"],                                          // Copy, Cut, Paste … after a drag
   kb: ["remote", "sideways"],
   kbpop: ["on", "off"],                                         // opens by itself after a click into a text field
   kbflip: ["no", "yes"],                                        // which way the remote is turned for it

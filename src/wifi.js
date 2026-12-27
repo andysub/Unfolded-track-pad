@@ -3,7 +3,7 @@
 // Nothing listens on the PC. Both ends know a key that is shown in the setup and never sent; it proves who is who and encrypts
 // everything (AES-256-CBC, then HMAC-SHA256 over a counter, so nothing can be read, changed, replayed or left out).
 //
-// Frame: length (2 bytes), IV (16), ciphertext, MAC (16). To the PC: lines of "m dx dy", "w notches", "c button", "k scan codes",
+// Frame: length (2 bytes), IV (16), ciphertext, MAC (16). To the PC: lines of "m dx dy", "w notches", "f 120ths of a notch", "c button [scan codes held meanwhile]", "k scan codes",
 // "u UTF-16 units" or "p" (are you there). Back: "1" done, "0" Windows doesn't let the helper do it here.
 const crypto = require("crypto");
 const hmac = (k, ...d) => { const h = crypto.createHmac("sha256", k); for (const x of d) h.update(x); return h.digest(); };
@@ -52,6 +52,7 @@ function line(command) {
   let m = /^(?:MOUSE_X_(-?\d+))?\+?(?:MOUSE_Y_(-?\d+))?$/.exec(command); if (m && command) return `m ${m[1] || 0} ${m[2] || 0}`;
   m = /^MOUSE_WHEEL_(-?\d+)$/.exec(command); if (m) return "w " + m[1];
   m = /^MOUSE_BTN_([123])$/.exec(command); if (m) return "c " + m[1];
+  m = /^((?:L(?:CTRL|SHIFT|ALT|GUI)\+)+)MOUSE_BTN_([123])$/.exec(command); if (m) return `c ${m[2]} ` + m[1].slice(0, -1).split("+").map((x) => SCAN[x].toString(16)).join(" ");
   const k = command.split("+").map((x) => SCAN[x]); return k.every(Boolean) ? "k " + k.map((x) => x.toString(16)).join(" ") : null;
 }
 const text = (s) => "u " + Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16)).join(" ");
@@ -82,9 +83,9 @@ function link({ key, log, changed }) {
         const s = into.open(f); if (s === null) { if (known) log("Wi-Fi: a broken message, connection closed"); else if (!refused) { refused = true; log("Wi-Fi: a helper with another key was refused (it keeps trying: said once)"); } return false; }
         c.heard = Date.now();
         if (!known) {                                            // only the holder of the key gets here
-          if (!s.startsWith("hello ")) return false;
+          if (!s.startsWith("hello ")) return false; c.version = parseInt(s.slice(6), 10) || 1;
           met(); refused = false; const old = pc; pc = c; if (old) { old.sock.destroy(); for (const w of old.wait.splice(0)) w("lost"); }
-          log("Wi-Fi: PC connected"); changed(); return true;
+          log("Wi-Fi: PC connected (helper " + c.version + ")"); changed(); return true;
         }
         const w = c.wait.shift(); if (w) w(s === "1" ? "ok" : "blocked"); return true;
       });
@@ -94,6 +95,8 @@ function link({ key, log, changed }) {
     },
     // Heard from lately: after the remote has slept, an old connection may only look alive.
     on: () => !!pc && Date.now() - pc.heard < QUIET,
+    // helpers from 1.16 on: fine scrolling, and keys held during a click
+    newer: () => !!pc && pc.version >= 2,
     send: (what) => (pc ? ask(pc, what) : Promise.resolve("lost")),
   };
 }

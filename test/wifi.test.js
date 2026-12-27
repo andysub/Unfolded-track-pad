@@ -59,11 +59,24 @@ test("a pause of the integration itself is not taken for a lost PC", async () =>
   // the other end in a process of its own, so that it answers while this one is busy
   const { spawn } = require("child_process"), pc = spawn(process.execPath, ["-e", "require('./test/helpers').wifiPc()"], { cwd: require("path").join(__dirname, "..") });
   for (let i = 0; i < 50 && !l.on(); i++) await sleep(100); assert.ok(l.on()); const r = l.send("m 1 1"); await new Promise((f) => setImmediate(f)); const t = Date.now(); while (Date.now() - t < 650);
-  assert.equal(await r, "ok"); assert.deepEqual(logs, ["Wi-Fi: PC connected"]); pc.kill(); await sleep(200); assert.equal(l.on(), false); s.closeAllConnections(); s.close();
+  assert.equal(await r, "ok"); assert.deepEqual(logs, ["Wi-Fi: PC connected (helper 2)"]); pc.kill(); await sleep(200); assert.equal(l.on(), false); s.closeAllConnections(); s.close();
 });
 test("after a click the helper is asked where it went, only if the sideways keyboard may open", run({ opt: { kb: "sideways" } }, async (app) => {
   const ws = await page(), ask = async (n) => JSON.parse((await get("/button?have=0&v=2&ring=0&look=" + n)).body);
   const t0 = Date.now(), wait = ask(0); await sleep(100); ws.say({ t: "a", n: "LCLICK" }); const r = await wait; assert.equal(r.look, 1); assert.ok(Date.now() - t0 < 1500);
   assert.equal((await ask(0)).look, 1, "asked again if the answer got lost"); ws.say({ t: "set", k: "kbpop", v: "off" }); await sleep(50); ws.say({ t: "a", n: "LCLICK" }); await sleep(600);
   const late = await Promise.race([ask(1), sleep(500)]); assert.equal(late, undefined, "nothing to tell"); ws.close();
+}));
+test("fine scrolling and clicks with keys held: over Wi-Fi with a new helper", run(WI, async (app) => {
+  assert.equal(line("LCTRL+LSHIFT+MOUSE_BTN_1"), "c 1 1d 2a");
+  const pc = await wifiPc(), ws = await page(); assert.equal(ws.last("link").fine, true);
+  ws.say({ t: "s", f: 35 }); assert.deepEqual(await pc.take(), ["f 35"]); ws.say({ t: "s", f: -3000 }); const sum = (await pc.take()).reduce((n, x) => n + +x.slice(2), 0); assert.ok(sum < 0);
+  ws.say({ t: "a", n: "LCLICK", mod: "CTRL" }); ws.say({ t: "a", n: "RCLICK", mod: "SHIFT+ALT" }); assert.deepEqual(await pc.take(), ["c 1 1d", "c 2 2a 38"]);
+  ws.say({ t: "a", n: "LCLICK", mod: "EVIL" }); ws.say({ t: "s", f: "x" }); await pc.take();
+  // refused by Windows: whole notches over Bluetooth, and no click at all
+  pc.refuse = true; await app.take(50); for (let i = 0; i < 5; i++) { ws.say({ t: "s", f: 50 }); await sleep(30); } assert.deepEqual(await app.take(), ["MOUSE_WHEEL_1", "MOUSE_WHEEL_1"]);
+  ws.say({ t: "a", n: "LCLICK", mod: "CTRL" }); assert.deepEqual(await app.take(), []); assert.ok(ws.last("blocked")); pc.sock.destroy(); await sleep(150);
+  // an older helper would do something else with these: not asked
+  const old = await wifiPc({ version: 1 }); assert.deepEqual([ws.last("link").on, ws.last("link").fine], [true, false]);
+  ws.say({ t: "a", n: "LCLICK", mod: "CTRL" }); assert.deepEqual(await old.take(), []); assert.equal(ws.last("blocked").why, "click"); old.sock.destroy(); ws.close();
 }));

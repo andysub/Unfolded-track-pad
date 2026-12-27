@@ -110,7 +110,7 @@ async function setup() {
 }
 // Plays the Wi-Fi part of the PC helper: notes what it is told to do; refuse = as if a program with more rights were in front.
 const WIFI = "00112233445566778899aabbccddeeff";
-async function wifiPc({ key = WIFI, version = 0 } = {}) {
+async function wifiPc({ key = WIFI, version = 2 } = {}) {
   const net = require("net"), { lane, frames } = require("../src/wifi"), cn = require("crypto").randomBytes(16).toString("hex");
   const pc = { got: [], refuse: false, silent: false, closed: false, raw: [], take: async (ms = 200) => { await sleep(ms); return pc.got.splice(0); } }, s = pc.sock = net.connect(PORT, "127.0.0.1");
   s.on("close", () => { pc.closed = true; }); s.on("error", () => {}); s.setNoDelay(true);
@@ -122,7 +122,7 @@ async function wifiPc({ key = WIFI, version = 0 } = {}) {
       const sn = /X-Nonce: (\w+)/.exec(head)[1], k = Buffer.from(key, "hex"), mine = lane(k, cn, sn, "remote"), its = lane(k, cn, sn, "pc");
       pc.seal = (t) => mine.seal(t);
       feed = frames((f) => { pc.raw.push(Buffer.from(f)); const t = its.open(f); if (t === null) throw new Error("bad frame"); if (pc.silent) return; if (t !== "p" && !pc.refuse) pc.got.push(t); s.write(mine.seal(t !== "p" && pc.refuse ? "0" : "1")); });
-      s.write(mine.seal("hello 1")); d = Buffer.from(head.slice(e + 4), "latin1"); if (!d.length) return;
+      s.write(mine.seal("hello " + version)); d = Buffer.from(head.slice(e + 4), "latin1"); if (!d.length) return;
     }
     feed(d);
   });

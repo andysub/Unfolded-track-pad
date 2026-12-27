@@ -36,11 +36,19 @@ The [README](../README.md) has the short version.
 - **Sideways keyboard** (off by default, *Settings > Keyboard > Typing with > Sideways*) – HOME or a tap on the type bar opens a keyboard of
   the integration's own, for a remote turned on its side. *Turn* swaps the side, *Close* or HOME closes it. Letters follow
   the keyboard layout, *&123* has the symbols that layout can type, *Fn* has F1–F12, arrows, Home / End and shortcuts. Ctrl,
-  Alt, Win and Shift apply to the next key, also several together; Shift twice is caps lock. Backspace and the arrows repeat when
+  Alt, Win and Shift apply to the next key, also several together; two
+  quick taps lock them until the next tap, also for clicks and the d-pad once the keyboard is closed (clicks only over Wi-Fi); Shift twice is caps lock. Backspace and the arrows repeat when
   held. The d-pad turns with it. Suggestions also use where the finger landed. The screen reports one finger at a time, so
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
   With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
   field (*Settings > Keyboard > Open when I click into text*). If you close it, it stays closed until you click into a field again.
+  Not wanted? Just slide: until you have typed something, that closes it and moves the pointer on.
+- **Copy menu** – after dragging with the left button in full screen, for example over text: Copy, Cut, Paste, Search and History
+  (Windows + V, which Windows offers to switch on the first time). It presses shortcuts and never reads the clipboard. *Search*
+  copies, opens a tab, pastes and presses Enter; it only shows with a browser in front, and stops if the new tab doesn't take the
+  cursor. The menu can't tell a selection from a window that was moved. *Settings > Quick keys* switches it off.
+- **Scrolling** – over Wi-Fi in 120ths of a wheel notch, over Bluetooth in whole notches. A few older programs only understand whole
+  notches and may scroll oddly. *Glide on after a flick* lets the page run on; the next touch or key on the remote ends it.
 - **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through
   Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
   *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in

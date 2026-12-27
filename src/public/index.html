@@ -1124,7 +1124,7 @@
       document.body.classList.add("pctext");
       const nm = (m.name || "").trim();
       field.placeholder = nm ? "Tap to type into “" + (nm.length > 28 ? nm.slice(0, 27) + "…" : nm) + "”" : "Tap to type…";
-      $("typeBtn").textContent = "Type \u2022";
+      $("typeBtn").textContent = "Type / full screen \u2022";
       if (performance.now() - pop.clicked < 2500) popUp(performance.now() + 3000);
     } else {
       // short pause: focus often passes through a list or a button for a moment (autocomplete etc.)

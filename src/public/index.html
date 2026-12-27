@@ -677,7 +677,7 @@
         clearTimeout(dropT); dropT = null; fx.drop = null; pad.classList.remove("drag", "right"); send({ t: "drag", on: false });
         cue("Dropped", "go", 700); ripple(at.x, at.y, right ? "rgba(167,139,250," : "rgba(60,207,122,");
       };
-      dropNow = drop; if (!right) menuShow();
+      dropNow = drop; if (!right && g.far >= TAP_PX) menuShow();             // a tap that only lets go doesn't bring it back
       if (g.far < TAP_PX) drop();
       else { dropT = setTimeout(drop, DROP_MS); fx.drop = { ...local(at.x, at.y), t: performance.now(), right }; cue("Touch to keep dragging", right ? "right" : "go"); }
     } else if (g.armed) { tally.rclick++; pad.classList.remove("right"); act("RCLICK"); cue("Right-click", "", 700); ripple(g.x, g.y, "rgba(229,168,59,"); }

@@ -420,3 +420,17 @@ test("the copy menu after a drag: what it sends, when it goes, Search only with 
   ws.say({ t: "set", k: "menu", v: "off" }); await sleep(100); await drag(); assert.equal(await open(), false); await sleep(900); ws.close();
   const log = (await get("/log")).body; for (const x of [/copy menu in WINWORD after a drag of \d+: Copy after/, /touched elsewhere/, /search: done in/, /search: stopped, the new tab/, /search: stopped, no browser/, /using 1\.16\.0: .*menu=on/]) assert.match(log, x);
 }, { drag: true, path: "/type" }));
+test("a keyboard that came by itself: a slide sends it off and moves the pointer, a tap types", () => withPage(async (p, app) => {
+  await sideways(p, app); const open = () => p.locator("#side").isVisible(), b = await p.locator("#pad").boundingBox(); let n = 0;
+  const come = async () => { await post("/caret", { editable: false, proc: "chrome", name: "Page", type: "Document" }); await p.mouse.move(b.x + 150, b.y + 150); await p.mouse.down(); await p.mouse.up(); await post("/caret", { editable: true, proc: "chrome", name: "Field " + n++, type: "Edit" }); await sleep(900); assert.equal(await open(), true); await app.take(20); };
+  const slide = async (steps, dx = 9, dy = 6) => { await p.mouse.move(200, 400); await p.mouse.down(); for (let i = 1; i <= steps; i++) { await p.mouse.move(200 + i * dx, 400 + i * dy); await sleep(12); } };
+  await come(); await slide(12); assert.equal(await p.evaluate(() => document.getElementById("side").style.opacity), "0"); await p.mouse.up(); await sleep(50); assert.equal(await open(), false);
+  let l = await app.take(); assert.ok(l.length > 3 && l.every((x) => x.startsWith("MOUSE_X") || x.startsWith("MOUSE_Y")), "moves, types and clicks nothing: " + l);
+  await come(); await p.tap("a"); assert.deepEqual(await app.take(), ["KEY_A"]); await slide(12); await p.mouse.up(); assert.equal(await open(), true, "in use: it stays"); await p.key("BrowserHome"); await app.take(50);
+  await come(); await slide(2); await p.mouse.up(); assert.equal((await app.take()).length, 1, "a finger that rolls still types"); await p.key("BrowserHome"); await app.take(50);
+  await come(); let [x, y] = await p.at("BACK"); await p.mouse.move(x, y); await p.mouse.down(); await sleep(1300); await p.mouse.up(); assert.ok((await app.take()).length >= 4, "the first key can be held"); await p.key("BrowserHome"); await app.take(50);
+  await come(); await p.tap("Close"); await sleep(50); assert.equal(await open(), false); assert.deepEqual(await app.take(), []);
+  await come(); await p.key("ChannelDown"); assert.equal(await open(), false); await post("/caret", { editable: true, proc: "chrome", name: "Field " + (n - 1), type: "Edit" }); await sleep(900); assert.equal(await open(), false, "its own click doesn't bring it back"); await app.take(50);
+  await p.key("BrowserHome"); await slide(12); await p.mouse.up(); assert.equal(await open(), true, "opened by hand: stays"); await p.key("BrowserHome");
+  const log = (await get("/log")).body; assert.match(log, /closed: slid away/); assert.match(log, /closed: a CH button/);
+}));

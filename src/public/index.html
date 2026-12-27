@@ -513,6 +513,7 @@
   function chClick(right, down, now) {
     if (down) {
       if (mb) { if (mb.right === right) mb.last = now; return; }
+      if (side.dismiss("a CH button")) pop.skip = true;                                 // the mouse is wanted, not the keyboard
       if (g && g.drag || dropT !== null) return;                  // already dragging with a finger
       if (g) { clearTimeout(g.holdT); clearTimeout(g.showT); g.held = g.armed = g.right = false; g.pressed = true; tell(0); pad.classList.remove("hold", "right"); }
       mb = { right, last: now, dx: 0, dy: 0, drag: false }; keepAwake();
@@ -751,7 +752,7 @@
     const mod = [...locks].join("+");
     if (mod && n.endsWith("CLICK")) send({ t: "a", n, mod });
     else if (mod && LOCKABLE.includes(n)) send({ t: "combo", mod, k: n });
-    else { if (n === "LCLICK") pop.clicked = performance.now(); send({ t: "a", n }); }
+    else { if (n === "LCLICK") { if (!pop.skip) pop.clicked = performance.now(); pop.skip = false; } send({ t: "a", n }); }
     act0();
   }
   // Whatever changed in the box is replayed on the PC: deletions as Backspace, new text as key
@@ -997,25 +998,47 @@
       if (k.does.back || ["LEFT", "RIGHT", "UP", "DOWN"].includes(k.does.n)) rep = setTimeout(function again() { if (box.hidden || document.hidden || ++n > 100) return; run(k, x, y); rep = setTimeout(again, 75); }, 450);
     }
     function up2() { clearTimeout(rep); rep = null; cur = null; }
-    box.addEventListener("pointerdown", (e) => { e.preventDefault(); down(e); });
+    // Come up by itself and not used yet, it may be in the way: then a slide sends it off and moves the pointer straight on. So the
+    // first key waits until it is clear that the finger taps, and a slide types nothing.
+    const SLIDE_PX = 28;
+    let fresh = false, first = null, slid = null;
+    const commit = () => { const e = first; first = null; clearTimeout(e.timer); fresh = false; down(e.at); };
+    function slide(e) {
+      const v = Math.hypot(e.clientX - slid.x, e.clientY - slid.y); if (v > 90) { slid.x = e.clientX; slid.y = e.clientY; return; }
+      const f = SENS * SPEEDS[speed] * (1 + Math.min(v, 40) * ACCEL); accX += (e.clientX - slid.x) * f; accY += (e.clientY - slid.y) * f; slid.x = e.clientX; slid.y = e.clientY; moved();
+    }
+    box.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); if (!fresh) { down(e); return; }
+      const at = { clientX: e.clientX, clientY: e.clientY }; keepAwake();
+      first = { at, far: 0, timer: setTimeout(() => { if (first && first.far < 10) commit(); }, 400) };       // resting on a key: Backspace may repeat
+    });
     // The screen reports one finger. When the next thumb lands before the last one has left, that finger seems to jump: a new key.
     box.addEventListener("pointermove", (e) => {
+      if (slid) { slide(e); return; }
+      if (first) {
+        const d = Math.hypot(e.clientX - first.at.clientX, e.clientY - first.at.clientY);
+        if (d - first.far > 90) { commit(); tally3.caught++; down(e); return; }                               // the other thumb
+        first.far = Math.max(first.far, d); if (d < SLIDE_PX) return;
+        clearTimeout(first.timer); slid = { x: first.at.clientX, y: first.at.clientY }; first = null; fresh = false;
+        box.style.opacity = 0; slide(e); return;                 // gone from view at once, really closed when the finger is off
+      }
       if (!last) return; const [x, y] = local2(e), now = performance.now(), far = Math.hypot(x - last.x, y - last.y);
       if (far > 95 && now - last.t < 120) { tally3.caught++; down(e); } else last = { x, y, t: now };
     });
-    for (const n of ["pointerup", "pointercancel"]) box.addEventListener(n, () => { up2(); last = null; if (leaving) close("Close"); });
+    for (const n of ["pointerup", "pointercancel"]) box.addEventListener(n, () => { if (slid) { slid = null; close("slid away"); return; } if (first) commit(); up2(); last = null; if (leaving) close("Close"); });
     function log() {
       const c = tally3; tally3 = none(); if (!c.keys) return;
       plog(`sideways keyboard: ${c.keys} keys, ${c.busy ? Math.round(c.keys / (c.busy / 60000)) : 0} a minute, ${c.caught} caught while another finger was down, ${c.back} backspaces, ${c.between} between two keys`);
     }
     setInterval(log, 60000);
-    function open(via) {
+    function open(via, byItself) {
+      fresh = byItself === true; first = slid = null; box.style.opacity = "";
       if (document.activeElement === field) field.blur(); resetField(); layer = "abc"; shift = locks.has("SHIFT") ? 2 : 0; mod = null; box.hidden = false; build(); plog("sideways keyboard open via " + via);
     }
-    function close(via) { leaving = pop.open = false; if (box.hidden) return; up2(); last = null; box.hidden = true; log(); logSuggestions(); resetField(); plog("sideways keyboard closed: " + via); }
+    function close(via) { leaving = pop.open = fresh = false; if (first) clearTimeout(first.timer); first = slid = null; box.style.opacity = ""; if (box.hidden) return; up2(); last = null; box.hidden = true; log(); logSuggestions(); resetField(); plog("sideways keyboard closed: " + via); }
     // the d-pad turns with the remote
     const TURN = { UP: "LEFT", LEFT: "DOWN", DOWN: "RIGHT", RIGHT: "UP" }, BACKTURN = { LEFT: "UP", DOWN: "LEFT", RIGHT: "DOWN", UP: "RIGHT" };
-    return { build, show, open, close, isOpen: () => !box.hidden, wanted: () => FULL && !!opts && opts.kb === "sideways", dpad: (n) => (box.hidden ? n : (flipped ? BACKTURN : TURN)[n] || n),
+    return { build, show, open, close, dismiss: (why) => { if (!fresh) return false; close(why); return true; }, isOpen: () => !box.hidden, wanted: () => FULL && !!opts && opts.kb === "sideways", dpad: (n) => (box.hidden ? n : (flipped ? BACKTURN : TURN)[n] || n),
       aimOf: (at, n) => (box.hidden ? undefined : Array.from({ length: n }, (_, i) => aims[at + i] || " ").join("")), secret: (on) => { hideTxt = on; show(); } };
   })();
   addEventListener("resize", side.build);
@@ -1084,14 +1107,14 @@
   // The sideways keyboard is the page's own, so it can also open by itself: when a click from here puts the PC into a text field,
   // not when a program or the PC's own mouse does. It waits until the finger has been away for a moment, so that the second tap of
   // a double-click doesn't land on a key.
-  const pop = { clicked: -1e9, open: false, down: false, up: -1e9, t: null };
+  const pop = { skip: false, clicked: -1e9, open: false, down: false, up: -1e9, t: null };
   addEventListener("pointerdown", () => { pop.down = true; }, true);
   for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { pop.down = false; pop.up = performance.now(); }, true);
   function popUp(until) {
     clearTimeout(pop.t); const now = performance.now();
     if (now > until || !side.wanted() || opts.kbpop !== "on" || side.isOpen() || !settings.hidden || !picker.hidden || !document.body.classList.contains("pctext")) return;
     if (pop.down || now - pop.up < 450) { pop.t = setTimeout(popUp, 100, until); return; }
-    side.open("a click into a text field"); pop.open = true;
+    side.open("a click into a text field", true); pop.open = true;
   }
   function pcFocus(m) {
     if (m.proc) menu.front = m.proc;

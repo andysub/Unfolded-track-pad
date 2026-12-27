@@ -42,6 +42,7 @@ The [README](../README.md) has the short version.
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
   With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
   field (*Settings > Keyboard > Open when I click into text*). If you close it, it stays closed until you click into a field again.
+  Not wanted? Just slide: until you have typed something, that closes it and moves the pointer on.
 - **Copy menu** – after dragging with the left button in full screen, for example over text: Copy, Cut, Paste, Search and History
   (Windows + V, which Windows offers to switch on the first time). It presses shortcuts and never reads the clipboard. *Search*
   copies, opens a tab, pastes and presses Enter; it only shows with a browser in front, and stops if the new tab doesn't take the

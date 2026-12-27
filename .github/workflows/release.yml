@@ -14,8 +14,10 @@ jobs:
           node-version: 22
       - run: npm install --omit=dev && bash build.sh
       - run: cd tools && zip ../pc-trackpad-helper.zip *
+      - run: cd icons && zip -r ../pc-trackpad-icons.zip *
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             uc-intg-pc-trackpad-*.tar.gz
             pc-trackpad-helper.zip
+            pc-trackpad-icons.zip

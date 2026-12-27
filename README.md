@@ -7,7 +7,7 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 
 [![Demo: moving the pointer, right-click, dragging a window, scrolling, typing with a spelling suggestion, and the settings](docs/demo.webp)](docs/demo.mp4)
 
-![The trackpad, dragging, and the settings](docs/screenshot.png)
+![The trackpad on a page of the activity, what is behind the Start button, and the sideways keyboard](docs/screenshot.png)
 
 ## What it does
 
@@ -72,6 +72,8 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 4. Add the entities **PC Trackpad**, **PC Keyboard** (full screen) and **PC Buttons** (commands for your own buttons). *PC Scroll* is for the touch slider.
 5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity. A good layout: a grid of 4 x 12, the widget over the
    top 11 rows, and your own buttons in the last row. Swipe on that row to get to the other pages of the activity.
+   For the icons in the pictures, download `pc-trackpad-icons.zip` from Releases, upload the four of your theme as custom icons in the web configurator, and
+   give them the commands `KEYBOARD`, `SWITCH_APP`, `DESKTOP` and `TASK_VIEW` of *PC Buttons*. They don't change with the theme by themselves.
 6. Optional: give the activity's buttons commands of *PC Buttons*:
 
    | Button | Short press | Long press |

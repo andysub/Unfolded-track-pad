@@ -8,6 +8,8 @@
 - **The sideways keyboard is part of the panel**, with everything it does in full screen. *Type > Bigger keyboard* uses the whole screen.
 - For typing with the remote's own keyboard and for the settings, the full screen opens and then closes itself again.
 - **PC Buttons**, a new entity: keyboard, clicks, Close app and more as commands for the remote's own buttons and pages.
+- **Drag with CH+ on a normal page:** `DRAG` on a long press takes hold, a tap or another press drops.
+- Icons for the row under the trackpad, in the colours of the four themes (`pc-trackpad-icons.zip`).
 - The copy menu after a drag also shows in the panel.
 
 ## 1.16

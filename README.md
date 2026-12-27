@@ -7,19 +7,21 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 
 [![Demo: moving the pointer, right-click, dragging a window, scrolling, typing with a spelling suggestion, and the settings](docs/demo.webp)](docs/demo.mp4)
 
-![The trackpad, dragging, and the settings](docs/screenshot.png)
+![The trackpad on a page of the activity, what is behind the Start button, and the sideways keyboard](docs/screenshot.png)
 
 ## What it does
 
 - **Trackpad:** slide to move, tap to click, hold for right-click. With the helper, hold and slide to drag.
 - **Typing** with the remote's own on-screen keyboard, in 11 keyboard layouts. Typos get a one-tap suggestion
   (English); nothing is ever changed by itself.
-- **Sideways keyboard**, if you prefer: turn the remote on its side for a full-screen one with wide keys, symbols, Fn keys
+- **Sideways keyboard**, if you prefer: turn the remote on its side for one with wide keys, symbols, Fn keys
   and Ctrl / Alt / Win shortcuts. With the helper it opens by itself when you click into a text field.
-- **CH+ / CH− as mouse buttons:** press to click, hold and slide to drag (with the helper). Or set them to scroll and zoom.
+- **CH+ / CH− as mouse buttons:** press to click, hold to drag (with the helper). Or set them to scroll and zoom.
 - **Scroll:** the strip on the right, or Circle mode.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
-- **Quick keys** for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs; each one can be changed.
+- **Fits on a normal page** of your activity, next to your own buttons and pages. Five buttons do the main thing with a tap and show the
+  rest when held: keys, editing, browser, windows and typing.
+- **Quick keys** in the full screen, for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs; each one can be changed.
 - **Settings on the remote:** speeds, scroll direction, hold time, scroll strip left or right, Windows or Mac shortcuts,
   and four **themes**: Classic, Fire, Miami and Terminal.
 
@@ -69,9 +71,20 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 3. Run the setup. Enter the web configurator PIN ([why?](#security)), then pick your computer, Windows or Mac, and the
    keyboard layout from the lists. If nothing is paired yet, it tells you how, or lets you go on with Wi-Fi only. To change these later, run the setup
    again and leave the PIN empty.
-4. Add the entities **PC Trackpad** and **PC Keyboard** (full screen, with typing). *PC Scroll* is for the touch slider.
-5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button with `webview.open` on
-   *PC Keyboard*.
+4. Add the entities **PC Trackpad**, **PC Keyboard** (full screen) and **PC Buttons** (commands for your own buttons). *PC Scroll* is for the touch slider.
+5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity. A good layout: a grid of 4 x 12, the widget over the
+   top 11 rows, and your own buttons in the last row. Swipe on that row to get to the other pages of the activity.
+   For the icons in the pictures, download `pc-trackpad-icons.zip` from Releases, upload the four of your theme as custom icons in the web configurator, and
+   give them the commands `KEYBOARD`, `SWITCH_APP`, `DESKTOP` and `TASK_VIEW` of *PC Buttons*. They don't change with the theme by themselves.
+6. Optional: give the activity's buttons commands of *PC Buttons*:
+
+   | Button | Short press | Long press |
+   |---|---|---|
+   | HOME | `KEYBOARD` | `START_MENU` |
+   | CH+ | `LEFT_CLICK` | `DRAG` |
+   | CH− | `RIGHT_CLICK` | `MIDDLE_CLICK` |
+
+   Set a long press too: without one, the remote repeats the click while CH is held. On a normal page the remote keeps its buttons to the activity, so the trackpad doesn't get them by itself.
 
 **Updating** in place keeps your setup (curl asks for the PIN):
 

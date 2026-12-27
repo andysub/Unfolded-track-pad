@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.17
+
+- **Everything on a normal page of the activity.** The small panel now has big Pointer, Swipe and Circle buttons and five buttons
+  with more behind them: Esc, Copy, Back, Start and Type. A tap does what they say; hold them, or press and slide, for the rest,
+  such as Close app, New tab, Undo or snapping a window. The full screen is still there, but no longer needed.
+- **The sideways keyboard is part of the panel**, with everything it does in full screen. *Type > Bigger keyboard* uses the whole screen.
+- For typing with the remote's own keyboard and for the settings, the full screen opens and then closes itself again.
+- **PC Buttons**, a new entity: keyboard, clicks, Close app and more as commands for the remote's own buttons and pages.
+- **Drag with CH+ on a normal page:** `DRAG` on a long press takes hold, a tap or another press drops.
+- Icons for the row under the trackpad, in the colours of the four themes (`pc-trackpad-icons.zip`).
+- The copy menu after a drag also shows in the panel.
+
 ## 1.16
 
 - **Lock Ctrl, Alt, Win or Shift** with two quick taps on the sideways keyboard; another tap lets go. The lock stays for clicks when

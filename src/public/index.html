@@ -75,8 +75,6 @@
   .pick { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; } .pick button { height:48px; font-size:14px; }
   body.stripleft #strip { order:-1; } body.nostrip #strip { display:none; }
   #gear { display:flex; align-items:center; justify-content:center; } body:not(.full) #gear { display:none; }
-  #buttons { grid-template-columns:repeat(4,1fr); height:50px; }
-  #buttons { grid-template-columns:1fr 1fr 1fr 1.35fr; } #typeBtn { font-size:14px; line-height:1.15; padding:0 6px; text-wrap:balance; }
   #quick, #quick2 { grid-template-columns:repeat(6,1fr); height:40px; }
   #typebar button[data-k] { display:flex; align-items:center; justify-content:center; }
   #quick button, #quick2 button { font-size:13px; padding:0 2px; white-space:nowrap; }
@@ -91,8 +89,22 @@
   #typebar .chip { width:auto; max-width:45%; padding:0 13px; font-size:17px; border-color:var(--accent); background:var(--on); color:#fff;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .chip[hidden] { display:none; }
 
-  /* Panel on the activity page: trackpad + 4 buttons. */
+  /* Panel on the activity page: the three modes, the trackpad, and five buttons with more behind each of them. */
   body:not(.full) #quick, body:not(.full) #quick2, body.typing #quick2, body:not(.full) #typebar { display:none; }
+  body.full #top { display:none; } #top { grid-template-columns:repeat(3,1fr); height:42px; } #buttons { grid-template-columns:repeat(5,1fr); height:54px; }
+  #top button, #buttons button { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:15px; line-height:1.1; white-space:nowrap; min-width:0; touch-action:none; }
+  #top small, #buttons small { font-size:10.5px; font-weight:400; color:var(--dim); } #top button.on { color:#fff; border-color:var(--accent); background:var(--on); } #top button.on small { color:inherit; opacity:.75; }
+  .more::after { content:""; position:absolute; right:6px; top:6px; border:4px solid transparent; border-top-color:var(--dim); border-right-color:var(--dim); }        /* more behind it */
+  .held { border-color:var(--accent) !important; background:var(--press); }
+  #more { position:absolute; z-index:3; left:0; right:0; bottom:0; padding:8px; display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:62px; gap:7px; border:1px solid var(--accent); border-radius:16px; background:var(--veil); touch-action:none; }
+  #more[hidden] { display:none; } #more.down { bottom:auto; top:0; grid-template-columns:repeat(5,1fr); } #main { position:relative; }
+  #more button { font-size:15px; line-height:1.15; padding:0 4px; } #more button.on { border-color:var(--accent); background:var(--on); color:#fff; } #more button.hit { background:var(--accent); border-color:var(--accent); color:var(--bg); }
+  #more button.warn { color:#ff8a73; } #more button.warn.hit { background:#e5533b; border-color:#e5533b; color:#fff; }
+  /* no line of its own for "PC ready": there is only something to say when it isn't */
+  body:not(.full) #status { position:absolute; z-index:2; left:50%; transform:translateX(-50%); bottom:84px; height:34px; padding:0 14px; border-radius:12px; background:var(--veil); white-space:nowrap; max-width:94%; overflow:hidden; }
+  body:not(.full) #modes, body:not(.full):not(.offline):not(:has(#note:not(:empty))) #status, body:not(.full):not(.offline) :is(#dot, #stxt) { display:none; } body:not(.full) #note { margin:0; } body.offline:not(.full) #hint { display:none; }
+  html[data-theme=terminal] #more { border-radius:3px; } html[data-theme=terminal] :is(#top, #buttons, #more) button { font-size:13px; } html[data-theme=terminal] :is(#top, #buttons) small { font-size:9.5px; }
+  body.want #field { border-color:var(--accent); animation:invite 1.6s ease-in-out 4; }
   /* Full screen: quick keys on top, trackpad, type bar at the bottom. */
   body.full #buttons { display:none; }
   /* While typing, the type bar and quick keys move to the top, so the remote's keyboard never covers
@@ -100,7 +112,7 @@
   body.full.typing #typebar { order:-1; }
   /* One-tap typing: with the PC helper running, the type bar only shows while a text field on the
      PC has the focus (or while typing), and glows to invite the one tap the keyboard needs. */
-  body.full.helper:not(.pctext):not(.typing) #typebar { display:none; }
+  body.full.helper:not(.pctext):not(.typing):not(.want) #typebar { display:none; }
   body.pctext #field { border-color:var(--accent); animation:invite 1.6s ease-in-out 4; }
   body.pctext.typing #field { animation:none; }
   body.pctext #typeBtn { border-color:var(--accent); color:#fff; animation:invite 1.6s ease-in-out 4; }
@@ -126,7 +138,7 @@
   #side .hit { background:var(--accent); border-color:var(--accent); color:var(--bg); } #side .sug { font-size:21px; background:var(--on); border-color:var(--accent); }
   #side .txt { justify-content:flex-end; font-size:22px; white-space:pre; padding:0 12px; } #side .txt.empty { justify-content:flex-start; color:var(--dim); font-size:16px; }
   #side .txt.off { color:#ff8a73; border-color:#e5533b; }
-  html[data-theme=terminal] #side div { border-radius:2px; }
+  html[data-theme=terminal] #side div { border-radius:2px; } #side.slim div { font-size:23px; } #side.slim .s { font-size:14px; } #side.slim .sug { font-size:19px; }
   body.sideways #field { pointer-events:none; }                                         /* its taps open the sideways keyboard instead */
   @keyframes invite { 0%,100% { box-shadow:0 0 0 0 rgba(var(--rgb),0); } 50% { box-shadow:0 0 0 4px rgba(var(--rgb),.28); } }
   #typebar { animation:slidein .18s ease-out; }
@@ -137,6 +149,11 @@
 <div id="app">
   <div id="status"><span id="dot" class="wait"></span><span id="stxt">Connecting…</span><span id="note"></span>
     <span id="modes"><button tabindex="-1" data-m="pointer">Pointer</button><button tabindex="-1" data-m="swipe">Swipe</button><button tabindex="-1" data-m="circle">Circle</button><button tabindex="-1" id="speedBtn">Speed 3</button><button tabindex="-1" id="gear" title="Settings" aria-label="Settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></span></div>
+  <div id="top" class="row">
+    <button tabindex="-1" class="more" data-m="pointer"><span>Pointer</span><small id="speedNow">Speed 3</small></button>
+    <button tabindex="-1" data-m="swipe"><span>Swipe</span><small>Arrow keys</small></button>
+    <button tabindex="-1" data-m="circle"><span>Circle</span><small>Scroll</small></button>
+  </div>
   <div id="typebar">
     <textarea id="field" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       placeholder="Tap to type…"></textarea>
@@ -164,12 +181,14 @@
   <div id="main">
     <div id="pad"><canvas id="fx"></canvas><div id="cue"></div><button id="locks" tabindex="-1" hidden></button><div id="sel" hidden></div><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
     <div id="strip" title="Scroll"></div>
+    <div id="more" hidden></div>
   </div>
   <div id="buttons" class="row">
-    <button tabindex="-1" data-a="RCLICK">Right</button>
-    <button tabindex="-1" data-a="ESC">Esc</button>
-    <button tabindex="-1" data-a="START">Start</button>
-    <button tabindex="-1" id="typeBtn">Type / full screen</button>
+    <button tabindex="-1" class="more" data-g="KEYS"><span>Esc</span><small>Keys</small></button>
+    <button tabindex="-1" class="more" data-g="EDIT"><span>Copy</span><small>Edit</small></button>
+    <button tabindex="-1" class="more" data-g="WEB"><span>Back</span><small>Browser</small></button>
+    <button tabindex="-1" class="more" data-g="WINDOWS"><span id="startName">Start</span><small>Windows</small></button>
+    <button tabindex="-1" class="more" data-g="TYPE" id="typeBtn"><span>Type</span><small>More</small></button>
   </div>
 </div>
 <div id="side" hidden></div>
@@ -200,7 +219,7 @@
   // Link health. Not connected (page <-> integration, or the PC over Bluetooth) turns the pad red
   // with what is wrong. A heartbeat catches a link that died while the remote slept: no answer
   // within 3.5 s and the page reconnects at once instead of dropping taps into a dead socket.
-  let offT = null, lastPong = 0, pendingKb = 0;
+  let offT = null, lastPong = 0, pendingKb = 0, pendingFor = "type";
   function setOffline(on) { document.body.classList.toggle("offline", on); ACC = on ? "229,83,59" : themeRgb(); try { kick(); side.show(); } catch (_) {} }
   function link(ok, now) {
     clearTimeout(offT);
@@ -214,7 +233,7 @@
       err ? "PC not reachable – is Bluetooth connected?" : s;
     dot.className = ok ? "ok" : err ? "err" : "wait";
     link(ok, err);
-    if (ok && pendingKb) { if (performance.now() - pendingKb < 15000) send({ t: "open_kb" }); pendingKb = 0; }
+    if (ok && pendingKb) { if (performance.now() - pendingKb < 15000) send({ t: "open_kb", for: pendingFor }); pendingKb = 0; }
   }
   function connect() {
     const sock = new WebSocket("ws://" + location.host + "/ws?p=" + (FULL ? "type" : "panel"));
@@ -228,12 +247,14 @@
       else if (m.t === "sug") suggested(m);
       else if (m.t === "layout") { layout = m.v; syms = m.sym || ""; caps = m.caps || ""; side.build(); $("layoutBtn").textContent = m.v.toUpperCase(); if (!settings.hidden) showSettings(); }
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + (layouts[layout] || layout);
-      else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; if (!settings.hidden) showSettings(); }
+      else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = $("speedNow").textContent = "Speed " + m.v; if (!settings.hidden) showSettings(); }
       else if (m.t === "options") setOptions(m);
+      else if (m.t === "want") wanted(m.v);
+      else if (m.t === "btn") button(m.n);
       else if (m.t === "link") { wifi = m.on; fine = !!m.fine; if (stxt.textContent.startsWith("PC ready")) stxt.textContent = wifi ? "PC ready \u2022 Wi-Fi" : "PC ready"; if (!settings.hidden) showSettings(); }
       else if (m.t === "blocked") { const c = m.why === "click"; cue(c ? "This click needs Wi-Fi and the new PC helper" : "Not possible here over Wi-Fi", "bad", 2000); if (!c) { note.textContent = "Windows blocks this over Wi-Fi"; side.show(); } }
       else if (m.t === "nosearch") cue("Search stopped", "bad", 2000);
-      else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
+      else if (m.t === "dragfail") { if (mb && mb.sticky) mb = null; pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
       else if (m.t === "caret") pcFocus(m);
@@ -338,11 +359,11 @@
   try { const m = localStorage.getItem("tp_mode"); if (MODES.includes(m)) mode = m; } catch (_) {}
   function setMode(m) {
     mode = m; try { localStorage.setItem("tp_mode", m); } catch (_) {}
-    document.querySelectorAll("#modes button[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+    document.querySelectorAll("button[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
     hint(); pad.dataset.mode = m;
   }
   function hint() { $("hint").textContent = HINTS[mode !== "pointer" ? mode : !holding ? "tap" : dragOK ? "drag" : mode]; }
-  document.querySelectorAll("#modes button[data-m]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); setMode(b.dataset.m); }));
+  document.querySelectorAll("button[data-m]:not(.more)").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); setMode(b.dataset.m); }));
 
   // --- visuals: a soft glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring
   const fx = { trail: [], ripples: [], arrows: [], finger: null, ring: 0, ringFlash: 0, running: false, drop: null };
@@ -533,7 +554,7 @@
     pad.classList.add("drag"); if (mb.right) pad.classList.add("right"); cue("Dragging", mb.right ? "right" : "go"); return false;
   }
   // a held button repeats; when that stops without a release, it was let go
-  setInterval(() => { if (mb && performance.now() - mb.last > 900) chUp(); }, 200);
+  setInterval(() => { if (mb && performance.now() - mb.last > (mb.sticky ? 20000 : 900)) chUp(); }, 200);          // one started with a press of a button: when nothing has moved for long
 
   // --- the gesture engine
   let g = null, dropT = null, dropNow = null, lastTapAt = 0, tapTimer = null;
@@ -606,6 +627,7 @@
     // remote has been seen reporting bogus positions (e.g. back where the touch started).
     const backToStart = Math.hypot(g.x - g.x0, g.y - g.y0) < 12 && Math.hypot(dx, dy) > 30 && g.travel > 40;
     if (Math.hypot(dx, dy) > 90 || backToStart) return;
+    if (mb && mb.sticky) mb.last = now;
     if (chDrag(dx, dy)) { g.pressed = true; return; }
     g.travel += Math.abs(dx) + Math.abs(dy); g.far = Math.max(g.far, Math.hypot(g.x - g.x0, g.y - g.y0));
     if (told === 1 && g.far >= HOLD_PX) tell(0);
@@ -671,6 +693,7 @@
       tally.missed++; tally.last = Math.round(dur) + " ms, " + Math.round(g.far) + " px";
     }
     clearTimeout(tallyT); tallyT = setTimeout(logHolds, 10000);
+    if (mb && mb.sticky && dur < TAP_MS && g.far < TAP_PX) chUp();                 // a tap drops it
     if (g.drag) {
       // A short pause before letting go, so a long drag can be done in several strokes. A tap drops at once.
       const at = { x: g.x, y: g.y }, right = g.right;
@@ -700,15 +723,95 @@
   // Buttons act on pointerdown and cancel it, so they never take the focus from the text box.
   function press(b, fn) { b.addEventListener("pointerdown", (e) => { e.preventDefault(); fn(); }); }
   document.querySelectorAll("button[data-a]").forEach((b) => press(b, () => act(b.dataset.a)));
-  // Type while the link is down: remember the tap and open the keyboard once it is back (15 s).
-  press($("typeBtn"), () => {
+  // To the full screen: for typing with the remote's own keyboard or a bigger sideways one, for the settings, or to stay there.
+  // While the link is down, the tap is remembered and the page opens once it is back (15 s).
+  function goFull(what) {
     // the link answers every second: silent for 1.5 s means it died (e.g. the remote just woke)
-    const fresh = ws && ws.readyState === 1 && performance.now() - lastPong < 1500;
-    if (fresh) { send({ t: "open_kb" }); return; }
-    pendingKb = performance.now();
+    const alive = ws && ws.readyState === 1 && performance.now() - lastPong < 1500;
+    if (alive) { send({ t: "open_kb", for: what }); return; }
+    pendingKb = performance.now(); pendingFor = what;
     if (ws && ws.readyState === 1 && performance.now() - lastPong >= 1500) reconnectNow();
-    stxt.textContent = "Reconnecting… the keyboard opens when the link is back";
-  });
+    stxt.textContent = "Reconnecting\u2026 it opens when the link is back";
+  }
+  // Opened from the panel for one thing: when that is done, the full screen closes itself, back to the page it came from.
+  let guest = null;
+  function wanted(what) {
+    if (!FULL) return; guest = what; plog("full screen opened from a page: " + what);
+    if (what === "settings") { slot = null; kbPage = sure = false; settings.hidden = false; showSettings(); }
+    else if (what === "type") { if (side.wanted()) side.open("the panel"); else document.body.classList.add("want"); }
+  }
+  function leave(why) {
+    if (!guest || guest === "full") return; plog("full screen closes itself: " + why); guest = null; document.body.classList.remove("want");
+    setTimeout(() => window.close(), 60); setTimeout(() => plog("still open: the remote didn't close the page"), 1500);
+  }
+  // Commands from the remote's own buttons and pages (the PC Buttons entity).
+  function button(n) {
+    glideOff(); menuHide("nothing, a button"); more.hide("a button");
+    if (n === "KEYBOARD") { if (side.isOpen()) side.close("a button"); else if (side.wanted()) side.open("a button"); else if (!FULL) goFull("type"); else document.body.classList.add("want"); }
+    else if (n === "NEXT_MODE") { setMode(MODES[(MODES.indexOf(mode) + 1) % 3]); cue(mode[0].toUpperCase() + mode.slice(1), "", 900); }
+    else if (mb && mb.sticky) chUp();                            // any click or the same button again drops it
+    else if (n === "DRAG") {
+      if (side.isOpen()) side.close("a button"); if (mode !== "pointer") setMode("pointer");
+      if (!dragOK) { cue("Dragging needs the PC helper", "bad", 1500); return; } if (g && g.drag || dropT !== null) return;
+      const now = performance.now(); mb = { right: false, last: now, dx: 0, dy: 0, drag: true, sticky: true }; tally.chdrag++; flush(); act0(); menu.dx = menu.dy = 0;
+      send({ t: "drag", on: true, right: false }); pad.classList.add("drag"); cue("Dragging \u2022 tap or CH to drop", "go"); keepAwake();
+    }
+    else if (n === "LCLICK" || n === "RCLICK") { if (side.dismiss("a button")) pop.skip = true; act(n); cue(n === "LCLICK" ? "Click" : "Right-click", "", 500); }
+  }
+  // ---------------------------------------------------------------- the panel's buttons
+  // Each does one thing with a tap and has related ones behind it. Hold it, or press and slide: they appear above it. Slide on to
+  // one and let go, all in one go; or let go at once and tap one. Tapping the same thing again (Next tab, Undo) keeps them open.
+  const more = (() => {
+    const box = $("more"), HOLD = 320, SLIDE = 26; let from = null, byTouch = false, timer = null, hit = null, list = [];
+    const A = (name, id, o) => ({ name, run: () => { act(id); }, ...o }), again = { again: true };
+    function items(g) {
+      const mac = opts && opts.system === "mac";
+      if (g === "SPEED") return [1, 2, 3, 4, 5].map((v) => ({ name: String(v), on: v === speed, run: () => { setMode("pointer"); send({ t: "speed", v }); } }));
+      if (g === "KEYS") return [A("Tab", "TAB", again), A("Enter", "ENTER"), A("Space", "SPACE"), A("Delete", "DELETE", again), A("Home", "HOME"), A("End", "END"), A("Right-click", "RCLICK"), A("Middle click", "MCLICK")];
+      if (g === "EDIT") return [A("Cut", "CUT"), A("Paste", "PASTE"), A("Undo", "UNDO", again), A("Redo", "REDO", again), A("Select all", "SELECTALL"), A("Find", "FIND"), A("Save", "SAVE"), ...(mac ? [] : [A("History", "HISTORY")])];
+      if (g === "WEB") return [A("Forward", "FWDNAV", again), A("Reload", "REFRESH"), A("New tab", "NEWTAB"), A("Next tab", "NEXTTAB", again), A("Zoom \u2212", "ZOOMOUT", again), A("Zoom +", "ZOOMIN", again), A("Reopen tab", "REOPENTAB"), A("Close tab", "CLOSETAB", { warn: true })];
+      if (g === "WINDOWS") return mac ? [A("Switch app", "ALTTAB"), A("Mission Control", "TASKVIEW"), A("Desktop", "DESKTOP"), A("Close app", "CLOSEAPP", { warn: true })]
+        : [A("Switch app", "ALTTAB"), A("Task view", "TASKVIEW"), A("Desktop", "DESKTOP"), A("Close app", "CLOSEAPP", { warn: true }), A("Left half", "SNAPL", again), A("Right half", "SNAPR", again), A("Bigger", "SNAPUP", again), A("Smaller", "SNAPDOWN", again),
+          A("Full screen F11", "FULLSCREEN"), A("Other monitor", "MONITOR", again), A("Task Manager", "TASKMGR"), A("Screenshot", "SNIP")];
+      const s = side.wanted(), pops = opts && opts.kbpop === "on";
+      return [...(s ? [{ name: "Bigger keyboard", run: () => goFull("type") }, { name: "Pop-up " + (pops ? "on" : "off"), on: pops, run: () => set("kbpop", pops ? "off" : "on") }] : []),
+        { name: "Full screen", run: () => goFull("full") }, { name: "Settings", run: () => goFull("settings") }];
+    }
+    const TAP = { KEYS: () => act("ESC"), EDIT: () => act("COPY"), WEB: () => act("BACKNAV"), WINDOWS: () => act("START"), TYPE: () => { if (side.wanted()) side.open("the button"); else goFull("type"); }, SPEED: () => setMode("pointer") };
+    function show(g, b) {
+      hide(); from = { g, b }; menuHide("nothing, touched elsewhere"); list = items(g); box.className = g === "SPEED" ? "down" : "";
+      box.replaceChildren(...list.map((it) => { const e = document.createElement("button"); e.tabIndex = -1; e.textContent = it.name; e.className = (it.warn ? "warn " : "") + (it.on ? "on" : ""); e.addEventListener("click", () => { if (!byTouch) return; run(it, "tapped"); }); return e; }));
+      box.hidden = false; b.classList.add("held"); byTouch = false; keepAwake(); later();
+    }
+    function later() { clearTimeout(timer); timer = setTimeout(hide, 8000, "nothing, ran out"); }
+    function hide(why) { clearTimeout(timer); if (box.hidden) return; box.hidden = true; mark(null); from.b.classList.remove("held"); if (why) plog("menu " + from.g + ": " + why); from = null; }
+    function mark(e) { if (hit === e) return; if (hit) hit.classList.remove("hit"); hit = e; if (e) e.classList.add("hit"); }
+    function run(it, how) { const g = from.g; plog("menu " + g + ": " + it.name + ", " + how); if (it.again && how === "tapped") later(); else hide(); it.run(); if (g !== "TYPE" && g !== "SPEED") cue(it.name, "", 600); }
+    function attach(b, g) {
+      let id = null, x0 = 0, y0 = 0, t = null, open = false;
+      b.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); if (id !== null) return; const mine = from && from.b === b; hide(mine ? "nothing, closed" : ""); if (mine) return;
+        id = e.pointerId; x0 = e.clientX; y0 = e.clientY; open = false; try { b.setPointerCapture(id); } catch (_) {}
+        b.classList.add("held"); t = setTimeout(() => { open = true; show(g, b); }, HOLD);
+      });
+      b.addEventListener("pointermove", (e) => {
+        if (e.pointerId !== id) return; const far = Math.hypot(e.clientX - x0, e.clientY - y0);
+        if (!open && far > SLIDE) { clearTimeout(t); open = true; show(g, b); }
+        if (open) { const o = document.elementFromPoint(e.clientX, e.clientY); mark(o && o.parentNode === box ? o : null); }
+      });
+      const up = (e) => {
+        if (e.pointerId !== id) return; id = null; clearTimeout(t); if (!open) { b.classList.remove("held"); if (e.type === "pointerup") TAP[g](); return; }
+        if (!from) return; const i = hit ? [...box.children].indexOf(hit) : -1, o = document.elementFromPoint(e.clientX, e.clientY);
+        if (e.type === "pointerup" && i >= 0) run(list[i], "slid to"); else if (o && b.contains(o)) setTimeout(() => { byTouch = true; }, 0); else hide("nothing, let go beside it");
+      };
+      b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
+    }
+    // a touch beside it only closes it, and doesn't click anything on the PC
+    addEventListener("pointerdown", (e) => { if (!from || !byTouch || box.contains(e.target) || (e.target.closest && e.target.closest("button.more"))) return; e.preventDefault(); e.stopPropagation(); hide("nothing, touched beside it"); }, true);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) hide(); });
+    if (!FULL) { document.querySelectorAll("#buttons button").forEach((b) => attach(b, b.dataset.g)); attach(document.querySelector("#top button[data-m=pointer]"), "SPEED"); }
+    return { hide, isOpen: () => !!from };
+  })();
 
   // ---------------------------------------------------------------- typing (full screen)
   let prev = "";
@@ -722,7 +825,7 @@
   const BROWSER = /^(chrome|chromium|msedge|firefox|brave|opera|vivaldi|librewolf|waterfox|zen)$/i;
   const menu = { dx: 0, dy: 0, t: 0, timer: null, front: "" };
   function menuShow() {
-    const far = Math.hypot(menu.dx, menu.dy); if (!FULL || !opts || opts.menu !== "on" || far < 25 || !settings.hidden || side.isOpen()) return;
+    const far = Math.hypot(menu.dx, menu.dy); if (!opts || opts.menu !== "on" || far < 25 || !settings.hidden || side.isOpen()) return;
     const all = { COPY: "Copy", CUT: "Cut", PASTE: "Paste" }; if (dragOK && BROWSER.test(menu.front)) all.SEARCH = "Search"; if (opts.system !== "mac") all.HISTORY = "History";
     $("sel").replaceChildren(...Object.entries(all).map(([id, text]) => {
       const b = document.createElement("button"); b.tabIndex = -1; b.textContent = text;
@@ -882,11 +985,11 @@
   // Drawn by the page, for a remote turned on its side: wider keys than the remote's own keyboard can have, and it knows where
   // the finger landed. What it types goes through the same text box, so layouts and suggestions work as ever.
   const side = (() => {
-    const box = $("side"), W = 800, H = 480, BAR = 56, GAP = 5;
+    const box = $("side"), H = 480, BAR = 56, GAP = 5;
     const ROWS = { de: ["qwertzuiop\u00fc", "asdfghjkl\u00f6\u00e4", "yxcvbnm\u00df"], ch: ["qwertzuiop\u00fc", "asdfghjkl\u00f6\u00e4", "yxcvbnm\u00e9\u00e0\u00e8"], fr: ["azertyuiop", "qsdfghjklm", "wxcvbn\u00e9\u00e8\u00e0\u00e7\u00f9"],
       es: ["qwertyuiop", "asdfghjkl\u00f1", "zxcvbnm"], it: ["qwertyuiop\u00e8", "asdfghjkl\u00f2\u00e0", "zxcvbnm\u00f9\u00ec"], se: ["qwertyuiop\u00e5", "asdfghjkl\u00f6\u00e4", "zxcvbnm"],
       no: ["qwertyuiop\u00e5", "asdfghjkl\u00f8\u00e6", "zxcvbnm"], dk: ["qwertyuiop\u00e5", "asdfghjkl\u00e6\u00f8", "zxcvbnm"] };
-    let keys = [], layer = "abc", shift = 0, mod = null, aims = [], cur = null, rep = null, last = null, hideTxt = false, shiftAt = 0, leaving = false;
+    let W = 800, keys = [], layer = "abc", shift = 0, mod = null, aims = [], cur = null, rep = null, last = null, hideTxt = false, shiftAt = 0, leaving = false;
     const none = () => ({ keys: 0, caught: 0, back: 0, between: 0, busy: 0, at: 0 }); let tally3 = none();
     const icon = (k) => document.querySelector("#typebar button[data-k=" + k + "] svg").cloneNode(true);
     // a key: [label, width, what it does, class]
@@ -914,7 +1017,8 @@
     function build() {
       if (shift === 2 && !locks.has("SHIFT")) shift = 0;             // let go on the pad
       if (box.hidden) return;
-      const T = innerHeight, S = innerWidth, zoom = Math.min(T / W, S / H); flipped = opts && opts.kbflip === "yes";
+      const T = innerHeight, S = innerWidth; W = FULL ? 800 : Math.max(560, Math.min(800, Math.round(T * H / S))); box.classList.toggle("slim", W < 700);   // in the panel: as long as there is room
+      const zoom = Math.min(T / W, S / H); flipped = opts && opts.kbflip === "yes";
       box.style.width = W + "px"; box.style.height = H + "px";
       box.style.transform = flipped ? `translate(${(S - H * zoom) / 2}px, ${T - (T - W * zoom) / 2}px) rotate(-90deg) scale(${zoom})` : `translate(${S - (S - H * zoom) / 2}px, ${(T - W * zoom) / 2}px) rotate(90deg) scale(${zoom})`;
       box.replaceChildren(); keys = []; cur = null;
@@ -1035,10 +1139,10 @@
       fresh = byItself === true; first = slid = null; box.style.opacity = "";
       if (document.activeElement === field) field.blur(); resetField(); layer = "abc"; shift = locks.has("SHIFT") ? 2 : 0; mod = null; box.hidden = false; build(); plog("sideways keyboard open via " + via);
     }
-    function close(via) { leaving = pop.open = fresh = false; if (first) clearTimeout(first.timer); first = slid = null; box.style.opacity = ""; if (box.hidden) return; up2(); last = null; box.hidden = true; log(); logSuggestions(); resetField(); plog("sideways keyboard closed: " + via); }
+    function close(via) { leaving = pop.open = fresh = false; if (first) clearTimeout(first.timer); first = slid = null; box.style.opacity = ""; if (box.hidden) return; up2(); last = null; box.hidden = true; log(); logSuggestions(); resetField(); plog("sideways keyboard closed: " + via); if (guest === "type") leave("the keyboard is closed"); }
     // the d-pad turns with the remote
     const TURN = { UP: "LEFT", LEFT: "DOWN", DOWN: "RIGHT", RIGHT: "UP" }, BACKTURN = { LEFT: "UP", DOWN: "LEFT", RIGHT: "DOWN", UP: "RIGHT" };
-    return { build, show, open, close, dismiss: (why) => { if (!fresh) return false; close(why); return true; }, isOpen: () => !box.hidden, wanted: () => FULL && !!opts && opts.kb === "sideways", dpad: (n) => (box.hidden ? n : (flipped ? BACKTURN : TURN)[n] || n),
+    return { build, show, open, close, dismiss: (why) => { if (!fresh) return false; close(why); return true; }, isOpen: () => !box.hidden, wanted: () => !!opts && opts.kb === "sideways", dpad: (n) => (box.hidden ? n : (flipped ? BACKTURN : TURN)[n] || n),
       aimOf: (at, n) => (box.hidden ? undefined : Array.from({ length: n }, (_, i) => aims[at + i] || " ").join("")), secret: (on) => { hideTxt = on; show(); } };
   })();
   addEventListener("resize", side.build);
@@ -1053,7 +1157,7 @@
     holding = opts.hold !== "off"; HOLD_MS = HOLDS[opts.hold] || HOLDS.normal; hint(); WHEEL_PX = WHEELS[opts.scrollspeed]; if (document.documentElement.dataset.theme !== opts.theme) { document.documentElement.dataset.theme = opts.theme; if (!document.body.classList.contains("offline")) ACC = themeRgb(); if (mode === "circle") drawIdleRing(); }
     scrollDir = opts.scroll === "reversed" ? -1 : 1; glide.on = opts.glide === "on"; if (!glide.on) glideOff(); effects = opts.effects === "on"; chMode = opts.ch; document.body.classList.toggle("sideways", side.wanted()); if (!side.wanted()) { side.close("settings"); unlock(); } showLocks(); side.build();
     document.body.classList.toggle("stripleft", opts.strip === "left"); document.body.classList.toggle("nostrip", opts.strip === "off"); sizeCanvas();
-    const mac = opts.system === "mac"; document.querySelector("#buttons [data-a=START]").textContent = mac ? "Search" : "Start";
+    const mac = opts.system === "mac"; $("startName").textContent = mac ? "Search" : "Start";
     document.querySelectorAll("#quick button, #quick2 button").forEach((b, i) => { b.dataset.a = opts.quick[i]; b.textContent = keyOf(opts.quick[i]).short; });
     if (!started) { started = true; if (opts.start !== "last") setMode(opts.start); }
     if (!settings.hidden) showSettings();
@@ -1085,7 +1189,7 @@
       return;
     }
     settings.replaceChildren(
-      head("Settings", btn(sure ? "Sure?" : "Reset", sure, () => { if (sure) send({ t: "defaults" }); sure = !sure; showSettings(); }), btn("Done", false, () => { settings.hidden = true; })),
+      head("Settings", btn(sure ? "Sure?" : "Reset", sure, () => { if (sure) send({ t: "defaults" }); sure = !sure; showSettings(); }), btn("Done", false, () => { settings.hidden = true; if (guest === "settings") leave("the settings are done"); })),
       h("Look"), choice("Theme", "theme", { classic: "Classic", fire: "Fire", miami: "Miami", terminal: "Terminal" }), choice("Touch effects", "effects", { on: "On", off: "Off" }),
       h("Pointer"), stepper("Speed", speed, (v) => send({ t: "speed", v })), choice("Hold gestures", "hold", { off: "Off", short: "Short", normal: "Normal", long: "Long" }),
       choice("CH+ / CH\u2212", "ch", { clicks: "Left / Right", swapped: "Right / Left", scroll: "Scroll" }),
@@ -1112,7 +1216,7 @@
   for (const n of ["pointerup", "pointercancel"]) addEventListener(n, () => { pop.down = false; pop.up = performance.now(); }, true);
   function popUp(until) {
     clearTimeout(pop.t); const now = performance.now();
-    if (now > until || !side.wanted() || opts.kbpop !== "on" || side.isOpen() || !settings.hidden || !picker.hidden || !document.body.classList.contains("pctext")) return;
+    if (now > until || !side.wanted() || opts.kbpop !== "on" || side.isOpen() || more.isOpen() || !settings.hidden || !picker.hidden || !document.body.classList.contains("pctext")) return;
     if (pop.down || now - pop.up < 450) { pop.t = setTimeout(popUp, 100, until); return; }
     side.open("a click into a text field", true); pop.open = true; pop.clicked = -1e9;      // one click, one keyboard
   }
@@ -1124,14 +1228,13 @@
       document.body.classList.add("pctext");
       const nm = (m.name || "").trim();
       field.placeholder = nm ? "Tap to type into “" + (nm.length > 28 ? nm.slice(0, 27) + "…" : nm) + "”" : "Tap to type…";
-      $("typeBtn").textContent = "Type / full screen \u2022";
       if (performance.now() - pop.clicked < 2500) popUp(performance.now() + 3000);
     } else {
       // short pause: focus often passes through a list or a button for a moment (autocomplete etc.)
       hideT = setTimeout(() => {
         document.body.classList.remove("pctext");
-        field.placeholder = "Tap to type…"; $("typeBtn").textContent = "Type / full screen";
-        if (document.activeElement === field) field.blur();
+        field.placeholder = "Tap to type…";
+        if (document.activeElement === field) { field.blur(); leave("the PC has left the text field"); }
         if (pop.open) side.close("left the text field");                       // only if it came by itself
       }, 700);
     }
@@ -1173,9 +1276,9 @@
     if (e.repeat) return true;
     if (side.isOpen()) { side.close("HOME"); return true; }
     if (side.wanted()) { side.open("HOME"); return true; }
-    if (document.activeElement === field) { field.blur(); plog("HOME: keyboard closed"); return true; }
+    if (document.activeElement === field) { field.blur(); plog("HOME: keyboard closed"); leave("HOME"); return true; }
     // Only full screen passes HOME on, so this is the trackpad opened full screen: go to the typing page.
-    if (!FULL) { plog("HOME on the trackpad: opening the keyboard page"); send({ t: "open_kb" }); return true; }
+    if (!FULL) { plog("HOME on the trackpad: opening the keyboard page"); send({ t: "open_kb", for: "type" }); return true; }
     document.body.classList.add("typing");                  // the type bar may be hidden: show it first
     lastHome = performance.now();
     field.focus({ preventScroll: true });

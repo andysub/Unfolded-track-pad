@@ -43,7 +43,13 @@ The [README](../README.md) has the short version.
   With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
   field (*Settings > Keyboard > Open when I click into text*). If you close it, it stays closed until you click into a field again.
   Not wanted? Just slide: until you have typed something, that closes it and moves the pointer on.
-- **Copy menu** – after dragging with the left button in full screen, for example over text: Copy, Cut, Paste, Search and History
+- **The panel** – three modes at the top (hold *Pointer* for its speed) and five buttons at the foot. A tap does what the button says.
+  Hold it, or press and slide up, and related things appear above it: slide on to one and let go, or let go first and tap one. Things
+  one often does twice (Next tab, Undo, Zoom) keep the menu open. A touch beside it closes it and clicks nothing on the PC. *Close app*
+  and *Close tab* are only in there, so that a stray thumb can't do it.
+- **Which keyboard where** – the sideways keyboard is drawn by the page, so it also works in the panel. The remote's own keyboard only
+  comes up in full screen: *Type* goes there, and it closes itself when you press HOME or the PC leaves the text field.
+- **Copy menu** – after dragging with the left button, for example over text: Copy, Cut, Paste, Search and History
   (Windows + V, which Windows offers to switch on the first time). It presses shortcuts and never reads the clipboard. *Search*
   copies, opens a tab, pastes and presses Enter; it only shows with a browser in front, and stops if the new tab doesn't take the
   cursor. The menu can't tell a selection from a window that was moved. *Settings > Quick keys* switches it off.
@@ -115,7 +121,8 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   on firmware 2.15+ HOME opens it, otherwise one tap on the type bar does; with the helper it closes by
   itself when the PC leaves the text field.
 - Physical buttons only reach the page in the full-screen view; in the small panel the activity's own
-  button mapping applies.
+  button mapping applies. Commands of *PC Buttons* can be put there. `DRAG` takes hold of what is under the pointer;
+  slide, then tap or press again to drop it. (A page isn't told when a button is let go, so it can't be hold-to-drag as in full screen.)
 
 ## Troubleshooting
 
@@ -137,7 +144,7 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 
 - **The pad is red.** The page has lost its link to the integration (for example right after the remote
   woke up) or the PC isn't reachable over Bluetooth – the status line says which. It reconnects by itself;
-  a tap on *Type / full screen* while it's red opens the keyboard as soon as the link is back.
+  a tap on *Type* while it's red opens the keyboard as soon as the link is back.
 - **The pointer jumps back or moves erratically.** Restart the remote – a stuck touch state on the remote
   once reported bogus touch positions. The trackpad also ignores touch reports that jump further than a
   finger can move between two events.

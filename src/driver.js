@@ -323,6 +323,9 @@ const ACTIONS = {
   F1: "KEY_F1", F2: "KEY_F2", F3: "KEY_F3", F4: "KEY_F4", F5: "KEY_F5", F6: "KEY_F6", F7: "KEY_F7", F8: "KEY_F8", F9: "KEY_F9", F10: "KEY_F10", F11: "KEY_F11", F12: "KEY_F12",
   HOME: "KEY_HOME", END: "KEY_END", PGUP: "KEY_PAGE_UP", PGDN: "KEY_PAGE_DOWN", INSERT: "KEY_INSERT", PRTSC: "KEY_SYSRQ",
   CUT: "LCTRL+KEY_X", UNDO: "LCTRL+KEY_Z", SELECTALL: "LCTRL+KEY_A", FIND: "LCTRL+KEY_F", SAVE: "LCTRL+KEY_S",
+  REDO: "LCTRL+KEY_Y", REOPENTAB: "LCTRL+LSHIFT+KEY_T", CLOSEAPP: "LALT+KEY_F4",
+  SNAPL: "LGUI+KEY_LEFT_ARROW", SNAPR: "LGUI+KEY_RIGHT_ARROW", SNAPUP: "LGUI+KEY_UP_ARROW", SNAPDOWN: "LGUI+KEY_DOWN_ARROW",
+  MONITOR: "LGUI+LSHIFT+KEY_RIGHT_ARROW", TASKMGR: "LCTRL+LSHIFT+KEY_ESC", SNIP: "LGUI+LSHIFT+KEY_S",
   HISTORY: "LGUI+KEY_V",                                       // Windows' own list of what was copied
 };
 // Where a Mac uses something else.
@@ -331,6 +334,7 @@ const MAC = {
   COPY: "LGUI+KEY_C", PASTE: "LGUI+KEY_V", CUT: "LGUI+KEY_X", UNDO: "LGUI+KEY_Z", SELECTALL: "LGUI+KEY_A", FIND: "LGUI+KEY_F", SAVE: "LGUI+KEY_S",
   ZOOMIN: "LGUI+KEY_EQUAL", ZOOMOUT: "LGUI+KEY_MINUS",
   BACKNAV: "LGUI+KEY_LEFT_ARROW", FWDNAV: "LGUI+KEY_RIGHT_ARROW", REFRESH: "LGUI+KEY_R", CLOSETAB: "LGUI+KEY_W", NEWTAB: "LGUI+KEY_T",
+  REDO: "LGUI+LSHIFT+KEY_Z", REOPENTAB: "LGUI+LSHIFT+KEY_T", CLOSEAPP: "LGUI+KEY_Q",
 };
 const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version;
 // Ctrl, Alt, Win or Shift with one other key, from the sideways keyboard: k is a character or the name of an action that is a single key.
@@ -420,6 +424,7 @@ wss.on("connection", (ws, req) => {
   ws.send(JSON.stringify(layoutMsg())); spell.tell([ws]);
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed })); ws.send(JSON.stringify(optState()));
   ws.send(JSON.stringify(drag.state())); ws.send(JSON.stringify(linkMsg()));
+  if (ws.page === "type" && wantView) { if (Date.now() - wantView.at < 15000) ws.send(JSON.stringify({ t: "want", v: wantView.what })); wantView = null; }
   refreshStatus();
   ws.on("message", (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (_) { return; }
@@ -445,7 +450,7 @@ wss.on("connection", (ws, req) => {
       cfg.opt = options.read({ system: cfg.opt.system, link: cfg.opt.link }); cfg.speed = 3; saveCfg(); evlog("settings back to the defaults");
       toPages(optState()); toPages({ t: "speed", v: cfg.speed });
     }
-    else if (m.t === "open_kb") openKeyboard();
+    else if (m.t === "open_kb") openKeyboard(m.for);
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
     else if (m.t === "word") spell.answer(ws, m);
     else if (m.t === "ignored" || m.t === "undone") spell.learn(m.w, m.t === "undone");
@@ -488,7 +493,9 @@ async function openView(entity) {
     evlog("open", entity.split(".").pop(), "->", r.status);
   } catch (e) { evlog("open", entity.split(".").pop(), "failed:", e.message); }
 }
-const openKeyboard = () => openView(KB_ENTITY);
+// what: the one thing it is opened for ("type", "settings"), after which the page closes itself, or "full" to stay
+const VIEWS = ["type", "settings", "full"]; let wantView = null;
+const openKeyboard = (what) => { wantView = VIEWS.includes(what) ? { what, at: Date.now() } : null; return openView(KB_ENTITY); };
 
 // ---------------------------------------------------------------- PC focus reports (one-tap typing)
 // The optional helper on the PC posts the focused control whenever it changes. The pages show
@@ -625,6 +632,39 @@ function scrollEntities() {
       cmdHandler: scrollCmd,
     }),
   ];
+}
+
+// ---------------------------------------------------------------- PC Buttons: the same things for the remote's own buttons and pages
+// A normal page keeps the activity's own button mapping, so CH and HOME don't reach the trackpad there. These commands can be put on
+// them, or on icons and texts of a page. Clicks and the keyboard go through the open page, which knows about locked keys.
+const BUTTONS = { KEYBOARD: null, NEXT_MODE: null, DRAG: null, LEFT_CLICK: "LCLICK", RIGHT_CLICK: "RCLICK", MIDDLE_CLICK: "MCLICK", SWITCH_APP: "ALTTAB", TASK_VIEW: "TASKVIEW", DESKTOP: "DESKTOP", CLOSE_APP: "CLOSEAPP",
+  START_MENU: "START", BACK: "BACKNAV", FORWARD: "FWDNAV", NEW_TAB: "NEWTAB", NEXT_TAB: "NEXTTAB", CLOSE_TAB: "CLOSETAB", COPY: "COPY", PASTE: "PASTE", UNDO: "UNDO", ESCAPE: "ESC", SCROLL_UP: 3, SCROLL_DOWN: -3 };
+const openPage = () => [...clients].reverse().find((c) => (c.page === "panel" || c.page === "type") && Date.now() - (c.heard || 0) < 3000);
+const pressed = {};
+function pressButton(name, held) {
+  if (!own(BUTTONS, name)) return false;
+  // a button kept down: the remote sends the command again every 150 ms, which is only right for scrolling
+  const now = Date.now(), gap = now - (pressed[name] || 0); pressed[name] = now;
+  if (typeof BUTTONS[name] !== "number" && (held || ((name === "KEYBOARD" || name === "DRAG") && gap < 350))) return true;
+  const n = BUTTONS[name], ws = openPage(); health.used = Date.now(); evlog("button:", name + (ws ? "" : " (no page open)"));
+  if (typeof n === "number") { hid.wheel(n); return true; }
+  if (n === null || n === "LCLICK" || n === "RCLICK") {
+    if (ws) { try { ws.send(JSON.stringify({ t: "btn", n: n || name })); } catch (_) {} return true; }
+    if (name === "KEYBOARD") openKeyboard("type");
+    if (n === null) return true;
+  }
+  const c = (cfg.opt.system === "mac" && MAC[n]) || ACTIONS[n];
+  if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c)); else hid.cmd(c);
+  return true;
+}
+function buttonsEntity() {
+  return new uc.Remote("pc_buttons", { en: "PC Buttons" }, {
+    icon: "uc:button", features: [uc.RemoteFeatures.SendCmd], attributes: { [uc.RemoteAttributes.State]: uc.RemoteStates.On }, simpleCommands: Object.keys(BUTTONS),
+    cmdHandler: async (entity, cmd, params) => {
+      const l = cmd === "send_cmd" ? [params && params.command] : cmd === "send_cmd_sequence" && Array.isArray(params && params.sequence) ? params.sequence.slice(0, 20) : [];
+      return l.length && l.every((c) => pressButton(c, cmd === "send_cmd" && (params.press === true || params.repeat > 1))) ? uc.StatusCodes.Ok : uc.StatusCodes.BadRequest;
+    },
+  });
 }
 
 // ---------------------------------------------------------------- log and helper token
@@ -872,7 +912,7 @@ function lastScreen() {
 }
 function addEntities() {
   driver.addAvailableEntity(webviewEntity()); driver.addAvailableEntity(keyboardEntity());
-  for (const e of [...scrollEntities(), ...infoEntities()]) driver.addAvailableEntity(e);
+  for (const e of [buttonsEntity(), ...scrollEntities(), ...infoEntities()]) driver.addAvailableEntity(e);
 }
 async function setupHandler(msg) {
   try {

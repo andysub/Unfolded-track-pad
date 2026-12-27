@@ -23,6 +23,9 @@ try {
   $r = Do2 'c 1'; Check ($r -eq 'ok' -and $clicks -eq 1) "a click lands ($r, $clicks)"
   $null = Do2 'c 2'; Check ($rights -eq 1) 'a right-click lands'
   $null = Do2 'w -2'; Check ($wheel -eq -240) "the wheel turns ($wheel)"
+  $wheel = 0; $null = Do2 'f 30'; $null = Do2 'f 15'; Check ($wheel -eq 45) "and in small steps ($wheel)"
+  $script:mods = ''; $t.add_MouseDown({ $script:mods = "$([Windows.Forms.Control]::ModifierKeys)" }); $r = Do2 'c 1 1d 2a'; Check ($mods -eq 'Shift, Control') "a click with Ctrl and Shift held ($r, $mods)"
+  $null = Do2 'c 1'; Check ($mods -eq 'None') "which don't stay held ($mods)"
   $a = [Windows.Forms.Cursor]::Position; $null = Do2 'm 6 -4'; $b = [Windows.Forms.Cursor]::Position
   Check ($b.X -gt $a.X -and $b.Y -lt $a.Y) "the pointer moves ($($b.X - $a.X), $($b.Y - $a.Y))"
   $want = 'Gr' + [char]0xfc + 'ezi ' + [char]0x20ac + [char]0xc9 + [char]::ConvertFromUtf32(0x1f600)

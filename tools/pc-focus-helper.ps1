@@ -209,7 +209,7 @@ namespace PcTrackpad {
         var head = new StringBuilder(); while (!head.ToString().EndsWith("\r\n\r\n")) { if (head.Length > 2000) return; head.Append((char)Read(s, 1)[0]); }
         string h = head.ToString(); int at = h.IndexOf("X-Nonce: ", StringComparison.OrdinalIgnoreCase); if (!h.StartsWith("HTTP/1.1 101") || at < 0) return;      // an integration from before 1.15
         string sn = h.Substring(at + 9, 32); Lane mine = new Lane(key, cn, sn, "remote"), its = new Lane(key, cn, sn, "pc");
-        var f = mine.Seal("hello 1"); s.Write(f, 0, f.Length);
+        var f = mine.Seal("hello 2"); s.Write(f, 0, f.Length);
         while (true) {
           var l = Read(s, 2); int len = l[0] << 8 | l[1]; if (len > 8192) return;
           string m = its.Open(Read(s, len)); Connected = true;                                 // only the remote with this key gets this far
@@ -225,7 +225,12 @@ namespace PcTrackpad {
         var w = line.Split(' ');
         if (w[0] == "m") { mouse = true; q.Add(M(1, int.Parse(w[1]), int.Parse(w[2]), 0)); }
         else if (w[0] == "w") { mouse = true; q.Add(M(0x800, 0, 0, int.Parse(w[1]) * 120)); }
-        else if (w[0] == "c") { mouse = true; uint d = w[1] == "1" ? 2u : w[1] == "2" ? 8u : 0x20u; q.Add(M(d, 0, 0, 0)); q.Add(M(d << 1, 0, 0, 0)); }
+        else if (w[0] == "f") { mouse = true; q.Add(M(0x800, 0, 0, int.Parse(w[1]))); }
+        else if (w[0] == "c") {
+          mouse = true; uint d = w[1] == "1" ? 2u : w[1] == "2" ? 8u : 0x20u;
+          for (int i = 2; i < w.Length; i++) { keys = true; q.Add(K(Convert.ToInt32(w[i], 16), 8, false)); }
+          q.Add(M(d, 0, 0, 0)); q.Add(M(d << 1, 0, 0, 0)); for (int i = w.Length - 1; i > 1; i--) q.Add(K(Convert.ToInt32(w[i], 16), 8, true));
+        }
         else if (w[0] == "k") {
           keys = true; for (int i = 1; i < w.Length; i++) q.Add(K(Convert.ToInt32(w[i], 16), 8, false)); for (int i = w.Length - 1; i > 0; i--) q.Add(K(Convert.ToInt32(w[i], 16), 8, true));
         } else if (w[0] == "u") { keys = true; for (int i = 1; i < w.Length; i++) { int c = Convert.ToInt32(w[i], 16); q.Add(K(c, 4, false)); q.Add(K(c, 4, true)); } }

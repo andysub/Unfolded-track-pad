@@ -47,6 +47,7 @@
   #modes { margin-left:auto; display:flex; gap:3px; flex:none; white-space:nowrap; }
   #modes button { font-size:11px; padding:2px 7px; height:26px; border-radius:8px; color:var(--dim); }
   #modes button.on { color:#fff; border-color:var(--accent); background:var(--on); }
+  #locks { position:absolute; top:12px; right:12px; z-index:2; padding:9px 14px; border-radius:12px; border:0; background:var(--accent); color:var(--bg); font-size:16px; } #locks[hidden] { display:none; }
   #hint { position:absolute; inset:auto 0 12px 0; text-align:center; color:var(--hint, var(--dim)); font-size:12px; pointer-events:none; }
   .row { display:grid; gap:6px; flex:none; }
   button { background:var(--pad); color:var(--text); border:1px solid var(--line); border-radius:12px; font:inherit;
@@ -61,7 +62,7 @@
   #settings header { display:flex; align-items:center; height:48px; gap:10px; } #settings header b { font-size:19px; font-weight:600; flex:1; }
   #settings header button { height:38px; padding:0 14px; }
   #settings h2 { margin:10px 0 2px; font-size:12px; font-weight:600; color:var(--dim); letter-spacing:.04em; text-transform:uppercase; }
-  .set { display:flex; align-items:center; gap:8px; min-height:43px; border-bottom:1px solid var(--line); }
+  .set { display:flex; align-items:center; gap:8px; min-height:42px; border-bottom:1px solid var(--line); }
   .set > span { flex:1; font-size:15px; } .set button { height:36px; min-width:44px; padding:0 11px; font-size:14px; color:var(--dim); }
   .set button.on { color:#fff; border-color:var(--accent); background:var(--on); } .set button.go { color:var(--text); }
   .set .seg { display:flex; gap:4px; } .set output { width:20px; text-align:center; font-size:16px; }
@@ -158,7 +159,7 @@
     <button tabindex="-1" data-a="CLOSETAB">Close tab</button>
   </div>
   <div id="main">
-    <div id="pad"><canvas id="fx"></canvas><div id="cue"></div><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
+    <div id="pad"><canvas id="fx"></canvas><div id="cue"></div><button id="locks" tabindex="-1" hidden></button><div id="hint">Slide to move · tap to click · hold for right-click</div></div>
     <div id="strip" title="Scroll"></div>
   </div>
   <div id="buttons" class="row">
@@ -187,7 +188,7 @@
   // Pointer speed 1–5, chosen on the page and kept by the integration.
   const SPEEDS = [0, 0.6, 0.8, 1, 1.35, 1.8];
   let speed = 3, dragOK = false, rightOK = false;
-  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", layouts = {}, sugOn = false, learned = 0, syms = "", caps = "", wifi = false, ACC = "";
+  let ws = null, accX = 0, accY = 0, accS = 0, layout = "uk", layouts = {}, sugOn = false, learned = 0, syms = "", caps = "", wifi = false, fine = false, ACC = "";
   const themeRgb = () => getComputedStyle(document.documentElement).getPropertyValue("--rgb").trim();
   ACC = themeRgb();
   const $ = (id) => document.getElementById(id);
@@ -226,8 +227,8 @@
       else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + (layouts[layout] || layout);
       else if (m.t === "speed") { speed = m.v; $("speedBtn").textContent = "Speed " + m.v; if (!settings.hidden) showSettings(); }
       else if (m.t === "options") setOptions(m);
-      else if (m.t === "link") { wifi = m.on; if (stxt.textContent.startsWith("PC ready")) stxt.textContent = wifi ? "PC ready \u2022 Wi-Fi" : "PC ready"; if (!settings.hidden) showSettings(); }
-      else if (m.t === "blocked") { cue("Not possible here over Wi-Fi", "bad", 2000); note.textContent = "Windows blocks this over Wi-Fi"; side.show(); }
+      else if (m.t === "link") { wifi = m.on; fine = !!m.fine; if (stxt.textContent.startsWith("PC ready")) stxt.textContent = wifi ? "PC ready \u2022 Wi-Fi" : "PC ready"; if (!settings.hidden) showSettings(); }
+      else if (m.t === "blocked") { const c = m.why === "click"; cue(c ? "This click needs Wi-Fi and the new PC helper" : "Not possible here over Wi-Fi", "bad", 2000); if (!c) { note.textContent = "Windows blocks this over Wi-Fi"; side.show(); } }
       else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
@@ -262,13 +263,32 @@
     flushing = false;
     const dx = Math.trunc(accX), dy = Math.trunc(accY);
     if (dx || dy) { send({ t: "m", dx, dy }); accX -= dx; accY -= dy; }
+    if (fine) { const f = Math.trunc(accS * 120 / WHEEL_PX); if (f) { send({ t: "s", f }); accS -= f * WHEEL_PX / 120; } return; }   // over Wi-Fi: smooth
     const n = Math.trunc(accS / WHEEL_PX);
     if (n) { send({ t: "s", n }); accS -= n * WHEEL_PX; }
   }
+  // Scrolling with a finger, and the glide after it (off unless chosen): it starts at the speed of the last moments, slows down,
+  // and ends at once with the next touch or key, so that a Ctrl doesn't turn it into a zoom.
+  const glide = { on: false, trace: [], v: 0, t: 0, raf: 0, stopped: -1e9 };
+  function scrollPx(d) { accS += d; glide.trace.push([performance.now(), d]); if (glide.trace.length > 40) glide.trace.shift(); moved(); }
+  function glideOff() { if (glide.raf) { cancelAnimationFrame(glide.raf); glide.raf = 0; accS = 0; glide.stopped = performance.now(); } glide.trace = []; }
+  function glideOn() {
+    const now = performance.now(), last = glide.trace.filter((p) => now - p[0] < 100); glide.trace = [];
+    if (!glide.on || last.length < 3) return;
+    glide.v = last.reduce((n, p) => n + p[1], 0) / Math.max(16, now - last[0][0]); glide.v = Math.max(-3, Math.min(3, glide.v));   // px per ms
+    if (Math.abs(glide.v) < 0.25) return;
+    glide.t = now; const end = fine ? 0.02 : 0.12;                  // whole notches one by one at the end would look like stumbling
+    glide.raf = requestAnimationFrame(function step() {
+      const t = performance.now(), dt = Math.min(50, t - glide.t); glide.t = t;
+      if (document.hidden || document.body.classList.contains("offline") || Math.abs(glide.v) < end) { glide.raf = 0; if (!fine) accS = 0; return; }
+      accS += glide.v * dt; glide.v *= Math.exp(-dt / 330); flush(); glide.raf = requestAnimationFrame(step);
+    });
+  }
+  addEventListener("pointerdown", glideOff, true); addEventListener("keydown", (e) => { if (!shiftHeld || e.key !== shiftHeld.key) glideOff(); }, true);
 
   // preventDefault on pointerdown keeps the focus in the text box, so the keyboard stays open
   // while the trackpad is used.
-  function track(el, onMove, onTap, onHold) {
+  function track(el, onMove, onTap, onHold, onEnd) {
     let id = null, lx = 0, ly = 0, t0 = 0, travel = 0, holdTimer = null, held = false;
     el.addEventListener("pointerdown", (e) => {
       if (id !== null) return;
@@ -287,6 +307,7 @@
       if (e.pointerId !== id) return;
       clearTimeout(holdTimer);
       if (!held && onTap && performance.now() - t0 < TAP_MS && travel < TAP_PX) onTap();
+      if (onEnd && e.type === "pointerup") onEnd();
       id = null; el.classList.remove("active", "hold");
     };
     el.addEventListener("pointerup", end);
@@ -558,6 +579,7 @@
     // travel = distance covered, far = furthest from where it landed, mx/my = pointer movement of this touch
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0, travel: 0, far: 0, mx: 0, my: 0,
       trace: [{ t: t0, x: e.clientX, y: e.clientY }], held: false,
+      stopper: t0 - glide.stopped < 60,                          // this touch ended a glide: it isn't a click as well
       dir: null, turned: 0, swipe: null, lastMove: t0, armed: false, drag: again, right: again && !!(fx.drop && fx.drop.right) };
     if (again) { g.held = true; pad.classList.add("drag"); fx.drop = null; cue("Dragging", g.right ? "right" : "go"); }
     pad.classList.add("active");
@@ -585,7 +607,7 @@
         if (shiftHeld.ax + shiftHeld.ay > 14) shiftHeld.axis = shiftHeld.ax > shiftHeld.ay * 1.3 ? "zoom" : "scroll";
         return;
       }
-      if (shiftHeld.axis === "scroll") { accS -= dy * scrollDir; moved(); return; }
+      if (shiftHeld.axis === "scroll") { scrollPx(-dy * scrollDir); return; }
       shiftHeld.zx += dx;                                       // right = zoom in, left = zoom out
       while (Math.abs(shiftHeld.zx) >= ZOOM_PX) {
         const zin = shiftHeld.zx > 0; shiftHeld.zx -= zin ? ZOOM_PX : -ZOOM_PX;
@@ -632,7 +654,8 @@
   function end(e) {
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.holdT); clearTimeout(g.showT); tell(0);
-    const dur = performance.now() - g.t0, tap = !g.held && dur < TAP_MS && g.far < TAP_PX && !shiftHeld && !mb && !g.pressed;
+    if (shiftHeld && shiftHeld.axis === "scroll" && e.type === "pointerup") glideOn();
+    const dur = performance.now() - g.t0, tap = !g.stopper && !g.held && dur < TAP_MS && g.far < TAP_PX && !shiftHeld && !mb && !g.pressed;
     if (holding && mode === "pointer" && !g.held && !shiftHeld && !mb && !g.pressed && dur >= HOLD_MS - 100 && g.far < 40) {
       tally.missed++; tally.last = Math.round(dur) + " ms, " + Math.round(g.far) + " px";
     }
@@ -660,7 +683,7 @@
   setMode(mode);
   if (mode === "circle") drawIdleRing();
   // Finger up on the strip scrolls the page up, like a touchpad with natural scrolling off (or the other way, in the settings).
-  track($("strip"), (dx, dy) => { accS -= dy * scrollDir; moved(); });
+  track($("strip"), (dx, dy) => scrollPx(-dy * scrollDir), null, null, glideOn);
 
   // Buttons act on pointerdown and cancel it, so they never take the focus from the text box.
   function press(b, fn) { b.addEventListener("pointerdown", (e) => { e.preventDefault(); fn(); }); }
@@ -682,7 +705,20 @@
   // matches the text in front of it, so it starts afresh and a later correction can't delete
   // something in the wrong place.
   function act0() { if (field.value || prev) resetField(); }
-  function act(n) { if (n === "LCLICK") pop.clicked = performance.now(); send({ t: "a", n }); act0(); }
+  // Keys locked on the sideways keyboard with two taps. They stay for clicks and the keys below when it is closed, shown on the pad.
+  const locks = new Set(), LOCKABLE = ["UP", "DOWN", "LEFT", "RIGHT", "ENTER", "TAB", "DELETE", "BACKSPACE", "SPACE", "HOME", "END", "PGUP", "PGDN"];
+  const lockName = (m) => { const mac = opts && opts.system === "mac"; return { CTRL: "Ctrl", SHIFT: "Shift", ALT: mac ? "Opt" : "Alt", WIN: mac ? "Cmd" : "Win" }[m]; };
+  function showLocks() { $("locks").hidden = !locks.size; $("locks").textContent = [...locks].map(lockName).join(" + ") + " locked \u2022 tap to end"; }
+  function unlock() { if (locks.size) { locks.clear(); showLocks(); side.build(); } }
+  $("locks").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); glideOff(); unlock(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) unlock(); });          // nobody expects it after a sleep
+  function act(n) {
+    const mod = [...locks].join("+");
+    if (mod && n.endsWith("CLICK")) send({ t: "a", n, mod });
+    else if (mod && LOCKABLE.includes(n)) send({ t: "combo", mod, k: n });
+    else { if (n === "LCLICK") pop.clicked = performance.now(); send({ t: "a", n }); }
+    act0();
+  }
   // Whatever changed in the box is replayed on the PC: deletions as Backspace, new text as key
   // presses. This also copes with the remote keyboard's corrections and suggestions.
   // The remote's text box enters a typed space as a non-breaking space and swaps it for a normal one
@@ -840,6 +876,7 @@
     }
     let txt, pick, flipped = false;
     function build() {
+      if (shift === 2 && !locks.has("SHIFT")) shift = 0;             // let go on the pad
       if (box.hidden) return;
       const T = innerHeight, S = innerWidth, zoom = Math.min(T / W, S / H); flipped = opts && opts.kbflip === "yes";
       box.style.width = W + "px"; box.style.height = H + "px";
@@ -860,7 +897,7 @@
       for (const k of keys) {
         const d = k.does; if (d.c && layer === "abc") k.el.textContent = d.c === " " ? k.label : shift ? up(d.c) : d.c;
         if (d.shift) { k.el.classList.toggle("on", shift === 1); k.el.classList.toggle("lock", shift === 2); }
-        if (d.mod) k.el.classList.toggle("on", mods().includes(d.mod)); if (d.layer) k.el.classList.toggle("on", layer === d.layer);
+        if (d.mod) { k.el.classList.toggle("lock", locks.has(d.mod)); k.el.classList.toggle("on", !locks.has(d.mod) && mods().includes(d.mod)); } if (d.layer) k.el.classList.toggle("on", layer === d.layer);
       }
     }
     // the line at the top: what was typed, and the suggestions
@@ -882,18 +919,25 @@
       let best = null, d = 1e9; for (const q of keys) { if (q === k || !/^[a-z]$/.test(q.does.c || "")) continue; const n = dist(q, x, y); if (n < d) { d = n; best = q; } }
       return best && d < 26 ? best.does.c : " ";
     }
-    // Ctrl, Alt, Win and Shift, also several together, for the next key
-    const mods = () => (mod ? mod.split("+") : []), held = () => [...mods(), ...(shift ? ["SHIFT"] : [])].join("+");
-    function toggleMod(m) { const l = mods(); mod = (l.includes(m) ? l.filter((x) => x !== m) : [...l, m]).join("+") || null; paint(); }
+    // Ctrl, Alt, Win and Shift, also several together: one tap for the next key, two quick ones to lock, another to let go
+    const mods = () => [...new Set([...locks].filter((m) => m !== "SHIFT").concat(mod ? mod.split("+") : []))], held = () => [...mods(), ...(shift ? ["SHIFT"] : [])].join("+");
+    let modAt = 0, modLast = null;
+    function toggleMod(m) {
+      const now = performance.now(), l = mod ? mod.split("+") : [], twice = modLast === m && now - modAt < 450; modAt = now; modLast = m;
+      if (locks.has(m)) { locks.delete(m); modLast = null; } else if (twice && l.includes(m)) { locks.add(m); mod = l.filter((x) => x !== m).join("+") || null; }
+      else mod = (l.includes(m) ? l.filter((x) => x !== m) : [...l, m]).join("+") || null;
+      showLocks(); paint();
+    }
+    function setShift(v) { shift = v; if (v === 2) locks.add("SHIFT"); else locks.delete("SHIFT"); showLocks(); paint(); }
     function unshift() { if (shift === 1) { shift = 0; paint(); } }
     function type(c, aim) {
-      if (mod) { ignore(); send({ t: "combo", mod: held(), k: c }); mod = null; unshift(); paint(); act0(); return; }
+      if (mods().length) { ignore(); send({ t: "combo", mod: held(), k: c }); mod = null; unshift(); paint(); act0(); return; }
       const s = shift && layer === "abc" ? up(c) : c, before = prev; tally2.keys++;
       aims.length = before.length; aims[before.length] = aim || " "; if (aim && aim !== " ") tally3.between++;
       put(before + s); typed(before); unshift();
     }
     function back() {
-      tally3.back++; if (mod) { send({ t: "combo", mod: held(), k: "BACKSPACE" }); mod = null; unshift(); paint(); act0(); return; }
+      tally3.back++; if (mods().length) { send({ t: "combo", mod: held(), k: "BACKSPACE" }); mod = null; unshift(); paint(); act0(); return; }
       if (!prev) { send({ t: "a", n: "BACKSPACE" }); return; }
       const before = prev; tally2.keys++; put(Array.from(before).slice(0, -1).join("")); typed(before);
     }
@@ -901,9 +945,9 @@
       const d = k.does;
       if (d.c) type(d.c, layer === "abc" && /[a-z]/.test(d.c) ? nearly(k, x, y) : " ");
       else if (d.back) back();
-      else if (d.enter) { ignore(); if (mod || shift) send({ t: "combo", mod: held(), k: "ENTER" }); else send({ t: "a", n: "ENTER" }); mod = null; unshift(); paint(); resetField(); }
-      else if (d.n) { ignore(); if (mod || shift) send({ t: "combo", mod: held(), k: d.n }); else send({ t: "a", n: d.n }); mod = null; unshift(); paint(); act0(); }
-      else if (d.shift) { const now = performance.now(); shift = shift === 2 ? 0 : shift === 1 ? (now - shiftAt < 450 ? 2 : 0) : 1; shiftAt = now; paint(); }
+      else if (d.enter) { ignore(); if (held()) send({ t: "combo", mod: held(), k: "ENTER" }); else send({ t: "a", n: "ENTER" }); mod = null; unshift(); paint(); resetField(); }
+      else if (d.n) { ignore(); if (held()) send({ t: "combo", mod: held(), k: d.n }); else send({ t: "a", n: d.n }); mod = null; unshift(); paint(); act0(); }
+      else if (d.shift) { const now = performance.now(); setShift(shift === 2 ? 0 : shift === 1 ? (now - shiftAt < 450 ? 2 : 0) : 1); shiftAt = now; }
       else if (d.mod) toggleMod(d.mod);
       else if (d.layer) { layer = layer === d.layer ? "abc" : d.layer; build(); }
       else if (d.pick !== undefined) take(d.pick);
@@ -931,7 +975,7 @@
     }
     setInterval(log, 60000);
     function open(via) {
-      if (document.activeElement === field) field.blur(); resetField(); layer = "abc"; shift = 0; mod = null; box.hidden = false; build(); plog("sideways keyboard open via " + via);
+      if (document.activeElement === field) field.blur(); resetField(); layer = "abc"; shift = locks.has("SHIFT") ? 2 : 0; mod = null; box.hidden = false; build(); plog("sideways keyboard open via " + via);
     }
     function close(via) { leaving = pop.open = false; if (box.hidden) return; up2(); last = null; box.hidden = true; log(); logSuggestions(); resetField(); plog("sideways keyboard closed: " + via); }
     // the d-pad turns with the remote
@@ -949,7 +993,7 @@
   function setOptions(m) {
     opts = m.v; keys = m.keys; version = m.version;
     holding = opts.hold !== "off"; HOLD_MS = HOLDS[opts.hold] || HOLDS.normal; hint(); WHEEL_PX = WHEELS[opts.scrollspeed]; if (document.documentElement.dataset.theme !== opts.theme) { document.documentElement.dataset.theme = opts.theme; if (!document.body.classList.contains("offline")) ACC = themeRgb(); if (mode === "circle") drawIdleRing(); }
-    scrollDir = opts.scroll === "reversed" ? -1 : 1; effects = opts.effects === "on"; chMode = opts.ch; document.body.classList.toggle("sideways", side.wanted()); if (!side.wanted()) side.close("settings"); side.build();
+    scrollDir = opts.scroll === "reversed" ? -1 : 1; glide.on = opts.glide === "on"; if (!glide.on) glideOff(); effects = opts.effects === "on"; chMode = opts.ch; document.body.classList.toggle("sideways", side.wanted()); if (!side.wanted()) { side.close("settings"); unlock(); } showLocks(); side.build();
     document.body.classList.toggle("stripleft", opts.strip === "left"); document.body.classList.toggle("nostrip", opts.strip === "off"); sizeCanvas();
     const mac = opts.system === "mac"; document.querySelector("#buttons [data-a=START]").textContent = mac ? "Search" : "Start";
     document.querySelectorAll("#quick button, #quick2 button").forEach((b, i) => { b.dataset.a = opts.quick[i]; b.textContent = keyOf(opts.quick[i]).short; });
@@ -988,7 +1032,7 @@
       h("Pointer"), stepper("Speed", speed, (v) => send({ t: "speed", v })), choice("Hold gestures", "hold", { off: "Off", short: "Short", normal: "Normal", long: "Long" }),
       choice("CH+ / CH\u2212", "ch", { clicks: "Left / Right", swapped: "Right / Left", scroll: "Scroll" }),
       choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }),
-      h("Scrolling"), stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)), choice("Direction", "scroll", { normal: "Normal", reversed: "Reversed" }),
+      h("Scrolling"), stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)), choice("Direction", "scroll", { normal: "Normal", reversed: "Reversed" }), choice("Glide on after a flick", "glide", { off: "Off", on: "On" }),
       choice("Scroll strip", "strip", { left: "Left", right: "Right", off: "Off" }),
       h("Computer"), choice("Connection", "link", { bluetooth: "Bluetooth", wifi: "Wi-Fi" }), row("Keyboard", btn((opts.kb === "sideways" ? "Sideways" : "Remote's") + "\u2026", false, () => { kbPage = true; showSettings(); }, "go")), choice("Shortcuts for", "system", { windows: "Windows", mac: "Mac" }), row("Quick keys", btn("Change\u2026", false, () => { slot = 0; showSettings(); }, "go")),
       el("p", { textContent: "PC Trackpad " + version + " \u00b7 PC helper " + (dragOK ? "connected" : "not connected") + (opts.link === "wifi" && !wifi ? " \u00b7 No Wi-Fi link, using Bluetooth" : "") }));

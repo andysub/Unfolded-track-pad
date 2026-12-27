@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16
+
+- **Lock Ctrl, Alt, Win or Shift** with two quick taps on the sideways keyboard; another tap lets go. The lock stays for clicks when
+  the keyboard is closed, so you can pick several files with Ctrl. A label on the trackpad shows it and ends it. Clicks with a key
+  held need Wi-Fi and the new helper.
+- **Smoother scrolling over Wi-Fi:** in small steps instead of whole notches of a mouse wheel (new helper).
+- **Glide on after a flick** (Settings > Scrolling, off by default). A touch or a key on the remote ends it at once.
+
 ## 1.15
 
 - **Wi-Fi as an alternative to Bluetooth** for Windows PCs (Settings > Connection): needs the new helper and your yes when

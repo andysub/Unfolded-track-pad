@@ -67,3 +67,16 @@ test("after a click the helper is asked where it went, only if the sideways keyb
   assert.equal((await ask(0)).look, 1, "asked again if the answer got lost"); ws.say({ t: "set", k: "kbpop", v: "off" }); await sleep(50); ws.say({ t: "a", n: "LCLICK" }); await sleep(600);
   const late = await Promise.race([ask(1), sleep(500)]); assert.equal(late, undefined, "nothing to tell"); ws.close();
 }));
+test("fine scrolling and clicks with keys held: over Wi-Fi with a new helper", run(WI, async (app) => {
+  assert.equal(line("LCTRL+LSHIFT+MOUSE_BTN_1"), "c 1 1d 2a");
+  const pc = await wifiPc(), ws = await page(); assert.equal(ws.last("link").fine, true);
+  ws.say({ t: "s", f: 35 }); assert.deepEqual(await pc.take(), ["f 35"]); ws.say({ t: "s", f: -3000 }); const sum = (await pc.take()).reduce((n, x) => n + +x.slice(2), 0); assert.ok(sum < 0);
+  ws.say({ t: "a", n: "LCLICK", mod: "CTRL" }); ws.say({ t: "a", n: "RCLICK", mod: "SHIFT+ALT" }); assert.deepEqual(await pc.take(), ["c 1 1d", "c 2 2a 38"]);
+  ws.say({ t: "a", n: "LCLICK", mod: "EVIL" }); ws.say({ t: "s", f: "x" }); await pc.take();
+  // refused by Windows: whole notches over Bluetooth, and no click at all
+  pc.refuse = true; await app.take(50); for (let i = 0; i < 5; i++) { ws.say({ t: "s", f: 50 }); await sleep(30); } assert.deepEqual(await app.take(), ["MOUSE_WHEEL_1", "MOUSE_WHEEL_1"]);
+  ws.say({ t: "a", n: "LCLICK", mod: "CTRL" }); assert.deepEqual(await app.take(), []); assert.ok(ws.last("blocked")); pc.sock.destroy(); await sleep(150);
+  // an older helper would do something else with these: not asked
+  const old = await wifiPc({ version: 1 }); assert.deepEqual([ws.last("link").on, ws.last("link").fine], [true, false]);
+  ws.say({ t: "a", n: "LCLICK", mod: "CTRL" }); assert.deepEqual(await old.take(), []); assert.equal(ws.last("blocked").why, "click"); old.sock.destroy(); ws.close();
+}));

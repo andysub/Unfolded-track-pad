@@ -299,7 +299,7 @@ test("sideways keyboard: typing, Shift, symbols, Backspace, Enter, open and clos
 test("sideways keyboard: shortcuts and the Fn keys", () => withPage(async (p, app) => {
   await sideways(p, app); await p.key("BrowserHome");
   await p.tap("Ctrl"); await p.tap("t"); await p.tap("Alt"); await p.tap("Fn"); await p.tap("F4"); await p.tap("F5"); await p.tap("Win"); await p.tap("Left"); await p.tap("Home");
-  await p.tap("Shift"); await p.tap("End"); await p.tap("Fn"); await p.tap("Ctrl"); await p.tap("BACK"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("a");
+  await p.tap("Shift"); await p.tap("End"); await p.tap("Fn"); await p.tap("Ctrl"); await p.tap("BACK"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("a");
   assert.deepEqual(await app.take(), ["LCTRL+KEY_T", "LALT+KEY_F4", "KEY_F5", "LGUI+KEY_LEFT_ARROW", "KEY_HOME", "LSHIFT+KEY_END", "LCTRL+KEY_BACKSPACE", "KEY_A"]);
 }));
 test("sideways keyboard: suggestions, also from where the finger landed", () => withPage(async (p, app) => {
@@ -343,7 +343,7 @@ test("sideways keyboard: every key types in every layout, and fits", () => withP
 test("over Wi-Fi: Ctrl and Shift together, and it says so", () => withPage(async (p, app) => {
   await sideways(p, app); const ws = await page("x"); ws.say({ t: "set", k: "link", v: "wifi" }); const pc = await wifiPc(); await sleep(100);
   assert.equal(await p.locator("#stxt").textContent(), "PC ready \u2022 Wi-Fi");
-  await p.key("BrowserHome"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("Shift"); await p.tap("T"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("t"); await p.tap("Shift"); await p.tap("Tab");
+  await p.key("BrowserHome"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("Shift"); await p.tap("T"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("t"); await p.tap("Shift"); await p.tap("Tab");
   assert.deepEqual(await pc.take(), ["k 1d 38 2a 14", "u 74", "k 2a f"]);
   pc.sock.destroy(); await sleep(200); assert.equal(await p.locator("#stxt").textContent(), "PC ready"); await p.tap("Ctrl"); await p.tap("Alt"); await p.tap("t"); assert.deepEqual(await app.take(), ["LCTRL+LALT+KEY_T"], "over Bluetooth as well"); ws.close();
 }));
@@ -375,4 +375,30 @@ test("sideways keyboard: says when the PC is gone", () => withPage(async (p, app
   await sideways(p, app); await p.key("BrowserHome"); await p.write("ab"); app.pc.connected = false; await sleep(7000); assert.equal(await p.line(), "PC not connected over Bluetooth");
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/side-off.png" });
   app.pc.connected = true; await sleep(2500); assert.equal(await p.line(), "ab|");
+}));
+const flick = async (p, dy, n = 8) => { const b = await p.locator("#strip").boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= n; i++) { await p.mouse.move(x, y + i * dy); await sleep(14); } await p.mouse.up(); };
+const scrolled = (l) => l.reduce((n, x) => n + (/^f /.test(x) ? +x.slice(2) : 0), 0);
+test("scrolling: fine over Wi-Fi, and gliding stops with a touch or a key", () => withPage(async (p, app) => {
+  const ws = await page("x"); ws.say({ t: "set", k: "link", v: "wifi" }); const pc = await wifiPc(); await sleep(100); await pc.take();
+  await flick(p, -11); let l = await pc.take(500); assert.ok(l.length > 4 && l.every((x) => /^f \d+$/.test(x)), l.join()); assert.ok(Math.abs(scrolled(l) - 88 * 120 / 22) < 30, "as far as in notches: " + scrolled(l));
+  const without = scrolled(l); ws.say({ t: "set", k: "glide", v: "on" }); await sleep(100);
+  await flick(p, -11); l = await pc.take(2500); assert.ok(scrolled(l) > without * 1.5, "runs on: " + scrolled(l)); const end = l.slice(-5).map((x) => +x.slice(2)); assert.ok(end.every((v) => v < 12), "slows down smoothly: " + end); assert.deepEqual(await pc.take(300), []);
+  await flick(p, -11); await sleep(120); await pc.take(0); const b = await p.locator("#pad").boundingBox(); await p.mouse.move(b.x + 100, b.y + 100); await p.mouse.down(); await p.mouse.up(); await pc.take(60); assert.deepEqual(await pc.take(500), [], "a touch ends it and isn't a click");
+  await flick(p, -11); await sleep(120); await p.key("Enter"); l = await pc.take(60); assert.ok(l.includes("k 1c")); assert.deepEqual((await pc.take(500)).filter((x) => /^f/.test(x)), [], "a key ends it");
+  const s = await p.locator("#strip").boundingBox(); await p.mouse.move(s.x + 10, s.y + 200); await p.mouse.down(); for (let i = 1; i < 9; i++) { await p.mouse.move(s.x + 10, s.y + 200 - i * 11); await sleep(14); } await sleep(200); await p.mouse.up(); await pc.take(150); assert.deepEqual(await pc.take(400), [], "rested before lifting: no glide");
+  pc.sock.destroy(); await sleep(200); await app.take(50); await flick(p, -11); l = await app.take(1500); assert.ok(l.length > 4 && l.every((x) => /^MOUSE_WHEEL_\d+$/.test(x)), "whole notches over Bluetooth: " + l); ws.close();
+}));
+test("two taps lock Ctrl and Shift, also for clicks after the keyboard has closed", () => withPage(async (p, app) => {
+  await sideways(p, app); const ws = await page("x"); ws.say({ t: "set", k: "link", v: "wifi" }); const pc = await wifiPc(); await sleep(100);
+  const b = await p.locator("#pad").boundingBox(), tap = async () => { await p.mouse.move(b.x + 100, b.y + 200); await p.mouse.down(); await p.mouse.up(); }, label = () => p.locator("#locks");
+  await p.key("BrowserHome"); await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("a"); await p.tap("c"); assert.deepEqual(await pc.take(), ["k 1d 1e", "k 1d 2e"]);
+  await p.key("BrowserHome"); assert.equal(await label().textContent(), "Ctrl locked • tap to end"); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/locks.png" });
+  await tap(); await sleep(400); await tap(); await p.key("ArrowDown"); assert.deepEqual(await pc.take(), ["c 1 1d", "c 1 1d", "k 1d e050"]);
+  await p.key("BrowserHome"); await p.tap("Shift"); await p.tap("Shift"); await p.key("BrowserHome"); assert.match(await label().textContent(), /^Ctrl \+ Shift locked/); await tap(); assert.deepEqual(await pc.take(), ["c 1 1d 2a"]);
+  await label().dispatchEvent("pointerdown"); assert.equal(await label().isVisible(), false); await tap(); assert.deepEqual(await pc.take(), ["c 1"]);
+  await p.key("BrowserHome"); await p.tap("a"); assert.deepEqual(await pc.take(), ["u 61"], "neither Ctrl nor capitals");
+  await p.tap("Alt"); await sleep(600); await p.tap("Alt"); await p.tap("b"); assert.deepEqual(await pc.take(), ["u 62"], "two slow taps: on and off");
+  await p.tap("Ctrl"); await p.tap("Ctrl"); await sleep(500); await p.tap("Ctrl"); await p.tap("c"); assert.deepEqual(await pc.take(), ["u 63"], "a third tap lets go");
+  await p.tap("Ctrl"); await p.tap("Ctrl"); await p.key("BrowserHome"); pc.sock.destroy(); await sleep(200); await app.take(50); await tap(); assert.deepEqual(await app.take(), []); assert.match(await p.locator("#cue").textContent(), /needs Wi-Fi/);
+  await p.key("ArrowDown"); assert.deepEqual(await app.take(), ["LCTRL+KEY_DOWN_ARROW"]); ws.close();
 }));

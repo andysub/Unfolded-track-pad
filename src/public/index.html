@@ -1114,7 +1114,7 @@
     clearTimeout(pop.t); const now = performance.now();
     if (now > until || !side.wanted() || opts.kbpop !== "on" || side.isOpen() || !settings.hidden || !picker.hidden || !document.body.classList.contains("pctext")) return;
     if (pop.down || now - pop.up < 450) { pop.t = setTimeout(popUp, 100, until); return; }
-    side.open("a click into a text field", true); pop.open = true;
+    side.open("a click into a text field", true); pop.open = true; pop.clicked = -1e9;      // one click, one keyboard
   }
   function pcFocus(m) {
     if (m.proc) menu.front = m.proc;

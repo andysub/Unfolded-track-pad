@@ -69,9 +69,11 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 3. Run the setup. Enter the web configurator PIN ([why?](#security)), then pick your computer, Windows or Mac, and the
    keyboard layout from the lists. If nothing is paired yet, it tells you how, or lets you go on with Wi-Fi only. To change these later, run the setup
    again and leave the PIN empty.
-4. Add the entities **PC Trackpad** and **PC Keyboard** (full screen, with typing). *PC Scroll* is for the touch slider.
-5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity, and a button with `webview.open` on
-   *PC Keyboard*.
+4. Add the entities **PC Trackpad**, **PC Keyboard** (full screen) and **PC Buttons** (commands for your own buttons). *PC Scroll* is for the touch slider.
+5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity. A good layout: a grid of 4 x 8, the widget over the
+   top 7 rows, and your own buttons in the last row. Swipe on that row to get to the other pages of the activity.
+6. Optional: give the activity's buttons commands of *PC Buttons*, such as `LEFT_CLICK` and `RIGHT_CLICK` for CH+ and CH−, and
+   `KEYBOARD` for HOME. On a normal page the remote keeps its buttons to the activity, so the trackpad doesn't get them by itself.
 
 **Updating** in place keeps your setup (curl asks for the PIN):
 

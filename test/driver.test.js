@@ -116,3 +116,14 @@ test("shortcuts for a Mac, and by letter on other layouts", () => withApp({ cfg:
   ws.say({ t: "set", k: "system", v: "mac" }); for (const n of ["UNDO", "COPY", "BACKNAV", "START", "ESC"]) ws.say({ t: "a", n });
   assert.deepEqual(await app.take(), ["LGUI+KEY_Y", "LGUI+KEY_C", "LGUI+KEY_LEFT_ARROW", "LGUI+KEY_SPACE", "KEY_ESC"]); ws.close();
 }));
+test("PC Buttons: commands for the remote's own buttons and pages", async () => {
+  const app = await start(), WebSocket = require("ws"); const ws = new WebSocket("ws://127.0.0.1:9099"), codes = []; let id = 1;
+  try {
+    await new Promise((r) => ws.on("open", r)); ws.on("message", (d) => { const m = JSON.parse(d); if (m.kind === "resp" && m.req_id > 1) codes.push(m.code); });
+    ws.send(JSON.stringify({ kind: "req", id: id++, msg: "subscribe_events", msg_data: { entity_ids: ["pc_buttons"] } })); await sleep(100);
+    const cmd = async (command) => { ws.send(JSON.stringify({ kind: "req", id: id++, msg: "entity_command", msg_data: { entity_type: "remote", entity_id: "pc_buttons", cmd_id: "send_cmd", params: { command } } })); return app.take(200); };
+    assert.deepEqual(await cmd("CLOSE_APP"), ["LALT+KEY_F4"]); assert.deepEqual(await cmd("LEFT_CLICK"), ["MOUSE_BTN_1"]); assert.deepEqual(await cmd("SCROLL_DOWN"), ["MOUSE_WHEEL_-3"]);
+    assert.deepEqual(await cmd("KEYBOARD"), ["webview.open"], "no page open: the full screen"); assert.deepEqual(await cmd("constructor"), []); assert.deepEqual(codes, [200, 200, 200, 200, 400]);
+    const p = await page("panel"); p.say({ t: "ping" }); await sleep(50); assert.deepEqual(await cmd("KEYBOARD"), [], "the open page does it"); assert.equal(p.last("btn").n, "KEYBOARD"); await cmd("RIGHT_CLICK"); assert.equal(p.last("btn").n, "RCLICK"); p.close();
+  } finally { ws.close(); await app.stop(); }
+});

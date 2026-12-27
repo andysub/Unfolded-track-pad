@@ -245,11 +245,85 @@ test("labels only use characters the remote's font has, and fit their buttons", 
   await p.setViewportSize({ width: 480, height: 800 }); await check(); await p.locator("#gear").click(); await check(); await p.locator(".set", { hasText: "Shortcuts" }).getByText("Mac", { exact: true }).click(); await sleep(150); await check();
   await p.getByText("Change\u2026").click(); await check();
 }));
-test("the small panel says what its last button opens", () => withPage(async (p) => {
-  await p.setViewportSize({ width: 440, height: 520 }); assert.equal(await p.innerText("#typeBtn"), "Type / full screen");
-  assert.ok(await p.evaluate(() => { const b = document.getElementById("typeBtn"); return b.scrollWidth <= b.clientWidth && b.scrollHeight <= b.clientHeight; }), "fits");
-  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/panel.png" });
-}, { path: "/" }));
+// ---- the panel on a normal page of the activity
+const panel = (fn, o = {}) => withPage(async (p, app, h) => {
+  await p.setViewportSize({ width: 480, height: 630 }); await sleep(100);
+  p.btn = (t) => p.locator("#buttons button", { hasText: t }); p.mid = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  p.item = (t) => p.locator("#more").getByText(t, { exact: true });
+  p.openMenu = async (t) => { await p.mouse.move(...await p.mid(p.btn(t))); await p.mouse.down(); await sleep(420); await p.mouse.up(); await sleep(50); };
+  p.slideTo = async (l, t) => { const [x, y] = await p.mid(l); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 40, { steps: 4 }); await p.mouse.move(...await p.mid(p.item(t)), { steps: 5 }); await p.mouse.up(); };
+  await fn(p, app, h);
+}, { path: "/", ...o });
+const shot = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/panel-" + n + ".png" }); };
+test("panel: a tap does the main thing, holding or sliding opens the rest", () => panel(async (p, app) => {
+  await shot(p, "main");
+  for (const [t, c] of [["Esc", "KEY_ESC"], ["Copy", "LCTRL+KEY_C"], ["Back", "LALT+KEY_LEFT_ARROW"], ["Start", "LCTRL+KEY_ESC"]]) { await p.btn(t).click(); assert.deepEqual(await app.take(), [c], t); }
+  await p.slideTo(p.btn("Start"), "Close app"); assert.deepEqual(await app.take(), ["LALT+KEY_F4"]); assert.equal(await p.locator("#more").isVisible(), false);
+  await p.openMenu("Back"); assert.equal(await p.locator("#more").isVisible(), true); await shot(p, "browser");
+  await p.item("Next tab").click(); await p.item("Next tab").click(); assert.deepEqual(await app.take(), ["LCTRL+KEY_TAB", "LCTRL+KEY_TAB"]); assert.equal(await p.locator("#more").isVisible(), true, "stays for another one");
+  await p.item("Reload").click(); assert.deepEqual(await app.take(), ["KEY_F5"]); assert.equal(await p.locator("#more").isVisible(), false);
+  await p.openMenu("Start"); await shot(p, "windows"); await p.mouse.click(200, 200); assert.equal(await p.locator("#more").isVisible(), false); assert.deepEqual(await app.take(), [], "a touch beside it only closes it");
+  await p.openMenu("Copy"); await shot(p, "edit"); await p.btn("Copy").click(); assert.equal(await p.locator("#more").isVisible(), false); assert.deepEqual(await app.take(), []);
+  await p.openMenu("Copy"); await p.btn("Esc").click(); assert.deepEqual(await app.take(), ["KEY_ESC"], "another button works at once");
+  const [x, y] = await p.mid(p.btn("Copy")); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 40, { steps: 3 }); await p.mouse.move(200, 90, { steps: 4 }); await p.mouse.up();
+  assert.equal(await p.locator("#more").isVisible(), false); assert.deepEqual(await app.take(), [], "let go beside it: nothing");
+  assert.match((await get("/log")).body, /menu WINDOWS: Close app, slid to/);
+}));
+test("panel: every entry sends something, in Windows and on a Mac", () => panel(async (p, app) => {
+  for (const sys of ["windows", "mac"]) {
+    const ws = await page("x"); ws.say({ t: "set", k: "system", v: sys }); await sleep(150); ws.close();
+    for (const b of ["Esc", "Copy", "Back", sys === "mac" ? "Search" : "Start"]) {
+      await p.openMenu(b); const names = await p.locator("#more button").allInnerTexts(); await p.mouse.click(200, 90); await app.take(50);
+      for (const n of names) { await p.openMenu(b); await p.item(n).click(); const c = await app.take(80); assert.equal(c.length, 1, sys + " " + n + ": " + c); assert.doesNotMatch(String(c[0]), /undefined/); if (await p.locator("#more").isVisible()) await p.mouse.click(200, 90); await app.take(30); }
+    }
+  }
+}));
+test("panel: modes, and the speed behind Pointer", () => panel(async (p, app) => {
+  const m = (n) => p.locator("#top button[data-m=" + n + "]"), pad = () => p.evaluate(() => document.getElementById("pad").dataset.mode);
+  await m("swipe").click(); assert.equal(await pad(), "swipe"); await p.slide(100, 0); assert.deepEqual(await app.take(), ["KEY_RIGHT_ARROW"].concat([]).slice(0, 1));
+  await m("circle").click(); assert.equal(await pad(), "circle"); await m("pointer").click(); assert.equal(await pad(), "pointer");
+  await p.mouse.move(...await p.mid(m("pointer"))); await p.mouse.down(); await sleep(420); await p.mouse.up(); await sleep(50); await shot(p, "speed"); await p.item("5").click(); await sleep(150);
+  assert.equal(await p.innerText("#speedNow"), "Speed 5");
+}));
+test("panel: labels fit in every theme and in a smaller panel", () => panel(async (p) => {
+  for (const theme of ["fire", "miami", "terminal", "classic"]) for (const size of [{ width: 480, height: 630 }, { width: 440, height: 520 }]) {
+    const ws = await page("x"); ws.say({ t: "set", k: "theme", v: theme }); await sleep(150); ws.close(); await p.setViewportSize(size); await sleep(80); if (size.height === 630) await shot(p, "theme-" + theme);
+    for (const b of [null, "Esc", "Copy", "Back", "Start", "Type"]) {
+      if (b) await p.openMenu(b);
+      for (const [t, bad] of await p.evaluate(() => [...document.querySelectorAll("#top button, #buttons button, #more button")].map((e) => [e.textContent, e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1]))) { assert.ok(!bad, theme + " " + size.width + ": " + t); assert.match(t, /^[\x20-\x7E\u2212]*$/); }
+      if (b) { const m = await p.locator("#more").boundingBox(); assert.ok(m.y >= 0, b + " fits above"); await p.mouse.click(200, 70); }
+    }
+  }
+}));
+test("panel: the sideways keyboard is part of it, types, pops up and slides away as in full screen", () => panel(async (p, app) => {
+  await sideways(p, app); const open = () => p.locator("#side").isVisible();
+  await p.btn("Type").click(); assert.equal(await open(), true); await shot(p, "keyboard");
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#side div")].filter((d) => d.style.display !== "none" && !d.classList.contains("txt") && d.scrollWidth > d.clientWidth + 1).map((d) => d.textContent)), []);
+  await p.write("hi there"); await p.tap("ENTER"); assert.equal((await app.take()).join(), "KEY_H,KEY_I,KEY_SPACE,KEY_T,KEY_H,KEY_E,KEY_R,KEY_E,KEY_RETURN");
+  await p.tap("Ctrl"); await p.tap("Ctrl"); await p.tap("Close"); assert.equal(await open(), false); assert.equal(await p.innerText("#locks"), "Ctrl locked \u2022 tap to end"); await p.locator("#locks").click();
+  await p.locator("#pad").click(); await app.take(); await post("/caret", { editable: true, name: "x", proc: "chrome" }); await sleep(900); assert.equal(await open(), true, "came by itself");
+  const [x, y] = await p.at("g"); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 90, y, { steps: 9 }); await p.mouse.up(); assert.equal(await open(), false);
+  const c = await app.take(); assert.ok(c.length && c.every((k) => k.startsWith("MOUSE_X")), c.join());
+  await p.openMenu("Type"); await shot(p, "type"); await p.item("Pop-up on").click(); await sleep(150); await p.locator("#pad").click(); await post("/caret", { editable: true, name: "y", proc: "chrome" }); await sleep(900); assert.equal(await open(), false, "switched off");
+}));
+test("panel: the copy menu and the drag are there too", () => panel(async (p, app) => {
+  await p.slide(80, 40, { hold: 700 }); await sleep(100); assert.equal(await p.locator("#sel").isVisible(), true); await shot(p, "copy"); await p.locator("#sel").getByText("Copy", { exact: true }).click(); assert.ok((await app.take()).includes("LCTRL+KEY_C"));
+}, { drag: true }));
+test("panel: without a link it says so", () => panel(async (p, app) => {
+  assert.equal(await p.locator("#status").isVisible(), false); app.pc.connected = false; await sleep(7000); assert.equal(await p.locator("#status").isVisible(), true); await shot(p, "offline");
+}));
+test("full screen opened from the panel for one thing closes itself after it", () => withPage(async (p, app) => {
+  await p.setViewportSize({ width: 480, height: 800 }); const again = async (what) => {
+    await app.take(50); const ws = await page("panel"); ws.say({ t: "open_kb", for: what }); await sleep(100); assert.deepEqual(await app.take(), ["webview.open"]); ws.close();
+    await p.reload(); await p.evaluate(() => { window.closed2 = 0; window.close = () => { window.closed2++; }; }); await sleep(500); };
+  const closed = async () => { await sleep(150); return p.evaluate(() => window.closed2); };
+  await again("settings"); assert.equal(await p.locator("#settings").isVisible(), true); await p.getByText("Done", { exact: true }).click(); assert.equal(await closed(), 1);
+  await again("type"); await p.key("BrowserHome"); await p.box("a"); assert.equal(await closed(), 0); await p.key("BrowserHome"); assert.equal(await closed(), 1, "the remote's keyboard");
+  await again("type"); await post("/caret", { editable: true, name: "x" }); await p.key("BrowserHome"); await post("/caret", { editable: false }); await sleep(900); assert.equal(await closed(), 1, "the PC left the field");
+  await sideways(p, app); await again("type"); assert.equal(await p.locator("#side").isVisible(), true, "straight to the sideways keyboard"); await p.tap("Close"); assert.equal(await closed(), 1);
+  await again("full"); await p.key("BrowserHome"); await p.tap("Close"); assert.equal(await closed(), 0, "opened to stay");
+  await p.reload(); await sleep(400); await p.locator("#gear").click(); await p.getByText("Done", { exact: true }).click(); assert.equal(await closed(), undefined, "opened by itself");
+}));
 test("themes: switched in the settings, kept, and readable in every state", () => withPage(async (p, app, h) => {
   const shot = async (n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/t-" + n + ".png" }); };
   const css = (q, k) => p.evaluate(([q, k]) => getComputedStyle(document.querySelector(q))[k], [q, k]), { get } = require("./helpers");
@@ -418,7 +492,7 @@ test("the copy menu after a drag: what it sends, when it goes, Search only with 
   await front("chrome"); await drag(); await hit("Search"); await sleep(2700); assert.deepEqual(await keys(0), ["LCTRL+KEY_C", "LCTRL+KEY_T"], "no address bar: nothing pasted"); assert.match(await p.locator("#cue").textContent(), /stopped/);
   await front("WINWORD"); ws.say({ t: "search" }); assert.deepEqual(await keys(400), [], "nor when asked in Word");
   ws.say({ t: "set", k: "menu", v: "off" }); await sleep(100); await drag(); assert.equal(await open(), false); await sleep(900); ws.close();
-  const log = (await get("/log")).body; for (const x of [/copy menu in WINWORD after a drag of \d+: Copy after/, /touched elsewhere/, /search: done in/, /search: stopped, the new tab/, /search: stopped, no browser/, /using 1\.16\.0: .*menu=on/]) assert.match(log, x);
+  const log = (await get("/log")).body; for (const x of [/copy menu in WINWORD after a drag of \d+: Copy after/, /touched elsewhere/, /search: done in/, /search: stopped, the new tab/, /search: stopped, no browser/, /using 1\.\d+\.\d+: .*menu=on/]) assert.match(log, x);
 }, { drag: true, path: "/type" }));
 test("a keyboard that came by itself: a slide sends it off and moves the pointer, a tap types", () => withPage(async (p, app) => {
   await sideways(p, app); const open = () => p.locator("#side").isVisible(), b = await p.locator("#pad").boundingBox(); let n = 0;

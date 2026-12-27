@@ -28,7 +28,7 @@ const QUICK = {
   NEXTTAB: ["Next tab", "Next tab"], NEWTAB: ["New tab", "New tab"], CLOSETAB: ["Close tab", "Close tab"],
   PLAYPAUSE: ["Play", "Play / pause"], SPACE: ["Space", "Space"], DESKTOP: ["Desktop", "Show desktop"],
   TASKVIEW: ["Tasks", "Task view", "Mission", "Mission Control"], FULLSCREEN: ["F11", "Full screen (F11)", null],
-  RCLICK: ["Right", "Right-click"],
+  CLOSEAPP: ["Close", "Close app"], RCLICK: ["Right", "Right-click"],
 };
 const QUICK_DEFAULT = ["ESC", "TAB", "START", "ALTTAB", "COPY", "PASTE", "BACKNAV", "FWDNAV", "REFRESH", "NEXTTAB", "NEWTAB", "CLOSETAB"];
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);

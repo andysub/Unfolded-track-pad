@@ -309,6 +309,15 @@ test("panel: the sideways keyboard is part of it, types, pops up and slides away
 test("panel: the copy menu and the drag are there too", () => panel(async (p, app) => {
   await p.slide(80, 40, { hold: 700 }); await sleep(100); assert.equal(await p.locator("#sel").isVisible(), true); await shot(p, "copy"); await p.locator("#sel").getByText("Copy", { exact: true }).click(); assert.ok((await app.take()).includes("LCTRL+KEY_C"));
 }, { drag: true }));
+test("panel: DRAG from one of the remote's own buttons, dropped with a tap or a press", () => panel(async (p, app, h) => {
+  const WebSocket = require("ws"), ws = new WebSocket("ws://127.0.0.1:9099"); await new Promise((r) => ws.on("open", r)); let id = 1;
+  ws.send(JSON.stringify({ kind: "req", id: id++, msg: "subscribe_events", msg_data: { entity_ids: ["pc_buttons"] } })); await sleep(100);
+  const cmd = async (command, more = {}) => { ws.send(JSON.stringify({ kind: "req", id: id++, msg: "entity_command", msg_data: { entity_type: "remote", entity_id: "pc_buttons", cmd_id: "send_cmd", params: { command, ...more } } })); await sleep(300); };
+  await cmd("LEFT_CLICK"); assert.deepEqual(await app.take(), ["MOUSE_BTN_1"]); await cmd("LEFT_CLICK", { repeat: 4 }); assert.deepEqual(await app.take(), [], "kept down: not again");
+  await cmd("DRAG"); assert.equal(h.down, true); await sleep(1200); assert.equal(h.down, true, "stays"); await p.slide(80, 40); await sleep(100); await p.slide(80, 40); assert.equal(h.down, true, "several strokes"); assert.ok(total(await app.take(), "X") > 100);
+  await p.mouse.click(200, 200); await sleep(200); assert.equal(h.down, false); assert.deepEqual((await app.take()).filter((c) => c.startsWith("MOUSE_BTN")), [], "that tap doesn't click");
+  await cmd("DRAG"); assert.equal(h.down, true); await cmd("LEFT_CLICK"); assert.equal(h.down, false); assert.deepEqual((await app.take()).filter((c) => c.startsWith("MOUSE_BTN")), []); ws.close();
+}, { drag: true }));
 test("panel: without a link it says so", () => panel(async (p, app) => {
   assert.equal(await p.locator("#status").isVisible(), false); app.pc.connected = false; await sleep(7000); assert.equal(await p.locator("#status").isVisible(), true); await shot(p, "offline");
 }));

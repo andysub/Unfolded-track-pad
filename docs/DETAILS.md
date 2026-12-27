@@ -121,7 +121,8 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   on firmware 2.15+ HOME opens it, otherwise one tap on the type bar does; with the helper it closes by
   itself when the PC leaves the text field.
 - Physical buttons only reach the page in the full-screen view; in the small panel the activity's own
-  button mapping applies. Commands of *PC Buttons* can be put there. They click; holding CH to drag only works in full screen.
+  button mapping applies. Commands of *PC Buttons* can be put there. `DRAG` takes hold of what is under the pointer;
+  slide, then tap or press again to drop it. (A page isn't told when a button is let go, so it can't be hold-to-drag as in full screen.)
 
 ## Troubleshooting
 

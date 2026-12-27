@@ -254,7 +254,7 @@
       else if (m.t === "link") { wifi = m.on; fine = !!m.fine; if (stxt.textContent.startsWith("PC ready")) stxt.textContent = wifi ? "PC ready \u2022 Wi-Fi" : "PC ready"; if (!settings.hidden) showSettings(); }
       else if (m.t === "blocked") { const c = m.why === "click"; cue(c ? "This click needs Wi-Fi and the new PC helper" : "Not possible here over Wi-Fi", "bad", 2000); if (!c) { note.textContent = "Windows blocks this over Wi-Fi"; side.show(); } }
       else if (m.t === "nosearch") cue("Search stopped", "bad", 2000);
-      else if (m.t === "dragfail") { pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
+      else if (m.t === "dragfail") { if (mb && mb.sticky) mb = null; pad.classList.remove("drag", "right"); cue("PC helper didn\u2019t answer", "bad", 2000); }
       else if (m.t === "drag") { dragOK = m.on; rightOK = !!m.right; hint(); }
       else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
       else if (m.t === "caret") pcFocus(m);
@@ -554,7 +554,7 @@
     pad.classList.add("drag"); if (mb.right) pad.classList.add("right"); cue("Dragging", mb.right ? "right" : "go"); return false;
   }
   // a held button repeats; when that stops without a release, it was let go
-  setInterval(() => { if (mb && performance.now() - mb.last > 900) chUp(); }, 200);
+  setInterval(() => { if (mb && performance.now() - mb.last > (mb.sticky ? 20000 : 900)) chUp(); }, 200);          // one started with a press of a button: when nothing has moved for long
 
   // --- the gesture engine
   let g = null, dropT = null, dropNow = null, lastTapAt = 0, tapTimer = null;
@@ -627,6 +627,7 @@
     // remote has been seen reporting bogus positions (e.g. back where the touch started).
     const backToStart = Math.hypot(g.x - g.x0, g.y - g.y0) < 12 && Math.hypot(dx, dy) > 30 && g.travel > 40;
     if (Math.hypot(dx, dy) > 90 || backToStart) return;
+    if (mb && mb.sticky) mb.last = now;
     if (chDrag(dx, dy)) { g.pressed = true; return; }
     g.travel += Math.abs(dx) + Math.abs(dy); g.far = Math.max(g.far, Math.hypot(g.x - g.x0, g.y - g.y0));
     if (told === 1 && g.far >= HOLD_PX) tell(0);
@@ -692,6 +693,7 @@
       tally.missed++; tally.last = Math.round(dur) + " ms, " + Math.round(g.far) + " px";
     }
     clearTimeout(tallyT); tallyT = setTimeout(logHolds, 10000);
+    if (mb && mb.sticky && dur < TAP_MS && g.far < TAP_PX) chUp();                 // a tap drops it
     if (g.drag) {
       // A short pause before letting go, so a long drag can be done in several strokes. A tap drops at once.
       const at = { x: g.x, y: g.y }, right = g.right;
@@ -747,6 +749,13 @@
     glideOff(); menuHide("nothing, a button"); more.hide("a button");
     if (n === "KEYBOARD") { if (side.isOpen()) side.close("a button"); else if (side.wanted()) side.open("a button"); else if (!FULL) goFull("type"); else document.body.classList.add("want"); }
     else if (n === "NEXT_MODE") { setMode(MODES[(MODES.indexOf(mode) + 1) % 3]); cue(mode[0].toUpperCase() + mode.slice(1), "", 900); }
+    else if (mb && mb.sticky) chUp();                            // any click or the same button again drops it
+    else if (n === "DRAG") {
+      if (side.isOpen()) side.close("a button"); if (mode !== "pointer") setMode("pointer");
+      if (!dragOK) { cue("Dragging needs the PC helper", "bad", 1500); return; } if (g && g.drag || dropT !== null) return;
+      const now = performance.now(); mb = { right: false, last: now, dx: 0, dy: 0, drag: true, sticky: true }; tally.chdrag++; flush(); act0(); menu.dx = menu.dy = 0;
+      send({ t: "drag", on: true, right: false }); pad.classList.add("drag"); cue("Dragging \u2022 tap or CH to drop", "go"); keepAwake();
+    }
     else if (n === "LCLICK" || n === "RCLICK") { if (side.dismiss("a button")) pop.skip = true; act(n); cue(n === "LCLICK" ? "Click" : "Right-click", "", 500); }
   }
   // ---------------------------------------------------------------- the panel's buttons

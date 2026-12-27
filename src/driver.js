@@ -637,11 +637,15 @@ function scrollEntities() {
 // ---------------------------------------------------------------- PC Buttons: the same things for the remote's own buttons and pages
 // A normal page keeps the activity's own button mapping, so CH and HOME don't reach the trackpad there. These commands can be put on
 // them, or on icons and texts of a page. Clicks and the keyboard go through the open page, which knows about locked keys.
-const BUTTONS = { KEYBOARD: null, NEXT_MODE: null, LEFT_CLICK: "LCLICK", RIGHT_CLICK: "RCLICK", MIDDLE_CLICK: "MCLICK", SWITCH_APP: "ALTTAB", TASK_VIEW: "TASKVIEW", DESKTOP: "DESKTOP", CLOSE_APP: "CLOSEAPP",
+const BUTTONS = { KEYBOARD: null, NEXT_MODE: null, DRAG: null, LEFT_CLICK: "LCLICK", RIGHT_CLICK: "RCLICK", MIDDLE_CLICK: "MCLICK", SWITCH_APP: "ALTTAB", TASK_VIEW: "TASKVIEW", DESKTOP: "DESKTOP", CLOSE_APP: "CLOSEAPP",
   START_MENU: "START", BACK: "BACKNAV", FORWARD: "FWDNAV", NEW_TAB: "NEWTAB", NEXT_TAB: "NEXTTAB", CLOSE_TAB: "CLOSETAB", COPY: "COPY", PASTE: "PASTE", UNDO: "UNDO", ESCAPE: "ESC", SCROLL_UP: 3, SCROLL_DOWN: -3 };
 const openPage = () => [...clients].reverse().find((c) => (c.page === "panel" || c.page === "type") && Date.now() - (c.heard || 0) < 3000);
-function pressButton(name) {
+const pressed = {};
+function pressButton(name, held) {
   if (!own(BUTTONS, name)) return false;
+  // a button kept down: the remote sends the command again every 150 ms, which is only right for scrolling
+  const now = Date.now(), gap = now - (pressed[name] || 0); pressed[name] = now;
+  if (typeof BUTTONS[name] !== "number" && (held || ((name === "KEYBOARD" || name === "DRAG") && gap < 350))) return true;
   const n = BUTTONS[name], ws = openPage(); health.used = Date.now(); evlog("button:", name + (ws ? "" : " (no page open)"));
   if (typeof n === "number") { hid.wheel(n); return true; }
   if (n === null || n === "LCLICK" || n === "RCLICK") {
@@ -658,7 +662,7 @@ function buttonsEntity() {
     icon: "uc:button", features: [uc.RemoteFeatures.SendCmd], attributes: { [uc.RemoteAttributes.State]: uc.RemoteStates.On }, simpleCommands: Object.keys(BUTTONS),
     cmdHandler: async (entity, cmd, params) => {
       const l = cmd === "send_cmd" ? [params && params.command] : cmd === "send_cmd_sequence" && Array.isArray(params && params.sequence) ? params.sequence.slice(0, 20) : [];
-      return l.length && l.every((c) => pressButton(c)) ? uc.StatusCodes.Ok : uc.StatusCodes.BadRequest;
+      return l.length && l.every((c) => pressButton(c, cmd === "send_cmd" && (params.press === true || params.repeat > 1))) ? uc.StatusCodes.Ok : uc.StatusCodes.BadRequest;
     },
   });
 }

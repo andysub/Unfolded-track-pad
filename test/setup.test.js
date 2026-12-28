@@ -1,52 +1,249 @@
 "use strict";
 // The setup as the web configurator goes through it.
-const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("fs"),
+  path = require("path");
 const { start, setup, page, sleep, wifiPc } = require("./helpers");
 async function withSetup(opts, fn) {
-  const app = await start(opts), s = await setup();
+  const app = await start(opts),
+    s = await setup();
   const saved = () => JSON.parse(fs.readFileSync(path.join(app.dir, "pc_trackpad.json"), "utf8"));
-  try { await fn(s, app, saved); } finally { s.close(); await app.stop(); }
+  try {
+    await fn(s, app, saved);
+  } finally {
+    s.close();
+    await app.stop();
+  }
 }
 const NEW = { cfg: { api_key: "" } };
 
-test("first time: PIN, then the computer and a guess at the layout, then what to do next", () => withSetup({ ...NEW, country: "CH" }, async (s, app, saved) => {
-  let q = await s.begin({ pin: "1234" }); assert.equal(q.title, "Your computer");
-  assert.deepEqual(q.fields.bt_entity, { value: "uc_bt.main.profile1", items: [{ id: "uc_bt.main.profile1", label: { en: "PC (connected)" } }] });
-  assert.equal(q.fields.layout.value, "ch"); assert.equal(q.fields.layout.items.length, 11); assert.equal(q.fields.system.value, "windows");
-  q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "de" }); assert.match(q.fields.helper.value.en, /helper-token/);
-  assert.equal((await s.answer({})).state, "OK");
-  const c = saved(); assert.deepEqual([c.api_key, c.layout, c.bt_entity], ["new-key", "de", "uc_bt.main.profile1"]); assert.ok(!JSON.stringify(c).includes("1234"), "the PIN isn't kept");
-}));
-test("a wrong or missing PIN is asked again", () => withSetup(NEW, async (s) => {
-  let q = await s.begin({ pin: "" }); assert.equal(q.title, "Web configurator PIN");
-  q = await s.answer({ pin: "9" }); assert.match(q.fields.info.value.en, /didn't accept that PIN/);
-  q = await s.answer({ pin: "1234" }); assert.equal(q.title, "Your computer");
-}));
-test("no computer paired yet: says how, and looks again", () => withSetup(NEW, async (s, app) => {
-  const pcs = app.pc.pcs; app.pc.pcs = [];
-  let q = await s.begin({ pin: "1234" }); assert.equal(q.title, "Pair your computer first");
-  q = await s.answer({}); assert.equal(q.title, "Pair your computer first");
-  app.pc.pcs = pcs; q = await s.answer({}); assert.equal(q.title, "Your computer");
-}));
-test("several computers: the connected one first time, the chosen one after that", () => withSetup(NEW, async (s, app, saved) => {
-  app.pc.pcs = [{ id: "uc_bt.main.profile1", name: { en: "Laptop" }, connected: false }, { id: "uc_bt.main.profile2", name: "Mac mini", connected: true }];
-  let q = await s.begin({ pin: "1234" }); assert.equal(q.fields.bt_entity.value, "uc_bt.main.profile2");
-  assert.deepEqual(q.fields.bt_entity.items.map((x) => x.label.en), ["Laptop (not connected now)", "Mac mini (connected)"]);
-  q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "mac", layout: "us" }); assert.equal(q.fields.helper, undefined, "the helper is for Windows");
-  assert.equal((await s.answer({})).state, "OK"); assert.equal(saved().opt.system, "mac");
-  q = await s.begin({}); assert.equal(q.fields.bt_entity.value, "uc_bt.main.profile1"); assert.equal(q.fields.layout.value, "us");
-}));
-test("already set up: no PIN needed, unless the key was deleted", () => withSetup({}, async (s, app, saved) => {
-  let q = await s.begin({ pin: "" }); assert.equal(q.title, "Your computer"); assert.equal(q.fields.layout.value, "uk");
-  app.pc.key = "other"; q = await s.begin({ pin: "" }); assert.match(q.fields.info.value.en, /no longer works/);
-  q = await s.answer({ pin: "1234" }); assert.equal(q.title, "Your computer"); assert.equal(saved().api_key, "new-key");
-}));
-test("without Bluetooth: Wi-Fi only", () => withSetup(NEW, async (s, app, saved) => {
-  app.pc.pcs = []; let q = await s.begin({ pin: "1234" }); assert.match(q.fields.pair.value.en, /Remotes/); assert.equal(q.fields.how.value, "paired");
-  q = await s.answer({ how: "wifi" }); assert.equal(q.title, "Your computer"); assert.equal(q.fields.bt_entity.value, "none");
-  q = await s.answer({ bt_entity: "none", system: "mac", layout: "uk" }); assert.ok(q.fields.helper); assert.equal((await s.answer({})).state, "OK");
-  const c = saved(); assert.deepEqual([c.bt_entity, c.opt.link, c.opt.system], ["none", "wifi", "windows"]);
-  const ws = await page(); await sleep(200); assert.equal(ws.last("status").s, "error: wifi"); ws.say({ t: "a", n: "ESC" }); assert.deepEqual(await app.take(), []);
-  const pc = await wifiPc({ key: c.wifi_key }); await sleep(200); assert.equal(ws.last("status").s, "ready"); ws.say({ t: "defaults" }); ws.say({ t: "a", n: "ESC" }); assert.deepEqual(await pc.take(), ["k 1"]); assert.equal(ws.last("options").v.link, "wifi"); pc.sock.destroy(); ws.close();
-  q = await s.begin({}); assert.equal(q.title, "Your computer", "asked once"); assert.equal(q.fields.bt_entity.value, "none");
-}));
+test("first time: PIN, then the computer and a guess at the layout, then what to do next", () =>
+  withSetup({ ...NEW, country: "CH" }, async (s, app, saved) => {
+    let q = await s.begin({ pin: "1234" });
+    assert.equal(q.title, "Your computer");
+    assert.deepEqual(q.fields.bt_entity, {
+      value: "uc_bt.main.profile1",
+      items: [{ id: "uc_bt.main.profile1", label: { en: "PC (connected)" } }],
+    });
+    assert.equal(q.fields.layout.value, "ch");
+    assert.equal(q.fields.layout.items.length, 11);
+    assert.equal(q.fields.system.value, "windows");
+    q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "de" });
+    assert.match(q.fields.helper.value.en, /helper-token/);
+    assert.equal((await s.answer({})).state, "OK");
+    const c = saved();
+    assert.deepEqual([c.api_key, c.layout, c.bt_entity], ["new-key", "de", "uc_bt.main.profile1"]);
+    assert.ok(!JSON.stringify(c).includes("1234"), "the PIN isn't kept");
+  }));
+test("a wrong or missing PIN is asked again", () =>
+  withSetup(NEW, async (s) => {
+    let q = await s.begin({ pin: "" });
+    assert.equal(q.title, "Web configurator PIN");
+    q = await s.answer({ pin: "9" });
+    assert.match(q.fields.info.value.en, /didn't accept that PIN/);
+    q = await s.answer({ pin: "1234" });
+    assert.equal(q.title, "Your computer");
+  }));
+test("no computer paired yet: says how, and looks again", () =>
+  withSetup(NEW, async (s, app) => {
+    const pcs = app.pc.pcs;
+    app.pc.pcs = [];
+    let q = await s.begin({ pin: "1234" });
+    assert.equal(q.title, "Pair your computer first");
+    q = await s.answer({});
+    assert.equal(q.title, "Pair your computer first");
+    app.pc.pcs = pcs;
+    q = await s.answer({});
+    assert.equal(q.title, "Your computer");
+  }));
+test("several computers: the connected one first time, the chosen one after that", () =>
+  withSetup(NEW, async (s, app, saved) => {
+    app.pc.pcs = [
+      { id: "uc_bt.main.profile1", name: { en: "Laptop" }, connected: false },
+      { id: "uc_bt.main.profile2", name: "Mac mini", connected: true },
+    ];
+    let q = await s.begin({ pin: "1234" });
+    assert.equal(q.fields.bt_entity.value, "uc_bt.main.profile2");
+    assert.deepEqual(
+      q.fields.bt_entity.items.map((x) => x.label.en),
+      ["Laptop (not connected now)", "Mac mini (connected)"],
+    );
+    q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "mac", layout: "us" });
+    assert.equal(q.fields.helper, undefined, "the helper is for Windows");
+    assert.equal((await s.answer({})).state, "OK");
+    assert.equal(saved().opt.system, "mac");
+    q = await s.begin({});
+    assert.equal(q.fields.bt_entity.value, "uc_bt.main.profile1");
+    assert.equal(q.fields.layout.value, "us");
+  }));
+test("already set up: no PIN needed, unless the key was deleted", () =>
+  withSetup({}, async (s, app, saved) => {
+    let q = await s.begin({ pin: "" });
+    assert.equal(q.title, "Your computer");
+    assert.equal(q.fields.layout.value, "uk");
+    app.pc.key = "other";
+    q = await s.begin({ pin: "" });
+    assert.match(q.fields.info.value.en, /no longer works/);
+    q = await s.answer({ pin: "1234" });
+    assert.equal(q.title, "Your computer");
+    assert.equal(saved().api_key, "new-key");
+  }));
+test("without Bluetooth: Wi-Fi only", () =>
+  withSetup(NEW, async (s, app, saved) => {
+    app.pc.pcs = [];
+    let q = await s.begin({ pin: "1234" });
+    assert.match(q.fields.pair.value.en, /Remotes/);
+    assert.equal(q.fields.how.value, "paired");
+    q = await s.answer({ how: "wifi" });
+    assert.equal(q.title, "Your computer");
+    assert.equal(q.fields.bt_entity.value, "none");
+    q = await s.answer({ bt_entity: "none", system: "mac", layout: "uk" });
+    assert.ok(q.fields.helper);
+    assert.equal((await s.answer({})).state, "OK");
+    const c = saved();
+    assert.deepEqual([c.bt_entity, c.opt.link, c.opt.system], ["none", "wifi", "windows"]);
+    const ws = await page();
+    await sleep(200);
+    assert.equal(ws.last("status").s, "error: wifi");
+    ws.say({ t: "a", n: "ESC" });
+    assert.deepEqual(await app.take(), []);
+    const pc = await wifiPc({ key: c.wifi_key });
+    await sleep(200);
+    assert.equal(ws.last("status").s, "ready");
+    ws.say({ t: "defaults" });
+    ws.say({ t: "a", n: "ESC" });
+    assert.deepEqual(await pc.take(), ["k 1"]);
+    assert.equal(ws.last("options").v.link, "wifi");
+    pc.sock.destroy();
+    ws.close();
+    q = await s.begin({});
+    assert.equal(q.title, "Your computer", "asked once");
+    assert.equal(q.fields.bt_entity.value, "none");
+  }));
+
+// ---- the ready-made page
+const remote = (more = {}) => ({
+  instances: [{ integration_id: "pc_trackpad.main", driver_id: "pc_trackpad" }],
+  known: [],
+  icons: [],
+  activities: {
+    "uc.main.a1": {
+      name: "PC",
+      entities: ["hass.main.light"],
+      pages: [{ page_id: "p1", name: "Mine", items: [{ type: "text", text: "Hi" }] }],
+      buttons: { HOME: { short_press: { entity_id: "hass.main.light", cmd_id: "light.toggle" } } },
+    },
+    "uc.main.a2": { name: "TV", entities: [], pages: [], buttons: {} },
+  },
+  ...more,
+});
+const OURS = ["pc_trackpad.main.pc_trackpad", "pc_trackpad.main.pc_keyboard", "pc_trackpad.main.pc_buttons"];
+test("the setup offers to build the page: entities, icons, page first, buttons", () =>
+  withSetup({}, async (s, app, saved) => {
+    const R = (app.pc.remote = remote()),
+      a = R.activities["uc.main.a1"];
+    let q = await s.begin({ pin: "" });
+    q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+    assert.equal(q.title, "Trackpad page");
+    assert.equal(q.fields.activity.value, "none");
+    assert.deepEqual(
+      q.fields.activity.items.map((x) => x.label.en),
+      ["No activity: I'll build it myself", "PC", "TV"],
+    );
+    q = await s.answer({ activity: "uc.main.a1", buttons: "yes" });
+    assert.match(q.fields.next.value.en, /^PC has a new first page, Trackpad\. HOME and CH\+ \/ CH\u2212 are set for it\./);
+    assert.deepEqual(a.entities, ["hass.main.light", ...OURS]);
+    assert.deepEqual(
+      a.pages.map((p) => p.name),
+      ["Trackpad", "Mine"],
+    );
+    assert.deepEqual(a.pages[1].items, [{ type: "text", text: "Hi" }], "untouched");
+    const [pad, ...row] = a.pages[0].items;
+    assert.deepEqual(a.pages[0].grid, { width: 4, height: 12 });
+    assert.deepEqual(pad, {
+      type: "webview",
+      webview: { webview_id: OURS[0], interactive: true },
+      location: { x: 0, y: 0 },
+      size: { width: 4, height: 11 },
+    });
+    assert.deepEqual(
+      row.map((i) => [i.icon, i.command.params.command, i.location.x, i.location.y]),
+      [
+        ["custom:pctp-classic-keyboard.png", "KEYBOARD", 0, 11],
+        ["custom:pctp-classic-switch.png", "SWITCH_APP", 1, 11],
+        ["custom:pctp-classic-desktop.png", "DESKTOP", 2, 11],
+        ["custom:pctp-classic-tasks.png", "TASK_VIEW", 3, 11],
+      ],
+    );
+    assert.equal(R.icons.length, 4);
+    assert.deepEqual(
+      [
+        a.buttons.HOME.short_press.params.command,
+        a.buttons.HOME.long_press.params.command,
+        a.buttons.CHANNEL_UP.long_press.params.command,
+        a.buttons.CHANNEL_DOWN.short_press.params.command,
+      ],
+      ["KEYBOARD", "START_MENU", "DRAG", "RIGHT_CLICK"],
+    );
+    assert.equal((await s.answer({})).state, "OK");
+    assert.equal(saved().page_job, undefined);
+    // again: nothing twice
+    q = await s.begin({ pin: "" });
+    q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+    q = await s.answer({ activity: "uc.main.a1", buttons: "no" });
+    assert.match(q.fields.next.value.en, /^PC has the trackpad already, so no page was added\./);
+    assert.equal(a.pages.length, 2);
+    assert.equal(R.icons.length, 4);
+  }));
+test("the page: left alone unless asked, buttons only if wanted, and not next to another web view", () =>
+  withSetup({}, async (s, app) => {
+    const R = (app.pc.remote = remote()),
+      a = R.activities["uc.main.a1"],
+      go = async (answer) => {
+        await s.begin({ pin: "" });
+        await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+        return s.answer(answer);
+      };
+    let q = await go({ activity: "none", buttons: "yes" });
+    assert.match(q.fields.next.value.en, /^1\. Add the entities/);
+    assert.deepEqual(R.calls || [], [], "nothing on the remote was changed");
+    q = await go({ activity: "uc.main.a1", buttons: "no" });
+    assert.match(q.fields.next.value.en, /new first page, Trackpad\.\n/);
+    assert.equal(a.buttons.HOME.short_press.cmd_id, "light.toggle");
+    assert.equal(a.buttons.CHANNEL_UP, undefined);
+    R.activities["uc.main.a2"].pages.push({ page_id: "p1", items: [{ type: "webview", webview: { webview_id: "uc_web.main.x" } }] });
+    q = await go({ activity: "uc.main.a2", buttons: "no" });
+    assert.match(q.fields.next.value.en, /^TV already shows another web view/);
+    assert.equal(R.activities["uc.main.a2"].pages.length, 1);
+  }));
+test("the first setup: the page comes once the remote knows the integration", () =>
+  withSetup({ ...NEW }, async (s, app, saved) => {
+    const R = (app.pc.remote = remote({ instances: [] })),
+      a = R.activities["uc.main.a2"];
+    let q = await s.begin({ pin: "1234" });
+    q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+    q = await s.answer({ activity: "uc.main.a2", buttons: "yes" });
+    assert.match(q.fields.next.value.en, /^Your page is added as soon as this setup is finished/);
+    assert.ok(q.fields.helper);
+    assert.equal((await s.answer({})).state, "OK");
+    assert.equal(a.pages.length, 0);
+    assert.equal(saved().page_job.activity, "uc.main.a2");
+    R.instances.push({ integration_id: "pc_trackpad.main", driver_id: "pc_trackpad" });
+    await sleep(4500);
+    assert.deepEqual(
+      a.pages.map((p) => p.name),
+      ["Trackpad"],
+    );
+    assert.equal(a.buttons.HOME.short_press.params.command, "KEYBOARD");
+    assert.equal(saved().page_job, undefined);
+    const { get } = require("./helpers");
+    assert.match((await get("/log")).body, /pages: TV has a new first page, Trackpad/);
+  }));
+test("without activities the setup doesn't ask about a page", () =>
+  withSetup({}, async (s, app) => {
+    app.pc.remote = remote({ activities: {} });
+    await s.begin({ pin: "" });
+    const q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+    assert.equal(q.title, "Almost done");
+  }));

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.18
+
+- **The setup can build the page:** pick an activity and it adds the trackpad page with its four buttons, the entities and, if
+  you want, HOME and CH+ / CH−. Run the setup again to use it; no PIN needed.
+- **The icons under the trackpad follow the theme.** Only buttons that show one of this integration's own icons are touched.
+- **One interface:** full screen has the same mode buttons and the same five buttons as the page. The two rows of quick keys
+  are now one row of six, in both, and off until you switch it on (*Settings > Quick keys*). It still shows while you type with
+  the remote's own keyboard.
+- The sideways keyboard no longer opens by itself unless you switch that on. If you had it on, it stays on.
+- Fixed: a malformed message could stop the integration; it now also survives and logs anything unexpected.
+- Fixed: the first press of HOME after the screen woke could open the full-screen keyboard instead of the one in the page.
+- The page's style and script are files of their own now, and all code is formatted the same way (checked by the tests).
+
 ## 1.17
 
 - **Everything on a normal page of the activity.** The small panel now has big Pointer, Swipe and Circle buttons and five buttons

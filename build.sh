@@ -6,6 +6,7 @@ VERSION=$(node -p "require('./driver.json').version")
 rm -rf build && mkdir -p build/bin
 npm install --omit=dev --no-audit --no-fund
 cp -r src/* build/bin/
+cp -r icons build/bin/icons
 cp -r node_modules build/bin/
 cp LICENSE THIRD_PARTY.md build/bin/
 cp driver.json pc-trackpad.png build/ && cp driver.json build/bin/

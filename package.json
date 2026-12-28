@@ -7,7 +7,9 @@
   "license": "MIT",
   "scripts": {
     "build": "bash build.sh",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "format": "prettier --write \"src/**/*.{js,css}\" \"test/**/*.js\" \"art/*.js\"",
+    "format:check": "prettier --check \"src/**/*.{js,css}\" \"test/**/*.js\" \"art/*.js\""
   },
   "dependencies": {
     "@unfoldedcircle/integration-api": "0.6.0",
@@ -17,6 +19,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "playwright-core": "^1.66.1"
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3"
   }
 }

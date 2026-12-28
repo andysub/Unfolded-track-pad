@@ -15,13 +15,13 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 - **Typing** with the remote's own on-screen keyboard, in 11 keyboard layouts. Typos get a one-tap suggestion
   (English); nothing is ever changed by itself.
 - **Sideways keyboard**, if you prefer: turn the remote on its side for one with wide keys, symbols, Fn keys
-  and Ctrl / Alt / Win shortcuts. With the helper it opens by itself when you click into a text field.
+  and Ctrl / Alt / Win shortcuts. With the helper it can open by itself when you click into a text field.
 - **CH+ / CH− as mouse buttons:** press to click, hold to drag (with the helper). Or set them to scroll and zoom.
 - **Scroll:** the strip on the right, or Circle mode.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
 - **Fits on a normal page** of your activity, next to your own buttons and pages. Five buttons do the main thing with a tap and show the
   rest when held: keys, editing, browser, windows and typing.
-- **Quick keys** in the full screen, for Esc, Tab, Win, Alt+Tab, copy, paste and browser tabs; each one can be changed.
+- **Quick keys:** a row of six keys of your choice, if you want one (*Settings > Quick keys*).
 - **Settings on the remote:** speeds, scroll direction, hold time, scroll strip left or right, Windows or Mac shortcuts,
   and four **themes**: Classic, Fire, Miami and Terminal.
 
@@ -71,12 +71,17 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 3. Run the setup. Enter the web configurator PIN ([why?](#security)), then pick your computer, Windows or Mac, and the
    keyboard layout from the lists. If nothing is paired yet, it tells you how, or lets you go on with Wi-Fi only. To change these later, run the setup
    again and leave the PIN empty.
-4. Add the entities **PC Trackpad**, **PC Keyboard** (full screen) and **PC Buttons** (commands for your own buttons). *PC Scroll* is for the touch slider.
-5. Put a **web view** widget of *PC Trackpad* on a page of your PC activity. A good layout: a grid of 4 x 12, the widget over the
+4. **Let the setup build the page:** choose one of your activities, and it adds the trackpad as the first page, with four
+   buttons under it (keyboard, switch app, desktop, task view), and sets HOME and CH+ / CH− for it if you want. That's all.
+
+<details><summary>Or build the page yourself</summary>
+
+1. Add the entities **PC Trackpad**, **PC Keyboard** (full screen) and **PC Buttons** (commands for your own buttons).
+2. Put a **web view** widget of *PC Trackpad* on a page of your activity. A good layout: a grid of 4 x 12, the widget over the
    top 11 rows, and your own buttons in the last row. Swipe on that row to get to the other pages of the activity.
-   For the icons in the pictures, download `pc-trackpad-icons.zip` from Releases, upload the four of your theme as custom icons in the web configurator, and
-   give them the commands `KEYBOARD`, `SWITCH_APP`, `DESKTOP` and `TASK_VIEW` of *PC Buttons*. They don't change with the theme by themselves.
-6. Optional: give the activity's buttons commands of *PC Buttons*:
+3. For the icons in the pictures, upload the four of your theme from `pc-trackpad-icons.zip` (Releases) as custom icons and give them
+   the commands `KEYBOARD`, `SWITCH_APP`, `DESKTOP` and `TASK_VIEW` of *PC Buttons*.
+4. Give the activity's buttons commands of *PC Buttons*:
 
    | Button | Short press | Long press |
    |---|---|---|
@@ -84,7 +89,12 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
    | CH+ | `LEFT_CLICK` | `DRAG` |
    | CH− | `RIGHT_CLICK` | `MIDDLE_CLICK` |
 
-   Set a long press too: without one, the remote repeats the click while CH is held. On a normal page the remote keeps its buttons to the activity, so the trackpad doesn't get them by itself.
+   Set a long press too: without one, the remote repeats the click while CH is held. On a normal page the remote keeps its buttons
+   to the activity, so the trackpad doesn't get them by itself.
+
+</details>
+
+The icons under the trackpad change colour with the theme, by themselves. *PC Scroll* is an entity for the touch slider.
 
 **Updating** in place keeps your setup (curl asks for the PIN):
 
@@ -142,6 +152,9 @@ What you trust when you install this:
   key commands, open the full-screen page, and read the Bluetooth state, firmware version and battery level.
   The setup also reads the names of the paired computers and the remote's country, to fill in its lists. Delete the
   key in the web configurator to cut it off.
+- **Your pages** are changed in two cases only. When you ask the setup for the trackpad page, it adds that page, its entities and
+  icons, and sets three buttons if you say so. And when you change the theme, buttons that show one of this integration's own
+  icons get the icon in the new colour.
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
 - **The helper** sees which app and field has the focus and, after a click from the remote, whether the pointer is in it, and sends their names to the remote. It never sees what you

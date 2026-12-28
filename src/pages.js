@@ -43,7 +43,7 @@ async function themeIcons() {
   let changed = 0,
     uploaded = false;
   for (const a of await activities()) {
-    const at = "/activities/" + encodeURIComponent(a.entity_id) + "/ui/pages",
+    const at = "/activities/" + enc(a.entity_id) + "/ui/pages",
       r = await core("GET", at);
     if (!ok(r) || !Array.isArray(r.json)) continue;
     for (const page of r.json) {
@@ -59,113 +59,126 @@ async function themeIcons() {
         await uploadIcons(theme);
         uploaded = true;
       }
-      const w = await core("PATCH", at + "/" + encodeURIComponent(page.page_id), { body: { items } });
+      const w = await core("PATCH", at + "/" + enc(page.page_id), { body: { items } });
       if (!ok(w)) throw new Error("page not accepted (" + w.status + ")");
       changed += n;
     }
   }
   if (changed) evlog("pages:", changed, "icons now in the colour of", theme);
 }
-// Adds the trackpad page to an activity, with what it needs: our entities in the activity, the icons, and if wanted HOME and CH.
-// Returns what happened in a sentence, or null while the remote doesn't know this integration's entities yet (during the first setup).
+// The buttons the setup can set: short press, long press.
 const PAGE_BUTTONS = {
   HOME: ["KEYBOARD", "START_MENU"],
   CHANNEL_UP: ["LEFT_CLICK", "DRAG"],
   CHANNEL_DOWN: ["RIGHT_CLICK", "MIDDLE_CLICK"],
 };
+// What a button gets if it does nothing in that activity, and what the setup calls it afterwards.
 const FILL_BUTTONS = {
-  DPAD_UP: "UP",
-  DPAD_DOWN: "DOWN",
-  DPAD_LEFT: "LEFT",
-  DPAD_RIGHT: "RIGHT",
-  DPAD_MIDDLE: "ENTER",
-  BACK: "ESCAPE",
-  MENU: "CONTEXT_MENU",
-  VOLUME_UP: "VOLUME_UP",
-  VOLUME_DOWN: "VOLUME_DOWN",
-  MUTE: "MUTE",
-  PLAY: "PLAY_PAUSE",
-  PREV: "PREVIOUS_TRACK",
-  NEXT: "NEXT_TRACK",
-  STOP: "STOP",
+  DPAD_UP: ["UP", "arrows"],
+  DPAD_DOWN: ["DOWN", "arrows"],
+  DPAD_LEFT: ["LEFT", "arrows"],
+  DPAD_RIGHT: ["RIGHT", "arrows"],
+  DPAD_MIDDLE: ["ENTER", "OK"],
+  BACK: ["ESCAPE", "BACK"],
+  MENU: ["CONTEXT_MENU", "MENU"],
+  VOLUME_UP: ["VOLUME_UP", "volume"],
+  VOLUME_DOWN: ["VOLUME_DOWN", "volume"],
+  MUTE: ["MUTE", "mute"],
+  PLAY: ["PLAY_PAUSE", "play"],
+  PREV: ["PREVIOUS_TRACK", "previous"],
+  NEXT: ["NEXT_TRACK", "next"],
+  STOP: ["STOP", "stop"],
 };
+const enc = encodeURIComponent;
+const listed = (words) => (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]);
+// Adds the trackpad page to an activity, with what it needs: our entities in the activity, the icons, and if wanted the buttons.
+// Returns what happened in a sentence, or null while the remote doesn't know this integration's entities yet (during the first setup).
 async function addPage(activity, buttons) {
+  const id = await ourEntities();
+  if (!id) return null;
+  const at = "/activities/" + enc(activity),
+    r = await core("GET", at);
+  if (!ok(r) || !r.json) return "The activity wasn't found, so no page was added.";
+  const name = nameOf(r.json.name, activity);
+  if (!(await joinActivity(at, r.json, id))) return null;
+  const page = await buildPage(at, name, id);
+  if (!page.ok || !buttons) return page.said;
+  return page.said + (await setButtons(at, id)) + (await fillButtons(at, id));
+}
+// Has the remote configure our entities. Returns a function that gives an entity's full id, or null if they aren't on offer yet.
+async function ourEntities() {
   const inst = ((await core("GET", "/intg/instances?limit=100")).json || []).find((i) => i && i.driver_id === DRIVER_ID);
   if (!inst) return null;
-  const id = (n) => inst.integration_id + "." + n,
-    enc = encodeURIComponent,
-    act = "/activities/" + enc(activity);
-  let r = await core("POST", "/intg/instances/" + enc(inst.integration_id) + "/entities", {
+  const r = await core("POST", "/intg/instances/" + enc(inst.integration_id) + "/entities", {
     body: ["pc_trackpad", "pc_keyboard", "pc_buttons"],
   });
-  if (!ok(r)) return null; // the entities aren't on offer yet
-  r = await core("GET", act);
-  if (!ok(r) || !r.json) return "The activity wasn't found, so no page was added.";
-  const name = nameOf(r.json.name, activity),
-    had = ((r.json.options || {}).included_entities || []).filter((e) => e && e.available !== false).map((e) => e.entity_id);
-  r = await core("PATCH", act, {
-    body: { options: { entity_ids: [...new Set([...had, id("pc_trackpad"), id("pc_keyboard"), id("pc_buttons")])] } },
-  });
-  if (!ok(r)) return null; // most likely not configured yet: once more later
-  const pages = (await core("GET", act + "/ui/pages")).json || [],
+  return ok(r) ? (n) => inst.integration_id + "." + n : null;
+}
+// Puts our entities into the activity, next to those it has. False: most likely they aren't configured yet, so once more later.
+async function joinActivity(at, activity, id) {
+  const had = ((activity.options || {}).included_entities || []).filter((e) => e && e.available !== false).map((e) => e.entity_id),
+    entity_ids = [...new Set([...had, id("pc_trackpad"), id("pc_keyboard"), id("pc_buttons")])];
+  return ok(await core("PATCH", at, { body: { options: { entity_ids } } }));
+}
+const command = (id, name) => ({ entity_id: id("pc_buttons"), cmd_id: "remote.send_cmd", params: { command: name } });
+// The page: the trackpad over eleven rows of twelve, four buttons in the last. An activity can only show one web view.
+async function buildPage(at, name, id) {
+  const pages = (await core("GET", at + "/ui/pages")).json || [],
     web = pages.flatMap((p) => p.items || []).find((it) => it.type === "webview");
-  let said;
-  if (web)
-    said =
-      web.webview && web.webview.webview_id === id("pc_trackpad")
+  if (web) {
+    const ours = web.webview && web.webview.webview_id === id("pc_trackpad");
+    return {
+      ok: true,
+      said: ours
         ? `${name} has the trackpad already, so no page was added.`
-        : `${name} already shows another web view, and an activity can only have one: no page was added.`;
-  else {
-    await uploadIcons(cfg.opt.theme);
-    const cmd = (command) => ({ entity_id: id("pc_buttons"), cmd_id: "remote.send_cmd", params: { command } });
-    const items = [
-      {
-        type: "webview",
-        webview: { webview_id: id("pc_trackpad"), interactive: true },
-        location: { x: 0, y: 0 },
-        size: { width: 4, height: 11 },
-      },
-      ...Object.entries(ICONS).map(([n, c], x) => ({
-        type: "icon",
-        icon: "custom:" + iconName(cfg.opt.theme, n),
-        command: cmd(c),
-        location: { x, y: 11 },
-        size: { width: 1, height: 1 },
-      })),
-    ];
-    r = await core("POST", act + "/ui/pages", { body: { name: "Trackpad", grid: { width: 4, height: 12 }, items } });
-    if (!ok(r) || !r.json || !r.json.page_id)
-      return `The remote didn't accept the page for ${name} (${r.status}). The README says how to build it by hand.`;
-    await core("PATCH", act + "/ui/pages", { body: { page_order: [r.json.page_id, ...pages.map((p) => p.page_id)] } }); // first; if refused it stays last
-    said = `${name} has a new first page, Trackpad.`;
+        : `${name} already shows another web view, and an activity can only have one: no page was added.`,
+    };
   }
-  if (buttons) {
-    const put = (b, press, command) =>
-      core("PATCH", act + "/buttons/" + b, {
-        body: { [press]: { entity_id: id("pc_buttons"), cmd_id: "remote.send_cmd", params: { command } } },
-      });
-    let set = true;
-    for (const [b, [short, long]] of Object.entries(PAGE_BUTTONS))
-      for (const [press, command] of [
-        ["short_press", short],
-        ["long_press", long],
-      ])
-        set = ok(await put(b, press, command)) && set;
-    said += set ? " HOME and CH+ / CH\u2212 are set for it." : " Some of the buttons could not be set.";
-    // Buttons that do nothing in this activity get the obvious key. One that does anything at all is left alone.
-    r = await core("GET", act);
-    const now = ((r.json || {}).options || {}).button_mapping;
-    if (ok(r) && Array.isArray(now)) {
-      let filled = 0;
-      for (const [b, command] of Object.entries(FILL_BUTTONS)) {
-        const m = now.find((x) => x && x.button === b);
-        if (m && (m.short_press || m.long_press || m.double_press)) continue;
-        if (ok(await put(b, "short_press", command))) filled++;
-      }
-      if (filled) said += ` ${filled} buttons that did nothing there now work on the computer: arrows, OK, BACK, volume and play.`;
-    }
+  await uploadIcons(cfg.opt.theme);
+  const items = [
+    {
+      type: "webview",
+      webview: { webview_id: id("pc_trackpad"), interactive: true },
+      location: { x: 0, y: 0 },
+      size: { width: 4, height: 11 },
+    },
+    ...Object.entries(ICONS).map(([n, c], x) => ({
+      type: "icon",
+      icon: "custom:" + iconName(cfg.opt.theme, n),
+      command: command(id, c),
+      location: { x, y: 11 },
+      size: { width: 1, height: 1 },
+    })),
+  ];
+  const r = await core("POST", at + "/ui/pages", { body: { name: "Trackpad", grid: { width: 4, height: 12 }, items } });
+  if (!ok(r) || !r.json || !r.json.page_id)
+    return { ok: false, said: `The remote didn't accept the page for ${name} (${r.status}). The README says how to build it by hand.` };
+  await core("PATCH", at + "/ui/pages", { body: { page_order: [r.json.page_id, ...pages.map((p) => p.page_id)] } }); // first; if refused it stays last
+  return { ok: true, said: `${name} has a new first page, Trackpad.` };
+}
+const putButton = async (at, id, button, press, name) =>
+  ok(await core("PATCH", at + "/buttons/" + button, { body: { [press]: command(id, name) } }));
+async function setButtons(at, id) {
+  let all = true;
+  for (const [b, [short, long]] of Object.entries(PAGE_BUTTONS)) {
+    all = (await putButton(at, id, b, "short_press", short)) && all;
+    all = (await putButton(at, id, b, "long_press", long)) && all;
   }
-  return said;
+  return all ? " HOME and CH+ / CH\u2212 are set for it." : " Some of the buttons could not be set.";
+}
+// Buttons that do nothing in this activity get the obvious key. One that does anything at all is left alone.
+async function fillButtons(at, id) {
+  const r = await core("GET", at),
+    now = ((r.json || {}).options || {}).button_mapping;
+  if (!ok(r) || !Array.isArray(now)) return "";
+  const filled = [];
+  for (const [b, [name, word]] of Object.entries(FILL_BUTTONS)) {
+    const m = now.find((x) => x && x.button === b);
+    if (m && (m.short_press || m.long_press || m.double_press)) continue;
+    if (await putButton(at, id, b, "short_press", name)) filled.push(word);
+  }
+  if (!filled.length) return "";
+  return ` These did nothing there and now work on the computer: ${listed([...new Set(filled)])}.`;
 }
 // Chosen in the setup. During the first setup the remote doesn't know our entities yet, so it is tried again until it does.
 let pageTimer = null;

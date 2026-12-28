@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20
+
+- After setting the buttons, the setup names only the ones that did nothing before and now work on the computer.
+- For people who want to work on the code: the gestures, the setup and the page builder are split into small steps with names.
+  Nothing changes in how the trackpad behaves.
+
 ## 1.19
 
 - **No dead buttons after the setup.** When you let the setup set the buttons, it now also gives those that do nothing in that

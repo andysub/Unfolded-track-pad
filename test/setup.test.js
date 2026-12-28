@@ -257,7 +257,10 @@ test("buttons that do nothing get keys for the computer, and one that does anyth
     await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
     const q = await s.answer({ activity: "uc.main.a1", buttons: "yes" }),
       cmd = (b) => a.buttons[b].short_press && a.buttons[b].short_press.params && a.buttons[b].short_press.params.command;
-    assert.match(q.fields.next.value.en, / 11 buttons that did nothing there now work on the computer/);
+    assert.match(
+      q.fields.next.value.en,
+      / These did nothing there and now work on the computer: arrows, OK, MENU, volume, play, previous, next and stop\./,
+    );
     assert.deepEqual(
       ["DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_MIDDLE", "MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY", "PREV", "NEXT", "STOP"].map(cmd),
       ["DOWN", "LEFT", "RIGHT", "ENTER", "CONTEXT_MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY_PAUSE", "PREVIOUS_TRACK", "NEXT_TRACK", "STOP"],

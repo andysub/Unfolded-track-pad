@@ -1,5 +1,89 @@
-// The five buttons, with more behind each of them.
+// The buttons: the five of the panel with more behind them, the remote's own, and the way to the full screen and back.
 // A chapter of the page's script: all chapters share one scope (see CONTRIBUTING.md).
+// Buttons act on pointerdown and cancel it, so they never take the focus from the text box.
+function press(b, fn) {
+  b.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    fn();
+  });
+}
+document.querySelectorAll("button[data-a]").forEach((b) => press(b, () => act(b.dataset.a)));
+// To the full screen: for typing with the remote's own keyboard or a bigger sideways one, for the settings, or to stay there.
+// While the link is down, the tap is remembered and the page opens once it is back (15 s).
+function goFull(what) {
+  // the link answers every second: silent for 1.5 s means it died (e.g. the remote just woke)
+  const alive = ws && ws.readyState === 1 && performance.now() - lastPong < 1500;
+  if (alive) {
+    send({ t: "open_kb", for: what });
+    return;
+  }
+  pendingKb = performance.now();
+  pendingFor = what;
+  if (ws && ws.readyState === 1 && performance.now() - lastPong >= 1500) reconnectNow();
+  stxt.textContent = "Reconnecting\u2026 it opens when the link is back";
+}
+// Opened from the panel for one thing: when that is done, the full screen closes itself, back to the page it came from.
+let guest = null;
+function wanted(what) {
+  if (!FULL) return;
+  guest = what;
+  plog("full screen opened from a page: " + what);
+  if (what === "settings") openSettings();
+  else if (what === "type") {
+    if (side.wanted()) side.open("the panel");
+    else document.body.classList.add("want");
+  }
+}
+function leave(why) {
+  if (!guest || guest === "full") return;
+  plog("full screen closes itself: " + why);
+  guest = null;
+  document.body.classList.remove("want");
+  setTimeout(() => window.close(), 60);
+  setTimeout(() => plog("still open: the remote didn't close the page"), 1500);
+}
+// DRAG: takes hold of what is under the pointer until a tap or another press. The page isn't told when a button is let go.
+function takeHold() {
+  if (side.isOpen()) side.close("a button");
+  if (mode !== "pointer") setMode("pointer");
+  if (!dragOK) {
+    cue("Dragging needs the PC helper", "bad", 1500);
+    return;
+  }
+  if ((g && g.drag) || dropT !== null) return;
+  mb = { right: false, last: performance.now(), dx: 0, dy: 0, drag: true, sticky: true };
+  tally.chdrag++;
+  flush();
+  act0();
+  menu.dx = menu.dy = 0;
+  send({ t: "drag", on: true, right: false });
+  pad.classList.add("drag");
+  cue("Dragging \u2022 tap or CH to drop", "go");
+  keepAwake();
+}
+// Commands from the remote's own buttons and pages (the PC Buttons entity).
+function button(n) {
+  glideOff();
+  menuHide("nothing, a button");
+  more.hide("a button");
+  if (n === "KEYBOARD") {
+    if (side.isOpen()) side.close("a button");
+    else if (side.wanted()) side.open("a button");
+    else if (!FULL) goFull("type");
+    else document.body.classList.add("want");
+  } else if (n === "NEXT_MODE") {
+    setMode(MODES[(MODES.indexOf(mode) + 1) % 3]);
+    cue(mode[0].toUpperCase() + mode.slice(1), "", 900);
+  } else if (mb && mb.sticky)
+    chUp(); // any click or the same button again drops it
+  else if (n === "DRAG") takeHold();
+  else if (n === "LCLICK" || n === "RCLICK") {
+    if (side.dismiss("a button")) pop.skip = true;
+    act(n);
+    cue(n === "LCLICK" ? "Click" : "Right-click", "", 500);
+  }
+}
+
 // ---------------------------------------------------------------- the panel's buttons
 // Each does one thing with a tap and has related ones behind it. Hold it, or press and slide: they appear above it. Slide on to
 // one and let go, all in one go; or let go at once and tap one. Tapping the same thing again (Next tab, Undo) keeps them open.

@@ -242,7 +242,7 @@ function careful(step, now) {
   g.speed = g.speed === null ? v : g.speed * 0.6 + v * 0.4;
   g.movedAt = now;
   const part = (g.speed - CRAWL) / (STROLL - CRAWL);
-  return SLOWEST + (1 - SLOWEST) * Math.max(0, Math.min(1, part));
+  return slowest + (1 - slowest) * Math.max(0, Math.min(1, part));
 }
 function movePointer(dx, dy, now) {
   if (g.armed && !g.drag) {

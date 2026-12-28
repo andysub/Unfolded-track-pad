@@ -3,6 +3,7 @@
 ## 1.21
 
 - **Easier to hit small things:** a slow finger now moves the pointer much less, so there is room to aim. Fast movement is as before.
+  How much is a setting, *Slow aiming*: normal, light or off. Also behind the *Pointer* button (hold it).
 - **A tap clicks where the pointer was.** Until now the pointer moved a little as the finger landed and rolled, and clicked there.
 
 ## 1.20

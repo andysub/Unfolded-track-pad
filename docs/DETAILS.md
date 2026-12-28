@@ -6,7 +6,7 @@ The [README](../README.md) has the short version.
 
 - **Three trackpad modes**, switched at the top right and remembered:
   - **Pointer** – slide to move, tap to click, hold for right-click. The faster the finger, the further the pointer goes for the same
-    distance; slowly, it moves little, for small targets. A tap clicks where the pointer was, even if the finger rolls.
+    distance; slowly, it moves little, for small targets (*Slow aiming* in the settings: normal, light or off). A tap clicks where the pointer was, even if the finger rolls.
     With the [PC helper](../README.md#optional-pc-helper-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
     briefly to carry on dragging with another stroke; tap to drop at once.
     **Keep holding** about a second longer, until the pad turns violet, and slide to drag with the **right** button

@@ -7,6 +7,7 @@ const OPTIONS = {
   link: ["bluetooth", "wifi"], // wifi: through the PC helper, else Bluetooth
   start: ["last", "pointer", "swipe", "circle"],
   hold: ["normal", "off", "short", "long"],
+  aim: ["normal", "light", "off"], // how much less a slow finger moves the pointer
   effects: ["on", "off"],
   scroll: ["normal", "reversed"],
   scrollspeed: [3, 1, 2, 4, 5],

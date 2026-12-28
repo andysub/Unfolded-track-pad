@@ -1808,6 +1808,10 @@ test("small targets: a tap clicks where the pointer was, though the finger rolls
   }));
 test("small targets: a slow finger moves the pointer less, a fast one as before", () =>
   withPage(async (p, app) => {
+    const ws = await page("x");
+    ws.say({ t: "set", k: "hold", v: "off" }); // on a busy machine the slow finger gets slow enough for a hold
+    await sleep(100);
+    ws.close();
     const b = await p.locator("#pad").boundingBox(),
       go = async (px, step, every) => {
         await p.mouse.move(b.x + 60, b.y + 200);
@@ -1825,4 +1829,21 @@ test("small targets: a slow finger moves the pointer less, a fast one as before"
       fast = await go(240, 16, 12);
     assert.ok(slow > 0.4 && slow < 0.75, "slow: " + slow);
     assert.ok(fast > 1.9 && fast < 2.5, "fast: " + fast);
+    // how much, from behind the Pointer button
+    const choose = async (what) => {
+      await p.mouse.move(...(await p.mid(p.locator("#top button[data-m=pointer]"))));
+      await p.mouse.down();
+      await sleep(420);
+      await p.mouse.up();
+      if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/aim.png" });
+      await p.item(what).click();
+      await sleep(150);
+    };
+    await choose("Aim light");
+    const light = await go(40, 1, 25);
+    assert.ok(light > slow + 0.2 && light < 1.15, "light: " + light);
+    await choose("Aim off");
+    const off = await go(40, 1, 25);
+    assert.ok(off > 1.35 && off < 1.6, "off: " + off);
+    assert.ok(Math.abs((await go(240, 16, 12)) - fast) < 0.2, "fast stays");
   }));

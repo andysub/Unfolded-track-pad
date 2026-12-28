@@ -107,14 +107,26 @@ const more = (() => {
   function items(g) {
     const mac = opts && opts.system === "mac";
     if (g === "SPEED")
-      return [1, 2, 3, 4, 5].map((v) => ({
-        name: String(v),
-        on: v === speed,
-        run: () => {
-          setMode("pointer");
-          send({ t: "speed", v });
-        },
-      }));
+      return [
+        ...[1, 2, 3, 4, 5].map((v) => ({
+          name: String(v),
+          on: v === speed,
+          run: () => {
+            setMode("pointer");
+            send({ t: "speed", v });
+          },
+        })),
+        ...Object.keys(AIM).map((v) => ({
+          name: "Aim " + v,
+          wide: true,
+          on: !!opts && opts.aim === v,
+          run: () => {
+            setMode("pointer");
+            set("aim", v);
+            cue("Slow aiming: " + v, "", 900);
+          },
+        })),
+      ];
     if (g === "KEYS")
       return [
         A("Tab", "TAB", again),
@@ -197,7 +209,7 @@ const more = (() => {
         const e = document.createElement("button");
         e.tabIndex = -1;
         e.textContent = it.name;
-        e.className = (it.warn ? "warn " : "") + (it.on ? "on" : "");
+        e.className = (it.warn ? "warn " : "") + (it.wide ? "wide " : "") + (it.on ? "on" : "");
         e.addEventListener("click", () => {
           if (!byTouch) return;
           run(it, "tapped");

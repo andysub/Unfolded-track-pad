@@ -102,6 +102,12 @@ Object.assign(SCAN, {
   KEY_SYSRQ: 0xe037,
   KEY_APPLICATION: 0xe05d,
   CONSUMER_PLAY_PAUSE: 0xe022,
+  CONSUMER_SCAN_NEXT_TRACK: 0xe019,
+  CONSUMER_SCAN_PREVIOUS_TRACK: 0xe010,
+  CONSUMER_STOP: 0xe024,
+  CONSUMER_VOLUME_INCREMENT: 0xe030,
+  CONSUMER_VOLUME_DECREMENT: 0xe02e,
+  CONSUMER_MUTE: 0xe020,
 });
 // A Bluetooth command in the words above, or null if it has none.
 function line(command) {

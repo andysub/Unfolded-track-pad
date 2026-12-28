@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.19
+
+- **No dead buttons after the setup.** When you let the setup set the buttons, it now also gives those that do nothing in that
+  activity a job on the computer: the D-pad moves, OK is Enter, BACK is Esc, MENU the right-click menu, and volume, mute, play,
+  next, previous and stop do what they say. A button that already does anything is left as it is.
+- *PC Buttons* has these as commands for your own buttons and pages too. Arrows and volume go on while held.
+- Volume and media keys also go over Wi-Fi.
+- The icons change colour the next time the page is opened; the README now says so.
+- For people who want to work on the code: the integration and the page's script are split into parts by what they do, there is
+  a guide (`CONTRIBUTING.md`), and a check for names that don't exist. Nothing changes in how it works.
+
 ## 1.18
 
 - **The setup can build the page:** pick an activity and it adds the trackpad page with its four buttons, the entities and, if

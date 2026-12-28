@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { start, page, get, post, sleep, wifiPc, WIFI, PORT } = require("./helpers"),
+const { start, page, get, sleep, wifiPc, WIFI, PORT } = require("./helpers"),
   { line, lane, text } = require("../src/wifi");
 const { LAYOUTS, textToCommands } = require("../src/keymap");
 const run = (cfg, fn) => async () => {

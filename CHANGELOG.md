@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22
+
+- **PC helper with administrator rights, if you want:** open `Install-Admin.cmd` instead of `Install.cmd`, and the trackpad also works over
+  Wi-Fi in programs run as administrator, such as Task Manager. For PCs without Bluetooth, where nothing else can take over there.
+  Its files then live in `Program Files`, where only administrators can change them.
+- The README says what happens in such programs, and what to do about it.
+
 ## 1.21
 
 - **Easier to hit small things:** a new setting, *Slow aiming* (also behind the *Pointer* button: hold it). With it, a slow finger moves

@@ -135,7 +135,8 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   "client isolation" keep the PC and the remote apart.
 - **Small things are hard to hit.** Set *Slow aiming* to *Normal* (in the settings, or hold *Pointer*). If the pointer then
   feels slow, Windows' *Enhance pointer precision* is on as well: switch that off, or use *Light*. A lower pointer speed helps too.
-- **The pointer stops over Wi-Fi with Task Manager in front.** Update the PC helper: since 1.20 Bluetooth takes over there.
+- **The pointer stops over Wi-Fi with Task Manager in front.** Windows keeps normal programs out of those run as administrator.
+  Update the PC helper: since 1.20 Bluetooth takes over there. Without Bluetooth, install the helper with `Install-Admin.cmd`.
 - **"Not possible here over Wi-Fi".** Windows keeps the helper out of this program or screen, and Bluetooth isn't connected.
 
 - **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it

@@ -31,13 +31,26 @@ try {
   Check ((Run @('-NoWifi', '-NoRing')) -eq 0) 'switches Wi-Fi and the ring off'
   $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json; Check (-not $s.Key -and $s.NoRing) 'both are off'
   $null = Run @('-Ring'); $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json; Check (-not $s.Key -and -not $s.NoRing) 'the ring comes back, Wi-Fi stays off'
+  # with administrator rights (this machine has them already, so Windows doesn't ask)
+  $adm = Join-Path $env:ProgramFiles 'PC Trackpad'; $level = { "$((Get-ScheduledTask 'PC Trackpad focus helper').Principal.RunLevel)" }
+  Check ((Run @('-Token', $code, '-Wifi') 'Install-Admin.cmd') -eq 0) 'installs with administrator rights'
+  $s = Get-Content "$adm\settings.json" -Raw | ConvertFrom-Json
+  Check ($s.Token -eq 'good' -and $s.Key -and -not (Test-Path $dir)) 'settings moved to Program Files, nothing left in the user folder'
+  Check ((& $level) -eq 'Highest') 'the task runs with the highest rights'
+  Check (-not ((& icacls.exe $adm) -match 'BUILTIN\\Users|Authenticated Users|Everyone')) 'only administrators get at that folder'
+  $h = @(Helpers); Check ($h.Count -eq 1 -and $h[0].CommandLine -like "*$adm*") 'one helper, from there'
+  $n = Polls; Check (Soon { (Polls) -gt $n }) 'and it talks to the integration'
+  Check ((Run @()) -eq 0 -and (Test-Path "$adm\settings.json") -and (& $level) -eq 'Highest') 'an update keeps the rights'
+  Check ((Run @('-NoAdmin')) -eq 0 -and -not (Test-Path $adm) -and (& $level) -eq 'Limited') 'and -NoAdmin gives them up'
+  $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json; Check ($s.Token -eq 'good' -and $s.Key) 'with the settings back in the user folder'
   # an installation from before 1.9 had the settings inside the helper
   Remove-Item "$dir\settings.json"; Set-Content "$dir\pc-focus-helper.ps1" "param(`n  [string]`$Remote = `"127.0.0.1`",`n  [string]`$Token  = `"good`"`n)"
   Check ((Run @('-NoDrag')) -eq 0) 'updates an installation from before 1.9'
   $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
   Check ($s.Remote -eq '127.0.0.1' -and $s.Token -eq 'good' -and $s.NoDrag) 'its settings were taken over, dragging off'
   $n = Polls; Start-Sleep 4; Check ((Polls) -eq $n) 'with -NoDrag it never asks about the button'
+  $null = Run @() 'Install-Admin.cmd'
   Check ((Run @() 'Uninstall.cmd') -eq 0) 'uninstalls'
-  Check (-not (Test-Path $dir) -and @(Helpers).Count -eq 0 -and -not (Get-ScheduledTask 'PC Trackpad focus helper' -ErrorAction SilentlyContinue)) 'nothing left behind'
+  Check (-not (Test-Path $dir) -and -not (Test-Path $adm) -and @(Helpers).Count -eq 0 -and -not (Get-ScheduledTask 'PC Trackpad focus helper' -ErrorAction SilentlyContinue)) 'nothing left behind'
 } finally { Stop-Process -Id $node.Id -Force -ErrorAction SilentlyContinue }
 if ($bad) { exit 1 }

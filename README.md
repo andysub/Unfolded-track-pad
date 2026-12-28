@@ -118,6 +118,14 @@ will do, and a **type bar that appears** when you click into a text field.
 2. Open **`Install.cmd`**. It asks for your remote's address and the helper code (shown at the end of the setup),
    checks both, asks whether the trackpad may also work over Wi-Fi, and starts the helper at every sign-in. No administrator rights needed.
 
+**Programs run as administrator** (Task Manager, installers, some games' launchers) take nothing from a normal program like
+the helper: Windows protects them. While one is in front, the trackpad uses Bluetooth instead, by itself. If the PC isn't paired
+over Bluetooth, the pointer stops there until another window is in front, so either pair it as well, or open
+**`Install-Admin.cmd`** instead of `Install.cmd`: the helper then runs with administrator rights and works in those programs too.
+Windows asks for permission, also at every update, and the helper's files go to `Program Files`, where only administrators can
+change them. `Install.cmd -NoAdmin` goes back. Windows' own "Do you want to allow…" prompts and the sign-in screen stay out of
+reach either way.
+
 Windows may warn about it, because the scripts aren't signed. They are plain text, so you can read them first.
 Open `Install.cmd` again to update (it keeps your settings) and `Uninstall.cmd` to remove it.
 `Install.cmd -NoDrag` leaves dragging out, `Install.cmd -NoRing` the ring.
@@ -131,7 +139,8 @@ Bluetooth is the default. With the helper on a Windows PC you can switch to Wi-F
 | On the PC | Nothing to install | The helper has to run, and you have to allow it |
 | Works with | Anything that takes a Bluetooth keyboard and mouse | Windows only |
 | Setting it up | Pairing, which can be fiddly | No pairing: paste one code |
-| Sign-in screen, admin prompts, programs run as administrator (such as Task Manager) | Yes | No, Windows blocks it: Bluetooth takes over if it is connected |
+| Programs run as administrator (such as Task Manager) | Yes | Only if the helper has administrator rights (`Install-Admin.cmd`); else Bluetooth takes over, if it is connected |
+| Sign-in screen, "Do you want to allow…" prompts | Yes | No, Windows blocks it: Bluetooth takes over, if it is connected |
 | Characters | Those of your keyboard layout, which has to be set right | Any, including É and emoji, whatever the layout (a few programs, such as games and virtual machines, may ignore them) |
 | Depends on | The PC being in Bluetooth range | Your home network: remote and PC on the same one, with good Wi-Fi |
 | After the remote slept | A few seconds to reconnect | Usually quicker, once the remote's Wi-Fi is up |
@@ -171,6 +180,8 @@ What you trust when you install this:
   from your remote. The helper connects to the remote, so no port is open on the PC. Everything on that connection is
   encrypted and checked with a key that is part of the helper code and never sent. Whoever has the code could control the
   PC, so don't share it. `Install.cmd -NoWifi` stops it again.
+- **With administrator rights** (`Install-Admin.cmd`, your choice) the helper can also control programs run as administrator, so
+  whoever has the helper code could too. In return its script and settings are kept where only administrators can change them.
 - **The helper token** also opens the integration's log, which includes those app and field names. Don't share the
   sensor that shows it.
 - **The rest isn't encrypted.** Focus reports, dragging and the log are plain HTTP on your home network (port 10778), so someone on

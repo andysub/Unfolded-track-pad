@@ -97,7 +97,19 @@ async function start({
     if (!act) return false;
     if (!a) return (reply({}, 404), true);
     if (rest === "" && m === "GET")
-      return (reply({ name: { en: a.name }, options: { included_entities: a.entities.map((entity_id) => ({ entity_id })) } }), true);
+      return (
+        reply({
+          name: { en: a.name },
+          options: {
+            included_entities: a.entities.map((entity_id) => ({ entity_id })),
+            button_mapping:
+              "BACK HOME POWER VOLUME_UP VOLUME_DOWN DPAD_UP DPAD_LEFT DPAD_MIDDLE DPAD_RIGHT DPAD_DOWN CHANNEL_UP CHANNEL_DOWN MUTE RECORD MENU VOICE PREV STOP PLAY NEXT"
+                .split(" ")
+                .map((button) => ({ button, ...a.buttons[button] })),
+          },
+        }),
+        true
+      );
     if (rest === "" && m === "PATCH") {
       const ids = json().options.entity_ids;
       if (ids.some((x) => !R.known.includes(x) && !a.entities.includes(x))) return (reply({ code: "NOT_FOUND" }, 400), true);

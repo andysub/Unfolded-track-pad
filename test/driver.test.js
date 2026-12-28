@@ -316,8 +316,7 @@ test("PC Buttons: commands for the remote's own buttons and pages", async () => 
 });
 test("a malformed message doesn't stop the integration", () =>
   withApp({}, async (app) => {
-    const { post } = require("./helpers"),
-      ws = await page("panel");
+    const ws = await page("panel");
     for (const m of ["null", "5", "[1]", '"x"', '{"t":"take","id":{}}', '{"t":"open_kb","for":{}}']) ws.send(m);
     await new Promise((r) => {
       const q = require("http").request(
@@ -448,4 +447,70 @@ test("the icons under the trackpad follow the theme, and nothing else on the pag
     assert.deepEqual(icons("a2"), ["custom:pctp-classic-desktop.png"], "one after the other");
     assert.match((await get("/log")).body, /pages: 3 icons now in the colour of fire/);
     ws.close();
+  }));
+test("PC Buttons: arrows, volume and media for buttons that were empty, repeating only where that is wanted", () =>
+  withApp({}, async (app) => {
+    const uc = new (require("ws"))("ws://127.0.0.1:9099");
+    await new Promise((r) => uc.on("open", r));
+    let id = 1;
+    uc.send(JSON.stringify({ kind: "req", id: id++, msg: "subscribe_events", msg_data: { entity_ids: ["pc_buttons"] } }));
+    await sleep(100);
+    const cmd = async (command, more = {}) => {
+      uc.send(
+        JSON.stringify({
+          kind: "req",
+          id: id++,
+          msg: "entity_command",
+          msg_data: { entity_type: "remote", entity_id: "pc_buttons", cmd_id: "send_cmd", params: { command, ...more } },
+        }),
+      );
+      return app.take(150);
+    };
+    const all = {};
+    for (const c of [
+      "UP",
+      "DOWN",
+      "LEFT",
+      "RIGHT",
+      "ENTER",
+      "ESCAPE",
+      "CONTEXT_MENU",
+      "PAGE_UP",
+      "VOLUME_UP",
+      "VOLUME_DOWN",
+      "MUTE",
+      "PLAY_PAUSE",
+      "NEXT_TRACK",
+      "PREVIOUS_TRACK",
+      "STOP",
+    ])
+      all[c] = (await cmd(c))[0];
+    assert.deepEqual(all, {
+      UP: "KEY_UP_ARROW",
+      DOWN: "KEY_DOWN_ARROW",
+      LEFT: "KEY_LEFT_ARROW",
+      RIGHT: "KEY_RIGHT_ARROW",
+      ENTER: "KEY_RETURN",
+      ESCAPE: "KEY_ESC",
+      CONTEXT_MENU: "KEY_APPLICATION",
+      PAGE_UP: "KEY_PAGE_UP",
+      VOLUME_UP: "CONSUMER_VOLUME_INCREMENT",
+      VOLUME_DOWN: "CONSUMER_VOLUME_DECREMENT",
+      MUTE: "CONSUMER_MUTE",
+      PLAY_PAUSE: "CONSUMER_PLAY_PAUSE",
+      NEXT_TRACK: "CONSUMER_SCAN_NEXT_TRACK",
+      PREVIOUS_TRACK: "CONSUMER_SCAN_PREVIOUS_TRACK",
+      STOP: "CONSUMER_STOP",
+    });
+    assert.deepEqual(await cmd("DOWN", { repeat: 3 }), ["KEY_DOWN_ARROW"], "a held arrow goes on");
+    assert.deepEqual(await cmd("VOLUME_UP", { press: true }), ["CONSUMER_VOLUME_INCREMENT"]);
+    assert.deepEqual(await cmd("ENTER", { repeat: 3 }), [], "a held Enter doesn't");
+    assert.deepEqual(await cmd("MUTE", { repeat: 2 }), []);
+    const { line } = require("../src/wifi");
+    assert.deepEqual(
+      ["CONSUMER_VOLUME_INCREMENT", "CONSUMER_MUTE", "CONSUMER_STOP"].map(line),
+      ["k e030", "k e020", "k e024"],
+      "over Wi-Fi too",
+    );
+    uc.close();
   }));

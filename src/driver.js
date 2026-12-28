@@ -7,144 +7,29 @@
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
-const crypto = require("crypto");
 const WebSocket = require("ws");
 const uc = require("@unfoldedcircle/integration-api");
 const { LAYOUTS, LAYOUT_NAMES, shortcut, textToCommands } = require("./keymap");
 const speller = require("./suggest");
 const options = require("./options");
 const wifiLink = require("./wifi");
+const config = require("./config");
+const { cfg, noBluetooth } = config;
+const saveCfg = config.save;
+const log = require("./log");
+const { LOG, evlog, evText, loadLog, logRequest, pageLog } = log;
+const { core } = require("./remote-api");
+const { ACTIONS, MAC } = require("./actions");
+const { themeIcons, pagesJob, pageJob } = require("./pages");
+const setup = require("./setup");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
-const CORE_HOSTS = ["127.0.0.1", "localhost"]; // the Core API listens on port 80 on the remote
-const KEY_NAME = "PC Trackpad";
-const CORE_PORT = Number(process.env.UC_CORE_PORT) || 80; // only the tests change this
-let combineXY = true; // "MOUSE_X_n+MOUSE_Y_n" moves both axes in one request; switched off if the firmware refuses it
-const LOG = (...a) => console.log(new Date().toISOString(), "[pc-trackpad]", ...a);
-
 const driver = new uc.IntegrationAPI();
-const cfgFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad.json");
-
-let cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk", speed: 3, opt: options.read() };
-function loadCfg() {
-  let saved = {};
-  try {
-    saved = JSON.parse(fs.readFileSync(cfgFile(), "utf8"));
-    cfg = Object.assign(cfg, saved);
-  } catch (_) {}
-  cfg.opt = options.read(cfg.opt);
-  // settings of the removed test labs (1.6.x)
-  if ("labs" in cfg || "kb_autopop" in cfg) {
-    delete cfg.labs;
-    delete cfg.kb_autopop;
-    saveCfg();
-  }
-  if (!cfg.page_token) {
-    cfg.page_token = crypto.randomBytes(18).toString("hex");
-    saveCfg();
-  }
-  // A separate, low-privilege token for the optional PC helper: it can report the PC's focused
-  // control, learn when to hold the left button for a drag, and read the log (/log), never type or open anything.
-  if (!cfg.agent_token) {
-    cfg.agent_token = crypto.randomBytes(12).toString("hex");
-    saveCfg();
-  }
-  // The key for the Wi-Fi way to the PC, which can move the pointer and type. Shown in the setup only, never sent or logged.
-  if (!/^[0-9a-f]{32}$/.test(cfg.wifi_key || "")) {
-    cfg.wifi_key = crypto.randomBytes(16).toString("hex");
-    saveCfg();
-  }
-}
-function saveCfg() {
-  try {
-    fs.writeFileSync(cfgFile(), JSON.stringify(cfg));
-  } catch (e) {
-    LOG("save failed", e.message);
-  }
-}
-
-// ---------------------------------------------------------------- Core REST API
-const agent = new http.Agent({ keepAlive: true, maxSockets: 2 });
-// file: { name, type, data } is sent as a form upload instead of a JSON body.
-function core(method, apiPath, { body, basicPin, host, file } = {}) {
-  return new Promise((resolve, reject) => {
-    const mark = "----pctp" + crypto.randomBytes(8).toString("hex");
-    const data = file
-      ? Buffer.concat([
-          Buffer.from(
-            `--${mark}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\nContent-Type: ${file.type}\r\n\r\n`,
-          ),
-          file.data,
-          Buffer.from(`\r\n--${mark}--\r\n`),
-        ])
-      : body === undefined
-        ? null
-        : Buffer.from(JSON.stringify(body));
-    const headers = { Accept: "application/json" };
-    if (data) {
-      headers["Content-Type"] = file ? "multipart/form-data; boundary=" + mark : "application/json";
-      headers["Content-Length"] = data.length;
-    }
-    if (basicPin) headers.Authorization = "Basic " + Buffer.from("web-configurator:" + basicPin).toString("base64");
-    else if (cfg.api_key) headers.Authorization = "Bearer " + cfg.api_key;
-    const req = http.request(
-      { host: host || cfg.core_host || CORE_HOSTS[0], port: CORE_PORT, path: "/api" + apiPath, method, headers, agent, timeout: 4000 },
-      (res) => {
-        const chunks = [];
-        res.on("data", (c) => chunks.push(c));
-        res.on("end", () => {
-          const text = Buffer.concat(chunks).toString();
-          let json = null;
-          try {
-            json = text ? JSON.parse(text) : null;
-          } catch (_) {}
-          resolve({ status: res.statusCode, json, text });
-        });
-      },
-    );
-    req.on("timeout", () => req.destroy(new Error("core API timeout")));
-    req.on("error", reject);
-    if (data) req.write(data);
-    req.end();
-  });
-}
-
-async function findCoreHost(pin) {
-  let refused = false; // it answered, but not to this PIN
-  for (const h of CORE_HOSTS) {
-    try {
-      const r = await core("GET", "/system", { basicPin: pin, host: h });
-      if (r.status === 200) return { host: h };
-      LOG(h, "->", r.status);
-      refused = refused || r.status === 401 || r.status === 403;
-    } catch (e) {
-      LOG("core at", h, "unreachable:", e.message);
-    }
-  }
-  return { host: null, refused };
-}
-
-async function createApiKey(pin) {
-  const body = { name: KEY_NAME, scopes: ["admin"] };
-  let r = await core("POST", "/auth/api_keys", { body, basicPin: pin });
-  if (r.status === 401 || r.status === 403) throw new Error("PIN rejected");
-  if (r.status !== 201) {
-    // A key with this name already exists (e.g. after a reinstall): revoke it and try again.
-    const list = await core("GET", "/auth/api_keys?limit=100", { basicPin: pin });
-    const old = (list.json || []).find((k) => k.name === KEY_NAME);
-    if (old) {
-      await core("DELETE", "/auth/api_keys/" + encodeURIComponent(old.key_id), { basicPin: pin });
-    }
-    r = await core("POST", "/auth/api_keys", { body, basicPin: pin });
-  }
-  if (r.status !== 201 || !r.json?.api_key) throw new Error("API key not created (" + r.status + " " + r.text.slice(0, 120) + ")");
-  return r.json.api_key;
-}
+let combineXY = true; // "MOUSE_X_n+MOUSE_Y_n" moves both axes in one request; switched off if the firmware refuses it
 
 // The entity also says whether the PC is really connected; firmware that doesn't report it counts as connected.
 let pcConnected = true;
-const noBluetooth = () => cfg.bt_entity === "none"; // set up for Wi-Fi only
 async function checkAccess() {
   if (noBluetooth()) {
     pcConnected = false;
@@ -557,98 +442,6 @@ setInterval(() => {
   if (drag.stageOf && Date.now() - drag.stageOf.heard > 5000) drag.unhold(drag.stageOf);
 }, 1000).unref();
 
-// Named actions the page may ask for (nothing else is forwarded).
-const ACTIONS = {
-  UP: "KEY_UP_ARROW",
-  DOWN: "KEY_DOWN_ARROW",
-  LEFT: "KEY_LEFT_ARROW",
-  RIGHT: "KEY_RIGHT_ARROW",
-  ENTER: "KEY_RETURN",
-  ESC: "KEY_ESC",
-  START: "LCTRL+KEY_ESC",
-  TASKVIEW: "LGUI+KEY_TAB",
-  LCLICK: "MOUSE_BTN_1",
-  RCLICK: "MOUSE_BTN_2",
-  MCLICK: "MOUSE_BTN_3",
-  PLAYPAUSE: "CONSUMER_PLAY_PAUSE",
-  FULLSCREEN: "KEY_F11",
-  SPACE: "KEY_SPACE",
-  BACKSPACE: "KEY_BACKSPACE",
-  TAB: "KEY_TAB",
-  DELETE: "KEY_DELETE",
-  ALTTAB: "LALT+KEY_TAB",
-  COPY: "LCTRL+KEY_C",
-  PASTE: "LCTRL+KEY_V",
-  DESKTOP: "LGUI+KEY_D",
-  ZOOMIN: "LCTRL+KEY_EQUAL",
-  ZOOMOUT: "LCTRL+KEY_MINUS",
-  MENU: "KEY_APPLICATION",
-  // browser / shape gestures
-  BACKNAV: "LALT+KEY_LEFT_ARROW",
-  FWDNAV: "LALT+KEY_RIGHT_ARROW",
-  REFRESH: "KEY_F5",
-  CLOSETAB: "LCTRL+KEY_W",
-  NEWTAB: "LCTRL+KEY_T",
-  NEXTTAB: "LCTRL+KEY_TAB",
-  F1: "KEY_F1",
-  F2: "KEY_F2",
-  F3: "KEY_F3",
-  F4: "KEY_F4",
-  F5: "KEY_F5",
-  F6: "KEY_F6",
-  F7: "KEY_F7",
-  F8: "KEY_F8",
-  F9: "KEY_F9",
-  F10: "KEY_F10",
-  F11: "KEY_F11",
-  F12: "KEY_F12",
-  HOME: "KEY_HOME",
-  END: "KEY_END",
-  PGUP: "KEY_PAGE_UP",
-  PGDN: "KEY_PAGE_DOWN",
-  INSERT: "KEY_INSERT",
-  PRTSC: "KEY_SYSRQ",
-  CUT: "LCTRL+KEY_X",
-  UNDO: "LCTRL+KEY_Z",
-  SELECTALL: "LCTRL+KEY_A",
-  FIND: "LCTRL+KEY_F",
-  SAVE: "LCTRL+KEY_S",
-  REDO: "LCTRL+KEY_Y",
-  REOPENTAB: "LCTRL+LSHIFT+KEY_T",
-  CLOSEAPP: "LALT+KEY_F4",
-  SNAPL: "LGUI+KEY_LEFT_ARROW",
-  SNAPR: "LGUI+KEY_RIGHT_ARROW",
-  SNAPUP: "LGUI+KEY_UP_ARROW",
-  SNAPDOWN: "LGUI+KEY_DOWN_ARROW",
-  MONITOR: "LGUI+LSHIFT+KEY_RIGHT_ARROW",
-  TASKMGR: "LCTRL+LSHIFT+KEY_ESC",
-  SNIP: "LGUI+LSHIFT+KEY_S",
-  HISTORY: "LGUI+KEY_V", // Windows' own list of what was copied
-};
-// Where a Mac uses something else.
-const MAC = {
-  START: "LGUI+KEY_SPACE",
-  TASKVIEW: "LCTRL+KEY_UP_ARROW",
-  DESKTOP: "KEY_F11",
-  ALTTAB: "LGUI+KEY_TAB",
-  COPY: "LGUI+KEY_C",
-  PASTE: "LGUI+KEY_V",
-  CUT: "LGUI+KEY_X",
-  UNDO: "LGUI+KEY_Z",
-  SELECTALL: "LGUI+KEY_A",
-  FIND: "LGUI+KEY_F",
-  SAVE: "LGUI+KEY_S",
-  ZOOMIN: "LGUI+KEY_EQUAL",
-  ZOOMOUT: "LGUI+KEY_MINUS",
-  BACKNAV: "LGUI+KEY_LEFT_ARROW",
-  FWDNAV: "LGUI+KEY_RIGHT_ARROW",
-  REFRESH: "LGUI+KEY_R",
-  CLOSETAB: "LGUI+KEY_W",
-  NEWTAB: "LGUI+KEY_T",
-  REDO: "LGUI+LSHIFT+KEY_Z",
-  REOPENTAB: "LGUI+LSHIFT+KEY_T",
-  CLOSEAPP: "LGUI+KEY_Q",
-};
 const VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).version;
 // Ctrl, Alt, Win or Shift with one other key, from the sideways keyboard: k is a character or the name of an action that is a single key.
 const MODS = { CTRL: "LCTRL", ALT: "LALT", WIN: "LGUI", SHIFT: "LSHIFT" },
@@ -750,7 +543,7 @@ function authorised(req) {
 const PAGE = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
 const page = () => PAGE.replace('data-theme="classic"', 'data-theme="' + cfg.opt.theme + '"'); // already right in the first frame
 const FILES = {
-  "/app.js": ["text/javascript; charset=utf-8", fs.readFileSync(path.join(__dirname, "public", "app.js"))],
+  "/app.js": ["text/javascript; charset=utf-8", require("./page-script")],
   "/style.css": ["text/css; charset=utf-8", fs.readFileSync(path.join(__dirname, "public", "style.css"))],
 };
 const ART = Object.fromEntries(
@@ -878,7 +671,7 @@ wss.on("connection", (ws, req) => {
       toPages(optState());
       toPages({ t: "speed", v: cfg.speed });
     } else if (m.t === "open_kb") openKeyboard(m.for);
-    else if (m.t === "take") taken(ws, m.id);
+    else if (m.t === "take") buttons.taken(ws, m.id);
     else if (m.t === "log" && typeof m.s === "string") pageLog(m.s);
     else if (m.t === "word") spell.answer(ws, m);
     else if (m.t === "ignored" || m.t === "undone") spell.learn(m.w, m.t === "undone");
@@ -1215,347 +1008,7 @@ function scrollEntities() {
   ];
 }
 
-// ---------------------------------------------------------------- PC Buttons: the same things for the remote's own buttons and pages
-// A normal page keeps the activity's own button mapping, so CH and HOME don't reach the trackpad there. These commands can be put on
-// them, or on icons and texts of a page. Clicks and the keyboard go through the open page, which knows about locked keys.
-const BUTTONS = {
-  KEYBOARD: null,
-  NEXT_MODE: null,
-  DRAG: null,
-  LEFT_CLICK: "LCLICK",
-  RIGHT_CLICK: "RCLICK",
-  MIDDLE_CLICK: "MCLICK",
-  SWITCH_APP: "ALTTAB",
-  TASK_VIEW: "TASKVIEW",
-  DESKTOP: "DESKTOP",
-  CLOSE_APP: "CLOSEAPP",
-  START_MENU: "START",
-  BACK: "BACKNAV",
-  FORWARD: "FWDNAV",
-  NEW_TAB: "NEWTAB",
-  NEXT_TAB: "NEXTTAB",
-  CLOSE_TAB: "CLOSETAB",
-  COPY: "COPY",
-  PASTE: "PASTE",
-  UNDO: "UNDO",
-  ESCAPE: "ESC",
-  SCROLL_UP: 3,
-  SCROLL_DOWN: -3,
-};
-// A page is asked first and has to answer: after a sleep its connection may only look alive. So the button is done exactly once,
-// by the page, or here when the page stays silent.
-const offers = new Map();
-let offerId = 0;
-function throughPage(n, otherwise) {
-  const ws = [...clients].reverse().find((c) => (c.page === "panel" || c.page === "type") && c.readyState === 1);
-  if (!ws) return otherwise("no page open");
-  const id = ++offerId,
-    t = setTimeout(() => {
-      offers.delete(id);
-      otherwise("the page didn't answer");
-    }, 600);
-  offers.set(id, { ws, n, t });
-  try {
-    ws.send(JSON.stringify({ t: "offer", id }));
-  } catch (_) {
-    clearTimeout(t);
-    offers.delete(id);
-    otherwise("the page is gone");
-  }
-}
-function taken(ws, id) {
-  const o = offers.get(id);
-  if (!o || o.ws !== ws) return;
-  clearTimeout(o.t);
-  offers.delete(id);
-  try {
-    ws.send(JSON.stringify({ t: "btn", n: o.n }));
-  } catch (_) {}
-}
-const pressed = {};
-function pressButton(name, held) {
-  if (!own(BUTTONS, name)) return false;
-  // a button kept down: the remote sends the command again every 150 ms, which is only right for scrolling
-  const now = Date.now(),
-    gap = now - (pressed[name] || 0);
-  pressed[name] = now;
-  if (typeof BUTTONS[name] !== "number" && (held || ((name === "KEYBOARD" || name === "DRAG") && gap < 350))) return true;
-  const n = BUTTONS[name];
-  health.used = Date.now();
-  const direct = () => {
-    const c = (cfg.opt.system === "mac" && MAC[n]) || ACTIONS[n];
-    if (c.startsWith("MOUSE_BTN")) hid.step(() => hid.send(c));
-    else hid.cmd(c);
-  };
-  if (typeof n === "number") {
-    evlog("button:", name);
-    hid.wheel(n);
-    return true;
-  }
-  if (n === null || n === "LCLICK" || n === "RCLICK") {
-    throughPage(n || name, (why) => {
-      evlog("button:", name, "(" + why + ")");
-      if (name === "KEYBOARD") openKeyboard("type");
-      else if (n) direct();
-    });
-    return true;
-  }
-  evlog("button:", name);
-  direct();
-  return true;
-}
-function buttonsEntity() {
-  return new uc.Remote(
-    "pc_buttons",
-    { en: "PC Buttons" },
-    {
-      icon: "uc:button",
-      features: [uc.RemoteFeatures.SendCmd],
-      attributes: { [uc.RemoteAttributes.State]: uc.RemoteStates.On },
-      simpleCommands: Object.keys(BUTTONS),
-      cmdHandler: async (entity, cmd, params) => {
-        const p = params && typeof params === "object" ? params : {};
-        const l =
-          cmd === "send_cmd" ? [p.command] : cmd === "send_cmd_sequence" && Array.isArray(p.sequence) ? p.sequence.slice(0, 20) : [];
-        return l.length && l.every((c) => pressButton(c, cmd === "send_cmd" && (p.press === true || p.repeat > 1)))
-          ? uc.StatusCodes.Ok
-          : uc.StatusCodes.BadRequest;
-      },
-    },
-  );
-}
-
-// ---------------------------------------------------------------- the remote's own pages: icons in the theme's colours, a ready-made page
-// The row of buttons under the trackpad belongs to the remote, with icons that are files on the remote. The integration brings them
-// in the colours of its themes (icons/) and, when the theme changes, points the buttons that use one of them to the new colour.
-// It changes nothing else on a page, and no button with another icon.
-const DRIVER_ID = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).driver_id;
-const ICONS = { keyboard: "KEYBOARD", switch: "SWITCH_APP", desktop: "DESKTOP", tasks: "TASK_VIEW" };
-const OUR_ICON = /^custom:pctp-(classic|fire|miami|terminal)-(keyboard|switch|desktop|tasks)\.png$/;
-const ICON_DIR = [path.join(__dirname, "icons"), path.join(__dirname, "..", "icons")].find((d) => fs.existsSync(d));
-const iconName = (theme, n) => `pctp-${theme}-${n}.png`;
-const ok = (r) => r.status >= 200 && r.status < 300;
-let pagesBusy = Promise.resolve();
-const pagesJob = (fn) => (pagesBusy = pagesBusy.then(fn).catch((e) => evlog("pages: failed,", e.message)));
-async function uploadIcons(theme, names = Object.keys(ICONS)) {
-  if (!ICON_DIR) throw new Error("the icons are missing from this build");
-  for (const n of names) {
-    const name = iconName(theme, n),
-      r = await core("POST", "/resources/Icon", {
-        file: { name, type: "image/png", data: fs.readFileSync(path.join(ICON_DIR, theme, name)) },
-      });
-    if (!ok(r) && r.status !== 422) throw new Error("icon " + name + " not accepted (" + r.status + ")"); // 422: it is there already
-  }
-}
-async function activities() {
-  const all = [];
-  for (let page = 1; page <= 5; page++) {
-    const r = await core("GET", "/activities?limit=100&page=" + page);
-    if (!ok(r) || !Array.isArray(r.json)) break;
-    all.push(...r.json.filter((a) => a && typeof a.entity_id === "string"));
-    if (r.json.length < 100) break;
-  }
-  return all;
-}
-const nameOf = (n, id) => (typeof n === "string" ? n : n && (n.en || Object.values(n)[0])) || id;
-async function themeIcons() {
-  if (!cfg.api_key) return;
-  const theme = cfg.opt.theme;
-  let changed = 0,
-    uploaded = false;
-  for (const a of await activities()) {
-    const at = "/activities/" + encodeURIComponent(a.entity_id) + "/ui/pages",
-      r = await core("GET", at);
-    if (!ok(r) || !Array.isArray(r.json)) continue;
-    for (const page of r.json) {
-      let n = 0;
-      const items = (page.items || []).map((it) => {
-        const m = OUR_ICON.exec(it.icon || "");
-        if (!m || m[1] === theme) return it;
-        n++;
-        return { ...it, icon: "custom:" + iconName(theme, m[2]) };
-      });
-      if (!n) continue;
-      if (!uploaded) {
-        await uploadIcons(theme);
-        uploaded = true;
-      }
-      const w = await core("PATCH", at + "/" + encodeURIComponent(page.page_id), { body: { items } });
-      if (!ok(w)) throw new Error("page not accepted (" + w.status + ")");
-      changed += n;
-    }
-  }
-  if (changed) evlog("pages:", changed, "icons now in the colour of", theme);
-}
-// Adds the trackpad page to an activity, with what it needs: our entities in the activity, the icons, and if wanted HOME and CH.
-// Returns what happened in a sentence, or null while the remote doesn't know this integration's entities yet (during the first setup).
-const PAGE_BUTTONS = {
-  HOME: ["KEYBOARD", "START_MENU"],
-  CHANNEL_UP: ["LEFT_CLICK", "DRAG"],
-  CHANNEL_DOWN: ["RIGHT_CLICK", "MIDDLE_CLICK"],
-};
-async function addPage(activity, buttons) {
-  const inst = ((await core("GET", "/intg/instances?limit=100")).json || []).find((i) => i && i.driver_id === DRIVER_ID);
-  if (!inst) return null;
-  const id = (n) => inst.integration_id + "." + n,
-    enc = encodeURIComponent,
-    act = "/activities/" + enc(activity);
-  let r = await core("POST", "/intg/instances/" + enc(inst.integration_id) + "/entities", {
-    body: ["pc_trackpad", "pc_keyboard", "pc_buttons"],
-  });
-  if (!ok(r)) return null; // the entities aren't on offer yet
-  r = await core("GET", act);
-  if (!ok(r) || !r.json) return "The activity wasn't found, so no page was added.";
-  const name = nameOf(r.json.name, activity),
-    had = ((r.json.options || {}).included_entities || []).filter((e) => e && e.available !== false).map((e) => e.entity_id);
-  r = await core("PATCH", act, {
-    body: { options: { entity_ids: [...new Set([...had, id("pc_trackpad"), id("pc_keyboard"), id("pc_buttons")])] } },
-  });
-  if (!ok(r)) return null; // most likely not configured yet: once more later
-  const pages = (await core("GET", act + "/ui/pages")).json || [],
-    web = pages.flatMap((p) => p.items || []).find((it) => it.type === "webview");
-  let said;
-  if (web)
-    said =
-      web.webview && web.webview.webview_id === id("pc_trackpad")
-        ? `${name} has the trackpad already, so no page was added.`
-        : `${name} already shows another web view, and an activity can only have one: no page was added.`;
-  else {
-    await uploadIcons(cfg.opt.theme);
-    const cmd = (command) => ({ entity_id: id("pc_buttons"), cmd_id: "remote.send_cmd", params: { command } });
-    const items = [
-      {
-        type: "webview",
-        webview: { webview_id: id("pc_trackpad"), interactive: true },
-        location: { x: 0, y: 0 },
-        size: { width: 4, height: 11 },
-      },
-      ...Object.entries(ICONS).map(([n, c], x) => ({
-        type: "icon",
-        icon: "custom:" + iconName(cfg.opt.theme, n),
-        command: cmd(c),
-        location: { x, y: 11 },
-        size: { width: 1, height: 1 },
-      })),
-    ];
-    r = await core("POST", act + "/ui/pages", { body: { name: "Trackpad", grid: { width: 4, height: 12 }, items } });
-    if (!ok(r) || !r.json || !r.json.page_id)
-      return `The remote didn't accept the page for ${name} (${r.status}). The README says how to build it by hand.`;
-    await core("PATCH", act + "/ui/pages", { body: { page_order: [r.json.page_id, ...pages.map((p) => p.page_id)] } }); // first; if refused it stays last
-    said = `${name} has a new first page, Trackpad.`;
-  }
-  if (buttons) {
-    let set = true;
-    for (const [b, [short, long]] of Object.entries(PAGE_BUTTONS))
-      for (const [press, command] of [
-        ["short_press", short],
-        ["long_press", long],
-      ]) {
-        r = await core("PATCH", act + "/buttons/" + b, {
-          body: { [press]: { entity_id: id("pc_buttons"), cmd_id: "remote.send_cmd", params: { command } } },
-        });
-        set = set && ok(r);
-      }
-    said += set ? " HOME and CH+ / CH\u2212 are set for it." : " Some of the buttons could not be set.";
-  }
-  return said;
-}
-// Chosen in the setup. During the first setup the remote doesn't know our entities yet, so it is tried again until it does.
-let pageTimer = null;
-function pageJob() {
-  clearTimeout(pageTimer);
-  const job = cfg.page_job;
-  if (!job || !cfg.api_key) return Promise.resolve(null);
-  return pagesJob(async () => {
-    if (cfg.page_job !== job) return null;
-    let said = null;
-    try {
-      said = await addPage(job.activity, job.buttons === true);
-    } catch (e) {
-      evlog("pages: not yet,", e.message);
-    }
-    if (said === null && (job.tries = (job.tries || 0) + 1) < 40) {
-      pageTimer = setTimeout(pageJob, 3000);
-      pageTimer.unref();
-      return null;
-    }
-    delete cfg.page_job;
-    saveCfg();
-    evlog("pages:", said || "the page could not be added: the remote never offered the entities");
-    return said;
-  });
-}
-
-// ---------------------------------------------------------------- log and helper token
-// A log kept by the integration itself: pages opening and closing, keyboard tests, skipped
-// characters, firmware, and the PC's text focus. The "PC Trackpad log" sensor shows the newest
-// 30 events plus only the last 3 PC focus changes (they come often and would push everything
-// else out). The full history, the last 300 lines, can be read with the helper token:
-//   GET http://<remote>:10778/log   header X-Agent-Token: <token>
-const evLines = [],
-  pcLines = [],
-  evAll = [];
-const EV_SHOWN = 30,
-  PC_SHOWN = 3,
-  EV_KEPT = 800;
-const evText = () => [...evLines, ...pcLines].sort((a, b) => b.at - a.at).map((l) => l.s);
-function evlog(...a) {
-  const now = new Date(),
-    s = now.toTimeString().slice(0, 8) + " " + a.join(" ");
-  const pc = a[0] === "PC";
-  const list = pc ? pcLines : evLines;
-  list.unshift({ s, at: now.getTime() });
-  list.length = Math.min(list.length, pc ? PC_SHOWN : EV_SHOWN);
-  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  evAll.unshift(day + " " + s);
-  evAll.length = Math.min(evAll.length, EV_KEPT);
-  if (!pc && !logTimer) logTimer = setTimeout(saveLog, 30000);
-  LOG("ev", a.join(" "));
-  driver.updateEntityAttributes("pc_lab_log", {
-    [uc.SensorAttributes.State]: "ON",
-    [uc.SensorAttributes.Value]: evText().join(" | ").slice(0, 4000),
-  });
-}
-// The history survives restarts. PC focus lines (app and field names) stay in memory only.
-let logTimer = null;
-const logFile = () => path.join(driver.getConfigDirPath(), "pc_trackpad_log.json");
-function saveLog() {
-  clearTimeout(logTimer);
-  logTimer = null;
-  try {
-    fs.writeFileSync(logFile(), JSON.stringify(evAll.filter((l) => !/^\S+ \S+ PC /.test(l))));
-  } catch (e) {
-    LOG("log not saved", e.message);
-  }
-}
-function loadLog() {
-  try {
-    const l = JSON.parse(fs.readFileSync(logFile(), "utf8"));
-    if (Array.isArray(l)) evAll.push(...l.map(String).slice(0, EV_KEPT));
-  } catch (_) {}
-}
-for (const sig of ["SIGTERM", "SIGINT"])
-  process.on(sig, () => {
-    saveLog();
-    process.exit(0);
-  });
-function logRequest(req, res) {
-  if (req.headers["x-agent-token"] !== cfg.agent_token) {
-    res.writeHead(403);
-    return res.end("forbidden");
-  }
-  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(evAll.join("\n") + "\n");
-}
-// Notes from the page (keyboard focus): printable text only, short, at most 40 a minute.
-let pageLogs = [];
-function pageLog(s) {
-  const now = Date.now();
-  pageLogs = pageLogs.filter((t) => now - t < 60000);
-  if (pageLogs.length >= 40) return;
-  pageLogs.push(now);
-  evlog("page:", s.replace(/[^\x20-\x7E\u2190-\u21FF]/g, "").slice(0, 120));
-}
+// ---------------------------------------------------------------- battery and temperature in the log
 // Battery and, where the firmware shows it, the temperature: when a page opens and closes, and every
 // 5 minutes while it is being used (not while the page just sits open on the dock), to see what using the trackpad costs. What the remote refuses is not asked again.
 const health = { at: 0, used: 0, battery: true },
@@ -1713,261 +1166,6 @@ function webviewEntity() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------------------------------------------------------------- setup
-// PIN (only the first time, or to replace the key) -> which computer -> how to go on. The first screen is
-// fixed in driver.json; what can go wrong is asked again instead of ending the setup.
-const text = (en) => ({ label: { value: { en } } });
-const list = (value, items) => ({ dropdown: { value, items: items.map(([id, en]) => ({ id, label: { en } })) } });
-let step = null,
-  fresh = false;
-function askPin(why) {
-  step = "pin";
-  return new uc.RequestUserInput({ en: "Web configurator PIN" }, [
-    { id: "info", label: { en: "PIN needed" }, field: text(why) },
-    { id: "pin", label: { en: "Web configurator PIN" }, field: { password: { value: "" } } },
-  ]);
-}
-async function usePin(pin) {
-  if (!pin) return askPin("The integration needs the PIN once, to create its own key. It doesn't keep the PIN.");
-  const found = await findCoreHost(pin);
-  if (!found.host) {
-    if (found.refused) return askPin("The remote didn't accept that PIN. It's the one you sign in to the web configurator with.");
-    LOG("Core API not reachable");
-    return new uc.SetupError("CONNECTION_REFUSED");
-  }
-  cfg.core_host = found.host;
-  cfg.api_key = await createApiKey(pin);
-  saveCfg();
-  // A new key may need approving on the remote first: wait up to 90 s for it to work.
-  for (let i = 0; !(await keyWorks()); i++) {
-    if (i === 44) {
-      LOG("API key not approved");
-      return new uc.SetupError("AUTHORIZATION_ERROR");
-    }
-    await sleep(2000);
-  }
-  LOG("API key active");
-  return choosePc();
-}
-async function keyWorks() {
-  if (!cfg.api_key) return false;
-  try {
-    const r = await core("GET", "/remotes?kind=BT&limit=100");
-    return r.status !== 401 && r.status !== 403;
-  } catch (_) {
-    return false;
-  }
-}
-// The Bluetooth profiles on the remote: [{ id, name, connected }], or null if it won't say.
-async function bluetoothPcs() {
-  try {
-    const r = await core("GET", "/remotes?kind=BT&limit=100");
-    if (r.status !== 200 || !Array.isArray(r.json)) return null;
-    const pcs = [];
-    for (const { entity_id: id } of r.json) {
-      if (typeof id !== "string") continue;
-      const e = (await core("GET", "/entities/" + encodeURIComponent(id))).json || {},
-        n = e.name;
-      pcs.push({
-        id,
-        name: (typeof n === "string" ? n : n && (n.en || Object.values(n)[0])) || id,
-        connected: !!(e.attributes && e.attributes.connected),
-      });
-    }
-    return pcs;
-  } catch (_) {
-    return null;
-  }
-}
-// A first guess at the keyboard from the remote's own country setting.
-const COUNTRY = { GB: "uk", IE: "uk", DE: "de", AT: "de", CH: "ch", FR: "fr", ES: "es", IT: "it", SE: "se", FI: "se", NO: "no", DK: "dk" };
-async function guessLayout() {
-  try {
-    const r = await core("GET", "/cfg/localization");
-    return COUNTRY[String((r.json || {}).country_code).toUpperCase()] || "us";
-  } catch (_) {
-    return "us";
-  }
-}
-async function choosePc(only) {
-  const pcs = await bluetoothPcs(),
-    without = pcs && !pcs.length && (only || (noBluetooth() && !fresh));
-  if (pcs && !pcs.length && !without) {
-    step = "pair";
-    return new uc.RequestUserInput({ en: "Pair your computer first" }, [
-      {
-        id: "pair",
-        label: { en: "No computer is paired yet" },
-        field: text(
-          "1. In another tab, open this web configurator, go to Remotes and click the plus under Bluetooth. Give it a name, keep the Default profile and click Start pairing.\n" +
-            "2. On the computer, open the Bluetooth settings, add a device and pick the name shown by the remote.\n3. The computer shows a PIN: enter it where the remote asks for it.\n\n" +
-            "Then continue here: the computer will be in the list. More help: the README, under Pair the PC over Bluetooth.",
-        ),
-      },
-      {
-        id: "how",
-        label: { en: "Continue" },
-        field: list("paired", [
-          ["paired", "The computer is paired"],
-          ["wifi", "Without Bluetooth: only Wi-Fi, for a Windows PC with the helper"],
-        ]),
-      },
-    ]);
-  }
-  if (fresh) cfg.layout = await guessLayout();
-  step = "choose";
-  const pick = pcs && (pcs.find((p) => p.id === cfg.bt_entity && (p.connected || !fresh)) || pcs.find((p) => p.connected) || pcs[0]);
-  return new uc.RequestUserInput({ en: "Your computer" }, [
-    without
-      ? { id: "bt_entity", label: { en: "Computer" }, field: list("none", [["none", "A Windows PC over Wi-Fi, without Bluetooth"]]) }
-      : pcs
-        ? {
-            id: "bt_entity",
-            label: { en: "Computer" },
-            field: list(
-              pick.id,
-              pcs.map((p) => [p.id, p.name + (p.connected ? " (connected)" : " (not connected now)")]),
-            ),
-          }
-        : { id: "bt_entity", label: { en: "Bluetooth profile entity" }, field: { text: { value: cfg.bt_entity } } },
-    {
-      id: "system",
-      label: { en: "It runs" },
-      field: list(cfg.opt.system, [
-        ["windows", "Windows, or another system with Ctrl shortcuts"],
-        ["mac", "macOS"],
-      ]),
-    },
-    { id: "layout", label: { en: "Keyboard layout chosen on the computer" }, field: list(cfg.layout, Object.entries(LAYOUT_NAMES)) },
-  ]);
-}
-// Offers to build the page. Skipped when the remote has no activity to put it in.
-async function askPage() {
-  let acts = [];
-  try {
-    acts = await activities();
-  } catch (_) {}
-  if (!acts.length) return lastScreen("");
-  step = "page";
-  return new uc.RequestUserInput({ en: "Trackpad page" }, [
-    {
-      id: "info",
-      label: { en: "A ready-made page" },
-      field: text(
-        "The integration can add a page to one of your activities: the trackpad, and four buttons under it for the keyboard, switching apps, the desktop and the task view. " +
-          "It becomes the first page, and the activity gets the entities it needs. Nothing else on your pages changes.",
-      ),
-    },
-    {
-      id: "activity",
-      label: { en: "Add the page to" },
-      field: list("none", [["none", "No activity: I'll build it myself"], ...acts.map((a) => [a.entity_id, nameOf(a.name, a.entity_id)])]),
-    },
-    {
-      id: "buttons",
-      label: {
-        en: "Also set HOME (keyboard; held: Start menu) and CH+ / CH\u2212 (left and right click; held: drag and middle click) in that activity",
-      },
-      field: list("yes", [
-        ["yes", "Yes, replace what these three buttons do there"],
-        ["no", "No, leave my buttons"],
-      ]),
-    },
-  ]);
-}
-function lastScreen(page) {
-  step = "done";
-  const mac = cfg.opt.system === "mac";
-  return new uc.RequestUserInput({ en: "Almost done" }, [
-    {
-      id: "next",
-      label: { en: "What to do next" },
-      field: text(
-        page
-          ? page + "\n\nOn the next screen, add the other entities you want, such as PC Scroll for the touch slider."
-          : "1. Add the entities PC Trackpad, PC Keyboard and PC Buttons on the next screen.\n2. Put a web view widget of PC Trackpad on a page of your activity, 4 wide and as tall as you like.\n" +
-              "3. The README shows a good layout, and what to put on HOME and CH. Or run this setup again and let it build the page.",
-      ),
-    },
-    ...(mac
-      ? []
-      : [
-          {
-            id: "helper",
-            label: {
-              en: noBluetooth()
-                ? "Now install the Windows helper, and allow Wi-Fi when it asks"
-                : "Optional: the Windows helper, for dragging, one-tap typing and Wi-Fi",
-            },
-            field: text(
-              "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this code:\n\n" +
-                cfg.agent_token +
-                "-" +
-                cfg.wifi_key +
-                "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It never reads what you type. " +
-                "If you allow it on the PC, it also moves the pointer and types for you, over Wi-Fi instead of Bluetooth. The code is the key to that and to this integration's log, so keep it to yourself.",
-            ),
-          },
-        ]),
-  ]);
-}
-function addEntities() {
-  driver.addAvailableEntity(webviewEntity());
-  driver.addAvailableEntity(keyboardEntity());
-  for (const e of [buttonsEntity(), ...scrollEntities(), ...infoEntities()]) driver.addAvailableEntity(e);
-}
-async function setupHandler(msg) {
-  try {
-    if (msg instanceof uc.DriverSetupRequest) {
-      fresh = !cfg.api_key;
-      step = null;
-      const pin = String((msg.setupData || {}).pin || "").trim();
-      if (!pin && cfg.api_key)
-        return (await keyWorks())
-          ? await choosePc()
-          : askPin("The key of this integration no longer works. Enter the PIN to create a new one.");
-      return await usePin(pin);
-    }
-    if (!(msg instanceof uc.UserDataResponse)) {
-      step = null;
-      return new uc.SetupError();
-    }
-    const v = msg.inputValues || {};
-    if (step === "pin") return await usePin(String(v.pin || "").trim());
-    if (step === "pair") return await choosePc(v.how === "wifi");
-    if (step === "choose") {
-      const ent = String(v.bt_entity || "").trim();
-      if (ent) cfg.bt_entity = ent;
-      if (Object.prototype.hasOwnProperty.call(LAYOUTS, v.layout)) cfg.layout = v.layout;
-      cfg.opt = options.change(cfg.opt, "system", noBluetooth() ? "windows" : v.system) || cfg.opt;
-      if (noBluetooth()) cfg.opt.link = "wifi";
-      saveCfg();
-      fresh = false;
-      driver.clearAvailableEntities();
-      addEntities();
-      refreshStatus();
-      toPages(layoutMsg());
-      toPages(optState());
-      spell.tell();
-      return await askPage();
-    }
-    if (step === "page") {
-      let said = "";
-      if (typeof v.activity === "string" && v.activity !== "none") {
-        cfg.page_job = { activity: v.activity, buttons: v.buttons === "yes" };
-        saveCfg();
-        said = (await pageJob()) || "Your page is added as soon as this setup is finished. Open the activity to see it.";
-      }
-      return lastScreen(said);
-    }
-    if (cfg.page_job) setTimeout(pageJob, 1500).unref();
-    return new uc.SetupComplete();
-  } catch (e) {
-    LOG("setup failed:", e.message);
-    return new uc.SetupError(/PIN|key/i.test(e.message) ? "AUTHORIZATION_ERROR" : "OTHER");
-  }
-}
-
 // One slip in a corner must not end everything: it is logged, and the integration carries on.
 process.on("uncaughtException", (e) => {
   try {
@@ -1988,10 +1186,25 @@ process.on("unhandledRejection", (e) => {
   } catch (_) {}
   LOG("unhandled", e);
 });
-loadCfg();
+const buttons = require("./buttons")({ hid, clients, openKeyboard, used: () => (health.used = Date.now()) });
+function addEntities() {
+  driver.addAvailableEntity(webviewEntity());
+  driver.addAvailableEntity(keyboardEntity());
+  for (const e of [buttons.entity(), ...scrollEntities(), ...infoEntities()]) driver.addAvailableEntity(e);
+}
+log.onLine((text) => driver.updateEntityAttributes("pc_lab_log", { [uc.SensorAttributes.State]: "ON", [uc.SensorAttributes.Value]: text }));
+setup.whenApplied(() => {
+  driver.clearAvailableEntities();
+  addEntities();
+  refreshStatus();
+  toPages(layoutMsg());
+  toPages(optState());
+  spell.tell();
+});
+config.load(() => driver.getConfigDirPath());
 spell.init();
 loadLog();
-driver.init(path.join(__dirname, "driver.json"), setupHandler);
+driver.init(path.join(__dirname, "driver.json"), setup.setupHandler);
 if (cfg.api_key) addEntities();
 driver.on(uc.Events.Connect, async () => {
   await driver.setDeviceState(uc.DeviceStates.Connected);

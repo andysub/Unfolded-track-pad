@@ -247,3 +247,31 @@ test("without activities the setup doesn't ask about a page", () =>
     const q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
     assert.equal(q.title, "Almost done");
   }));
+test("buttons that do nothing get keys for the computer, and one that does anything is left alone", () =>
+  withSetup({}, async (s, app) => {
+    const R = (app.pc.remote = remote()),
+      a = R.activities["uc.main.a1"],
+      mine = { entity_id: "hass.main.light", cmd_id: "light.toggle" };
+    Object.assign(a.buttons, { BACK: { short_press: mine }, DPAD_UP: { long_press: mine }, MUTE: { double_press: mine } });
+    await s.begin({ pin: "" });
+    await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+    const q = await s.answer({ activity: "uc.main.a1", buttons: "yes" }),
+      cmd = (b) => a.buttons[b].short_press && a.buttons[b].short_press.params && a.buttons[b].short_press.params.command;
+    assert.match(q.fields.next.value.en, / 11 buttons that did nothing there now work on the computer/);
+    assert.deepEqual(
+      ["DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_MIDDLE", "MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY", "PREV", "NEXT", "STOP"].map(cmd),
+      ["DOWN", "LEFT", "RIGHT", "ENTER", "CONTEXT_MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY_PAUSE", "PREVIOUS_TRACK", "NEXT_TRACK", "STOP"],
+    );
+    assert.deepEqual(
+      [a.buttons.BACK, a.buttons.DPAD_UP, a.buttons.MUTE],
+      [{ short_press: mine }, { long_press: mine }, { double_press: mine }],
+    );
+    assert.equal(a.buttons.POWER, undefined);
+    assert.equal(a.buttons.RECORD, undefined);
+    // "no" touches no button at all
+    const b = R.activities["uc.main.a2"];
+    await s.begin({ pin: "" });
+    await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+    await s.answer({ activity: "uc.main.a2", buttons: "no" });
+    assert.deepEqual(b.buttons, {});
+  }));

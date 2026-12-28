@@ -72,7 +72,9 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
    keyboard layout from the lists. If nothing is paired yet, it tells you how, or lets you go on with Wi-Fi only. To change these later, run the setup
    again and leave the PIN empty.
 4. **Let the setup build the page:** choose one of your activities, and it adds the trackpad as the first page, with four
-   buttons under it (keyboard, switch app, desktop, task view), and sets HOME and CH+ / CH− for it if you want. That's all.
+   buttons under it (keyboard, switch app, desktop, task view). If you want, it also sets HOME and CH+ / CH− for it, and gives the
+   buttons that do nothing in that activity a job on the computer: arrows, OK, BACK, MENU, volume and play. A button that
+   already does something is left as it is. That's all.
 
 <details><summary>Or build the page yourself</summary>
 
@@ -91,10 +93,13 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 
    Set a long press too: without one, the remote repeats the click while CH is held. On a normal page the remote keeps its buttons
    to the activity, so the trackpad doesn't get them by itself.
+5. For the other buttons, *PC Buttons* has `UP`, `DOWN`, `LEFT`, `RIGHT`, `ENTER`, `ESCAPE`, `CONTEXT_MENU`, `VOLUME_UP`,
+   `VOLUME_DOWN`, `MUTE`, `PLAY_PAUSE`, `NEXT_TRACK`, `PREVIOUS_TRACK` and `STOP`. Arrows and volume go on while held.
 
 </details>
 
-The icons under the trackpad change colour with the theme, by themselves. *PC Scroll* is an entity for the touch slider.
+The icons under the trackpad change colour with the theme, by themselves. The remote shows the new ones the next time you open
+the page, so leave the activity's page once after changing the theme. *PC Scroll* is an entity for the touch slider.
 
 **Updating** in place keeps your setup (curl asks for the PIN):
 
@@ -153,7 +158,7 @@ What you trust when you install this:
   The setup also reads the names of the paired computers and the remote's country, to fill in its lists. Delete the
   key in the web configurator to cut it off.
 - **Your pages** are changed in two cases only. When you ask the setup for the trackpad page, it adds that page, its entities and
-  icons, and sets three buttons if you say so. And when you change the theme, buttons that show one of this integration's own
+  icons, and if you say so sets three buttons and those that did nothing. And when you change the theme, buttons that show one of this integration's own
   icons get the icon in the new colour.
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
@@ -188,6 +193,8 @@ npm install && npm run build && npm test
 
 The tests drive the real page in Chrome against a stand-in for the remote. On GitHub, a Windows machine also checks every
 character against Windows' own keyboard layouts, installs and removes the helper, and types into a real window over Wi-Fi.
+
+Want to change something? [CONTRIBUTING.md](CONTRIBUTING.md) says where things live.
 
 **Built with AI:** the code is written with Claude (Claude Code), directed by me and tested on my own Remote 3 and PC.
 Reviews, bug reports and pull requests are very welcome.

@@ -22,6 +22,8 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 - **Fits on a normal page** of your activity, next to your own buttons and pages. Five buttons do the main thing with a tap and show the
   rest when held: keys, editing, browser, windows and typing.
 - **Quick keys:** a row of six keys of your choice, if you want one (*Settings > Quick keys*).
+- **Small things easier to hit:** a tap clicks where the pointer was, and with *Slow aiming* a slow finger moves it less. Try
+  *Settings > Slow aiming > Normal* if *Enhance pointer precision* is off in Windows; with that on, leave it off or try *Light*.
 - **Settings on the remote:** speeds, scroll direction, hold time, scroll strip left or right, Windows or Mac shortcuts,
   and four **themes**: Classic, Fire, Miami and Terminal.
 

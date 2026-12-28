@@ -1814,6 +1814,7 @@ test("small targets: a slow finger moves the pointer less, a fast one as before"
   withPage(async (p, app) => {
     const ws = await page("x");
     ws.say({ t: "set", k: "hold", v: "off" }); // on a busy machine the slow finger gets slow enough for a hold
+    ws.say({ t: "set", k: "aim", v: "normal" });
     await sleep(100);
     ws.close();
     const b = await p.locator("#pad").boundingBox(),

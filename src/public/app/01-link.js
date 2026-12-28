@@ -14,7 +14,7 @@ const CRAWL = 0.05,
   LAND_PX = 6;
 // from the settings: how long to hold, and how far a finger slides per wheel notch
 let HOLD_MS = 550,
-  slowest = AIM.normal,
+  slowest = AIM.off,
   WHEEL_PX = 22,
   scrollDir = 1,
   effects = true,

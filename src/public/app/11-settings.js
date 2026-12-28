@@ -19,7 +19,7 @@ function setOptions(m) {
   holding = opts.hold !== "off";
   HOLD_MS = HOLDS[opts.hold] || HOLDS.normal;
   hint();
-  slowest = AIM[opts.aim] || AIM.normal;
+  slowest = AIM[opts.aim] || AIM.off;
   WHEEL_PX = WHEELS[opts.scrollspeed];
   if (document.documentElement.dataset.theme !== opts.theme) {
     document.documentElement.dataset.theme = opts.theme;

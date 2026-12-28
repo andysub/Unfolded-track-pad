@@ -2,8 +2,9 @@
 
 ## 1.21
 
-- **Easier to hit small things:** a slow finger now moves the pointer much less, so there is room to aim. Fast movement is as before.
-  How much is a setting, *Slow aiming*: normal, light or off. Also behind the *Pointer* button (hold it).
+- **Easier to hit small things:** a new setting, *Slow aiming* (also behind the *Pointer* button: hold it). With it, a slow finger moves
+  the pointer much less, so there is room to aim; fast movement stays as it is. It is off to begin with, because Windows does the
+  same by default (*Enhance pointer precision*) and the two together are too slow. If that is off on your PC, try *Normal*.
 - **A tap clicks where the pointer was.** Until now the pointer moved a little as the finger landed and rolled, and clicked there.
 
 ## 1.20

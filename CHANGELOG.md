@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.23
+
+- **Open apps from the remote:** what is pinned to your taskbar shows up under *Start* (hold it) > *Apps*. Others, such as apps from the
+  Microsoft Store: open `Apps.cmd` and drag them into the folder. An app that is running comes to the front instead of starting twice.
+- **Sleep and wake:** *Sleep* is in the same menu and asks once more. While the PC sleeps, tap the red line to wake it. There is no
+  address to look up: the helper tells the remote. The PC has to allow being woken over the network.
+- **PC Buttons** has new commands: `APPS`, `SLEEP`, `WAKE`, and one for each app, such as `OPEN_SPOTIFY`.
+- All of this needs the new PC helper. `Install.cmd -NoSleep` leaves sleep and wake out.
+
 ## 1.22
 
 - **PC helper with administrator rights, if you want:** open `Install-Admin.cmd` instead of `Install.cmd`, and the trackpad also works over

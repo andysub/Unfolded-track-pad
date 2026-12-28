@@ -8,6 +8,7 @@
 #   -Wifi                         lets the remote move the pointer and type over Wi-Fi (-NoWifi stops it)
 #   -NoDrag                       only one-tap typing, the helper never presses a mouse button
 #   -NoRing                       no ring round the mouse pointer (-Ring brings it back)
+#   -NoSleep                      the remote can't put this PC to sleep or wake it (-Sleep brings it back)
 #   -Admin                        runs the helper with administrator rights, so that Wi-Fi also works in programs run as
 #                                 administrator, such as Task Manager (-NoAdmin goes back). Easiest: Install-Admin.cmd
 #   -Quiet                        asks nothing (for scripts)
@@ -16,7 +17,7 @@
 # launcher that runs it without a window, and registers the scheduled task "PC Trackpad focus helper" for you.
 # With -Admin all of that goes to %ProgramFiles%\PC Trackpad instead, where only administrators can read or change it: what runs
 # with administrator rights, and the address and key it trusts, must not be open to every program you start.
-param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$NoRing, [switch]$Ring, [switch]$Wifi, [switch]$NoWifi, [switch]$Admin, [switch]$NoAdmin, [switch]$Uninstall, [switch]$Quiet, [string]$From)
+param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$NoRing, [switch]$Ring, [switch]$NoSleep, [switch]$Sleep, [switch]$Wifi, [switch]$NoWifi, [switch]$Admin, [switch]$NoAdmin, [switch]$Uninstall, [switch]$Quiet, [string]$From)
 $ErrorActionPreference = 'Stop'
 $task = 'PC Trackpad focus helper'
 $userDir  = Join-Path $env:LOCALAPPDATA 'PC Trackpad'
@@ -73,7 +74,7 @@ if ($From -and $From -ne $me) {
 if ($Uninstall) {
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   Stop-Helpers
-  Remove-Item $userDir, $adminDir -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item $userDir, $adminDir, (Join-Path $env:APPDATA 'PC Trackpad') -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host 'Removed the PC helper.'
   Finish 0
 }
@@ -82,9 +83,9 @@ $src = Join-Path $PSScriptRoot 'pc-focus-helper.ps1'
 if (-not (Test-Path $src)) { Write-Host 'pc-focus-helper.ps1 is missing. Unzip the whole download first, then run this again.'; Finish 1 }
 
 # Settings from the last installation; before 1.9 they were written into the helper itself.
-$old = @{ Remote = ''; Token = ''; NoDrag = $false; NoRing = $false; Key = '' }
+$old = @{ Remote = ''; Token = ''; NoDrag = $false; NoRing = $false; NoSleep = $false; Key = '' }
 if (Test-Path $settingsFile) {
-  try { $s = Get-Content $settingsFile -Raw | ConvertFrom-Json; $old.Remote = "$($s.Remote)"; $old.Token = "$($s.Token)"; $old.NoDrag = [bool]$s.NoDrag; $old.NoRing = [bool]$s.NoRing; $old.Key = "$($s.Key)" } catch {}
+  try { $s = Get-Content $settingsFile -Raw | ConvertFrom-Json; $old.Remote = "$($s.Remote)"; $old.Token = "$($s.Token)"; $old.NoDrag = [bool]$s.NoDrag; $old.NoRing = [bool]$s.NoRing; $old.NoSleep = [bool]$s.NoSleep; $old.Key = "$($s.Key)" } catch {}
 } elseif (Test-Path $helper) {
   $text = Get-Content $helper -Raw
   if ($text -match '\$Remote\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'REMOTE_IP') { $old.Remote = $Matches[1] }
@@ -92,6 +93,7 @@ if (Test-Path $settingsFile) {
 }
 if (-not $PSBoundParameters.ContainsKey('NoDrag')) { $NoDrag = $old.NoDrag }
 if (-not $NoRing) { $NoRing = $old.NoRing -and -not $Ring }
+if (-not $NoSleep) { $NoSleep = $old.NoSleep -and -not $Sleep }
 # The code is the token, and after the dash the key for Wi-Fi.
 $Key = $old.Key; $newKey = $false
 function Split-Code { if ($script:Token -match '^\s*([^\s-]+)-([0-9a-fA-F]{32})\s*$') { $script:Token = $Matches[1]; $script:Key = $Matches[2].ToLower(); $script:newKey = $true } }
@@ -161,7 +163,7 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 if ($wantAdmin) { & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null }      # administrators and Windows itself, nobody else
 Copy-Item $src $helper -Force
 Unblock-File $helper -ErrorAction SilentlyContinue
-@{ Remote = $Remote; Token = $Token; NoDrag = [bool]$NoDrag; NoRing = [bool]$NoRing; Key = $Key } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
+@{ Remote = $Remote; Token = $Token; NoDrag = [bool]$NoDrag; NoRing = [bool]$NoRing; NoSleep = [bool]$NoSleep; Key = $Key } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
 # wscript runs PowerShell with window style 0, so nothing flashes up at sign-in.
 $vbs = Join-Path $dir 'start-hidden.vbs'
 $ps = if ($wantAdmin) { Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe' } else { 'powershell.exe' }
@@ -174,7 +176,7 @@ $trigger  = New-ScheduledTaskTrigger -AtLogOn -User $me
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel $(if ($wantAdmin) { 'Highest' } else { 'Limited' })
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
-  -Description 'Tells the PC Trackpad integration on the Unfolded Circle remote when a text field has the focus, holds the mouse button for drags and, if allowed, moves the pointer and types over Wi-Fi.' -Force | Out-Null
+  -Description 'Tells the PC Trackpad integration on the Unfolded Circle remote when a text field has the focus, holds the mouse button for drags, opens the apps you pinned, puts the PC to sleep and, if allowed, moves the pointer and types over Wi-Fi.' -Force | Out-Null
 
 Stop-Helpers
 if ($oldDir -ne $dir) { Remove-Item $oldDir -Recurse -Force -ErrorAction SilentlyContinue }      # one installation, in one place
@@ -189,5 +191,6 @@ else { Write-Host "`nInstalled, but the helper isn't running yet. Sign out and i
 if ($Key) { Write-Host 'Wi-Fi is allowed. Switch to it on the remote: Settings > Connection > Wi-Fi.' }
 if ($wantAdmin) { Write-Host 'It runs with administrator rights: over Wi-Fi the trackpad now also works in programs run as administrator.' }
 elseif ($Key) { Write-Host 'Programs run as administrator, such as Task Manager, take nothing from the helper: Bluetooth takes over there. Without Bluetooth, open Install-Admin.cmd.' }
+Write-Host 'Apps you pin to the taskbar show up on the remote (hold Start > Apps). For others, open Apps.cmd.'
 Write-Host 'To remove it, open Uninstall.cmd.'
 Finish 0

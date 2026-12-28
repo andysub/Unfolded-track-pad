@@ -3,7 +3,10 @@
 const http = require("http"),
   { link } = require("../../src/wifi"),
   l = link({ key: () => "00112233445566778899aabbccddeeff", log: (s) => console.log(s), changed() {} });
-let carets = 0,
+let about = "",
+  job,
+  did = "",
+  carets = 0,
   look = 0;
 const s = http.createServer(async (q, r) => {
   r.setHeader("Content-Type", "text/plain");
@@ -24,7 +27,28 @@ const s = http.createServer(async (q, r) => {
     look++;
     return r.end("ok");
   }
-  if (u.pathname === "/button") return setTimeout(() => r.end(JSON.stringify({ down: false, right: false, ring: 0, look })), 100);
+  if (u.pathname === "/button")
+    return setTimeout(
+      () => r.end(JSON.stringify({ down: false, right: false, ring: 0, look, job })),
+      100,
+      (did = u.searchParams.get("did") || did),
+    );
+  // for apps.ps1: what the helper said about the PC, a job for it, and how that went
+  if (u.pathname === "/pc") {
+    about = "";
+    q.setEncoding("utf8");
+    q.on("data", (d) => (about += d));
+    return q.on("end", () => r.end());
+  }
+  r.setHeader("Content-Type", "text/plain; charset=utf-8");
+  if (u.pathname === "/about") return r.end(about);
+  if (u.pathname === "/job") {
+    did = "";
+    if (!u.searchParams.get("what")) return ((job = undefined), r.end("ok")); // no job any more
+    job = { n: String(Date.now()), what: u.searchParams.get("what"), app: u.searchParams.get("app") };
+    return r.end("ok");
+  }
+  if (u.pathname === "/did") return r.end(did);
   if (u.pathname === "/caret") carets++;
   if (u.pathname === "/carets") return r.end(String(carets));
   q.resume();

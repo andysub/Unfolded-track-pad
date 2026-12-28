@@ -8,6 +8,17 @@ function press(b, fn) {
   });
 }
 document.querySelectorAll("button[data-a]").forEach((b) => press(b, () => act(b.dataset.a)));
+// While the PC sleeps the pad is red: a tap on the line that says so wakes it.
+function wakeUp() {
+  send({ t: "wake" });
+  cue("Waking the PC", "go", 2500);
+}
+$("status").addEventListener("pointerdown", (e) => {
+  if (!document.body.classList.contains("wake") || e.target.closest("button")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  wakeUp();
+});
 // To the full screen: for typing with the remote's own keyboard or a bigger sideways one, for the settings, or to stay there.
 // While the link is down, the tap is remembered and the page opens once it is back (15 s).
 function goFull(what) {
@@ -29,6 +40,7 @@ function wanted(what) {
   guest = what;
   plog("full screen opened from a page: " + what);
   if (what === "settings") openSettings();
+  else if (what === "apps") more.open("APPS");
   else if (what === "type") {
     if (side.wanted()) side.open("the panel");
     else document.body.classList.add("want");
@@ -71,6 +83,9 @@ function button(n) {
     else if (side.wanted()) side.open("a button");
     else if (!FULL) goFull("type");
     else document.body.classList.add("want");
+  } else if (n === "APPS") {
+    if (side.isOpen()) side.close("a button");
+    more.open("APPS");
   } else if (n === "NEXT_MODE") {
     setMode(MODES[(MODES.indexOf(mode) + 1) % 3]);
     cue(mode[0].toUpperCase() + mode.slice(1), "", 900);
@@ -104,7 +119,35 @@ const more = (() => {
       ...o,
     }),
     again = { again: true };
+  // Sleep asks once more: it is next to other things, and someone may be watching a film from that PC.
+  const power = () =>
+    !pc.up && pc.wake
+      ? [{ name: "Wake", quiet: true, run: wakeUp }]
+      : pc.up && pc.sleep
+        ? [
+            performance.now() - sleepAsked < 5000
+              ? {
+                  name: "Sleep now?",
+                  warn: true,
+                  on: true,
+                  run: () => {
+                    sleepAsked = -1e9;
+                    send({ t: "sleep" });
+                  },
+                }
+              : {
+                  name: "Sleep",
+                  warn: true,
+                  quiet: true,
+                  run: () => {
+                    sleepAsked = performance.now();
+                    open("WINDOWS");
+                  },
+                },
+          ]
+        : [];
   function items(g) {
+    if (g === "APPS") return pc.apps.map((name) => ({ name, run: () => send({ t: "app", n: name }) }));
     const mac = opts && opts.system === "mac";
     if (g === "SPEED")
       return [
@@ -164,6 +207,7 @@ const more = (() => {
       return mac
         ? [A("Switch app", "ALTTAB"), A("Mission Control", "TASKVIEW"), A("Desktop", "DESKTOP"), A("Close app", "CLOSEAPP", { warn: true })]
         : [
+            ...(pc.up && pc.apps.length ? [{ name: "Apps", quiet: true, run: () => open("APPS") }] : []),
             A("Switch app", "ALTTAB"),
             A("Task view", "TASKVIEW"),
             A("Desktop", "DESKTOP"),
@@ -176,6 +220,7 @@ const more = (() => {
             A("Other monitor", "MONITOR", again),
             A("Task Manager", "TASKMGR"),
             A("Screenshot", "SNIP"),
+            ...power(),
           ];
     const s = side.wanted(),
       pops = opts && opts.kbpop === "on";
@@ -217,11 +262,25 @@ const more = (() => {
         return e;
       }),
     );
+    if (!list.length)
+      box.append(
+        Object.assign(document.createElement("span"), {
+          className: "empty",
+          textContent: pc.up ? "Pin apps to the taskbar of the PC: they show up here" : "Needs the PC helper, and the PC awake",
+        }),
+      );
     box.hidden = false;
     b.classList.add("held");
     byTouch = false;
     keepAwake();
     later();
+  }
+  // opened by something else than its own button: then it is tapped
+  function open(g) {
+    show(g, document.querySelector("#buttons button[data-g=WINDOWS]"));
+    setTimeout(() => {
+      byTouch = true;
+    }, 0);
   }
   function later() {
     clearTimeout(timer);
@@ -234,7 +293,9 @@ const more = (() => {
     mark(null);
     from.b.classList.remove("held");
     if (why) plog("menu " + from.g + ": " + why);
+    const g = from.g;
     from = null;
+    if (g === "APPS" && guest === "apps") leave("the apps are closed");
   }
   function mark(e) {
     if (hit === e) return;
@@ -244,10 +305,11 @@ const more = (() => {
   }
   function run(it, how) {
     const g = from.g;
-    plog("menu " + g + ": " + it.name + ", " + how);
+    plog("menu " + g + ": " + (g === "APPS" ? "an app" : it.name) + ", " + how);
     if (it.again && how === "tapped") later();
     else hide();
     it.run();
+    if (it.quiet) return;
     if (g !== "TYPE" && g !== "SPEED") cue(it.name, "", 600);
   }
   function attach(b, g) {
@@ -285,7 +347,7 @@ const more = (() => {
       }
       if (open) {
         const o = document.elementFromPoint(e.clientX, e.clientY);
-        mark(o && o.parentNode === box ? o : null);
+        mark(o && o.parentNode === box && o.tagName === "BUTTON" ? o : null);
       }
     });
     const up = (e) => {
@@ -326,5 +388,5 @@ const more = (() => {
   });
   document.querySelectorAll("#buttons button").forEach((b) => attach(b, b.dataset.g));
   attach(document.querySelector("#top button[data-m=pointer]"), "SPEED");
-  return { hide, isOpen: () => !!from };
+  return { hide, open, isOpen: () => !!from };
 })();

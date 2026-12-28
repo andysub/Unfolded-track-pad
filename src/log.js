@@ -12,13 +12,13 @@ let shown = () => {};
 const onLine = (fn) => (shown = fn);
 // A log kept by the integration itself: pages opening and closing, keyboard tests, skipped
 // characters, firmware, and the PC's text focus. The "PC Trackpad log" sensor shows the newest
-// 30 events plus only the last 3 PC focus changes (they come often and would push everything
-// else out). The full history, the last 300 lines, can be read with the helper token:
+// 120 events plus only the last 3 PC focus changes (they come often and would push everything
+// else out). The full history, the last 800 lines, can be read with the helper token:
 //   GET http://<remote>:10778/log   header X-Agent-Token: <token>
 const evLines = [],
   pcLines = [],
   evAll = [];
-const EV_SHOWN = 30,
+const EV_SHOWN = 120,
   PC_SHOWN = 3,
   EV_KEPT = 800;
 const evText = () => [...evLines, ...pcLines].sort((a, b) => b.at - a.at).map((l) => l.s);
@@ -34,7 +34,7 @@ function evlog(...a) {
   evAll.length = Math.min(evAll.length, EV_KEPT);
   if (!pc && !logTimer) logTimer = setTimeout(saveLog, 30000);
   LOG("ev", a.join(" "));
-  shown(evText().join(" | ").slice(0, 4000));
+  shown(evText().join(" | ").slice(0, 12000));
 }
 // The history survives restarts. PC focus lines (app and field names) stay in memory only.
 let logTimer = null;

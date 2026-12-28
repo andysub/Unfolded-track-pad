@@ -52,3 +52,6 @@ jobs:
       - name: Pointer and typing over Wi-Fi
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\wifi.ps1
+      - name: Apps, and what waking the PC needs
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File test\windows\apps.ps1

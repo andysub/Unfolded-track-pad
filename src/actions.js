@@ -99,11 +99,14 @@ const MAC = {
   CLOSEAPP: "LGUI+KEY_Q",
 };
 // The commands of PC Buttons, for the remote's own buttons and pages: the name of an action, a number of wheel notches,
-// or null for what only the open page can do.
+// or null for what isn't a key: done by the open page, or by src/pc.js.
 const BUTTONS = {
   KEYBOARD: null,
   NEXT_MODE: null,
   DRAG: null,
+  APPS: null,
+  SLEEP: null,
+  WAKE: null,
   LEFT_CLICK: "LCLICK",
   RIGHT_CLICK: "RCLICK",
   MIDDLE_CLICK: "MCLICK",

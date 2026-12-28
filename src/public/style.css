@@ -603,6 +603,23 @@ body:not(.quickrow) #quick {
   line-height: 1.15;
   padding: 0 4px;
 }
+#more button {
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#more .empty {
+  grid-column: 1 / -1;
+  padding: 18px 8px;
+  text-align: center;
+  color: var(--dim);
+}
+body.offline.wake #status {
+  pointer-events: auto;
+  cursor: pointer;
+}
+body.offline.wake #stxt::after {
+  content: " \2022 tap to wake";
+}
 #more button.on {
   border-color: var(--accent);
   background: var(--on);

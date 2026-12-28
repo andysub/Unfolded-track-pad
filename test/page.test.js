@@ -859,6 +859,41 @@ test("panel: every entry sends something, in Windows and on a Mac", () =>
       }
     }
   }));
+test("panel: apps, sleep after a second tap, and wake", () =>
+  panel(async (p, app) => {
+    const h = helper(app, {
+      pc: { apps: ["Spotify", "Steam", "Visual Studio Code", "File Explorer"], macs: ["0a1b2c3d4e5f"], sleep: true },
+    });
+    await sleep(400);
+    await p.openMenu("Start");
+    await shot(p, "windows-pc");
+    await p.item("Apps").click();
+    await shot(p, "apps");
+    await p.item("Steam").click();
+    await sleep(200);
+    assert.deepEqual(h.jobs, ["app Steam"]);
+    await p.slideTo(p.btn("Start"), "Apps");
+    await sleep(100);
+    await p.item("Spotify").click();
+    await sleep(200);
+    assert.deepEqual(h.jobs.splice(0), ["app Steam", "app Spotify"], "also after sliding to Apps");
+    h.how = () => "asleep";
+    await p.openMenu("Start");
+    await p.item("Sleep").click();
+    await sleep(200);
+    assert.deepEqual(h.jobs, [], "asks first");
+    await p.item("Sleep now?").click();
+    await sleep(200);
+    assert.deepEqual(h.jobs, ["sleep"]);
+    await p.openMenu("Start");
+    assert.equal(await p.item("Sleep").count(), 0);
+    assert.equal(await p.item("Apps").count(), 0);
+    await p.item("Wake").click();
+    await sleep(200);
+    assert.match((await get("/log")).body, /wake: sent for 1 network card/);
+    assert.deepEqual(await app.take(), [], "none of it types or clicks anything");
+    h.stopped = true;
+  }));
 test("panel: modes, and the speed behind Pointer", () =>
   panel(async (p, app) => {
     const m = (n) => p.locator("#top button[data-m=" + n + "]"),

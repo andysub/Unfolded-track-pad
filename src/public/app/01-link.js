@@ -35,6 +35,8 @@ document.body.classList.toggle("full", FULL);
 const SPEEDS = [0, 0.6, 0.8, 1, 1.35, 1.8];
 let speed = 3,
   dragOK = false,
+  pc = { up: false, apps: [], sleep: false, wake: false }, // from the helper: see src/pc.js
+  sleepAsked = -1e9, // when Sleep was tapped the first time
   rightOK = false;
 let ws = null,
   accX = 0,
@@ -159,7 +161,12 @@ function connect() {
         dragOK = m.on;
         rightOK = !!m.right;
         hint();
-      } else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
+      } else if (m.t === "pc") {
+        pc = m;
+        if (!m.up) sleepAsked = -1e9;
+        document.body.classList.toggle("wake", m.wake && !m.up);
+      } else if (m.t === "pcfail") cue(m.why, "bad", 2000);
+      else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
       else if (m.t === "caret") pcFocus(m);
     } catch (_) {}
   };

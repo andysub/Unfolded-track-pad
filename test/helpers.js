@@ -172,6 +172,8 @@ async function start({
     UC_INTEGRATION_HTTP_PORT: "9099",
     UC_CORE_PORT: String(core.address().port),
     UC_DISABLE_MDNS_PUBLISH: "true",
+    WOL_TO: "127.0.0.1",
+    WOL_PORT: "10999",
   };
   let out = "",
     proc;
@@ -264,14 +266,39 @@ async function page(kind = "type") {
 }
 // Plays the PC helper: keeps /button open and notes every change with what the PC had received by then.
 // old = a helper from before 1.8.2, which only knows the left button.
-function helper(app, { old = false } = {}) {
-  const h = { down: false, right: false, ring: 0, rings: [], changes: [], stopped: false };
+function helper(app, { old = false, pc = null } = {}) {
+  // pc: what a helper from 1.23 on tells about the PC; jobs: what it was asked to do, answered with h.how
+  const h = {
+    jobs: [],
+    did: "",
+    last: "0",
+    how: () => "opened",
+    down: false,
+    right: false,
+    ring: 0,
+    rings: [],
+    changes: [],
+    stopped: false,
+  };
   (async () => {
+    if (pc) await post("/pc", pc);
     while (!h.stopped) {
       try {
         const have = h.down ? (h.right ? 2 : 1) : 0;
-        const r = JSON.parse((await get("/button?have=" + have + (old ? "" : "&v=2&ring=" + h.ring))).body),
+        const r = JSON.parse(
+            (
+              await get(
+                "/button?have=" + have + (old ? "" : "&v=2&ring=" + h.ring) + (pc ? "&do=" + h.last + (h.did ? "&did=" + h.did : "") : ""),
+              )
+            ).body,
+          ),
           right = !old && !!r.right;
+        h.did = "";
+        if (r.job && r.job.n !== h.last) {
+          h.last = r.job.n;
+          h.jobs.push(r.job.app ? r.job.what + " " + r.job.app : r.job.what);
+          h.did = h.how(r.job);
+        }
         if (!old && r.ring !== h.ring) {
           h.ring = r.ring;
           h.rings.push(r.ring);

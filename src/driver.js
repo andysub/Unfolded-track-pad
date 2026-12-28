@@ -287,6 +287,22 @@ const hid = {
   },
 };
 
+// ---------------------------------------------------------------- apps, sleep and wake
+const pc = require("./pc")({
+  poke: () => [...drag.polls].forEach((p) => p()),
+  up: () => drag.available(),
+  tell: () => toPages(pc.state()),
+  failed: (why) => {
+    evlog("helper:", why);
+    toPages({ t: "pcfail", why });
+  },
+});
+function pcRequest(req, res) {
+  helperSays(req, res, (m) => {
+    // new apps are new commands for PC Buttons
+    if (pc.heard(m)) driver.updateAvailableEntity(buttons.entity());
+  });
+}
 // ---------------------------------------------------------------- drag (through the PC helper)
 // The remote's Bluetooth can only click, not hold a button. The PC helper can: it keeps one request
 // to /button open, which is answered when the left or right button should go down or up. That is all it can
@@ -340,6 +356,7 @@ const drag = {
     if (k !== this.shown) {
       this.shown = k;
       toPages(s);
+      toPages(pc.state());
     }
   },
   set(button) {
@@ -405,6 +422,13 @@ function buttonRequest(req, res) {
   drag.have = Number((/[?&]have=([12])/.exec(req.url) || [0, 0])[1]);
   drag.right = /[?&]v=2/.test(req.url);
   drag.seen = Date.now();
+  // helpers from 4 on: the number of the last job they had, and how it went
+  const had = /[?&]do=(\d{1,16})/.exec(req.url),
+    did = /[?&]did=([a-z]{1,10})/.exec(req.url);
+  if (had) {
+    if (did) pc.did(did[1], had[1]);
+    pc.seen();
+  }
   const ring = /[?&]ring=([0-5])/.exec(req.url),
     shows = ring ? Number(ring[1]) : null,
     look = /[?&]look=(\d{1,7})(?:&|$)/.exec(req.url),
@@ -416,10 +440,22 @@ function buttonRequest(req, res) {
     drag.seen = Date.now();
     if (!res.writableEnded) {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ down: drag.want > 0, right: drag.want === 2, ring: drag.ring(), look: drag.look }));
+      res.end(
+        JSON.stringify({
+          down: drag.want > 0,
+          right: drag.want === 2,
+          ring: drag.ring(),
+          look: drag.look,
+          job: (had && pc.job(had[1])) || undefined,
+        }),
+      );
     }
   };
-  const changed = () => drag.have !== drag.want || (shows !== null && shows !== drag.ring()) || (saw !== null && saw !== drag.look);
+  const changed = () =>
+    drag.have !== drag.want ||
+    (shows !== null && shows !== drag.ring()) ||
+    (saw !== null && saw !== drag.look) ||
+    !!(had && pc.job(had[1]));
   const poke = () => {
     if (changed()) answer();
   };
@@ -551,6 +587,7 @@ const ART = Object.fromEntries(
 );
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/caret") return caretRequest(req, res);
+  if (req.method === "POST" && req.url === "/pc") return pcRequest(req, res);
   if (req.method === "GET" && req.url.split("?")[0] === "/button") return buttonRequest(req, res);
   if (req.method === "GET" && req.url === "/log") return logRequest(req, res);
   if (!authorised(req)) {
@@ -611,6 +648,7 @@ wss.on("connection", (ws, req) => {
   ws.send(JSON.stringify({ t: "layouts", v: LAYOUT_NAMES }));
   ws.send(JSON.stringify(layoutMsg()));
   spell.tell([ws]);
+  ws.send(JSON.stringify(pc.state()));
   ws.send(JSON.stringify({ t: "speed", v: cfg.speed }));
   ws.send(JSON.stringify(optState()));
   ws.send(JSON.stringify(drag.state()));
@@ -651,7 +689,10 @@ wss.on("connection", (ws, req) => {
           if (m.n === "LCLICK") drag.clicked();
         });
       else hid.cmd(c); // a click lands after the movement before it
-    } else if (m.t === "search") hid.step(searchSelection);
+    } else if (m.t === "app") pc.open(m.n);
+    else if (m.t === "sleep") pc.sleep();
+    else if (m.t === "wake") pc.wake();
+    else if (m.t === "search") hid.step(searchSelection);
     else if (m.t === "combo") combo(m.mod, m.k);
     else if (m.t === "drag") {
       if (m.on) drag.start(ws, m.right === true);
@@ -744,8 +785,8 @@ async function openView(entity) {
     evlog("open", entity.split(".").pop(), "failed:", e.message);
   }
 }
-// what: the one thing it is opened for ("type", "settings"), after which the page closes itself, or "full" to stay
-const VIEWS = ["type", "settings", "full"];
+// what: the one thing it is opened for ("type", "settings", "apps"), after which the page closes itself, or "full" to stay
+const VIEWS = ["type", "settings", "full", "apps"];
 let wantView = null;
 const openKeyboard = (what) => {
   wantView = VIEWS.includes(what) ? { what, at: Date.now() } : null;
@@ -859,7 +900,8 @@ const spell = {
   },
 };
 
-function caretRequest(req, res) {
+// A message from the helper: only with its token, and small.
+function helperSays(req, res, then) {
   if (req.headers["x-agent-token"] !== cfg.agent_token) {
     res.writeHead(403);
     return res.end("forbidden");
@@ -874,7 +916,13 @@ function caretRequest(req, res) {
     try {
       m = JSON.parse(body);
     } catch (_) {}
-    if (!m || typeof m !== "object") m = {};
+    then(m && typeof m === "object" ? m : {});
+    res.writeHead(204);
+    res.end();
+  });
+}
+function caretRequest(req, res) {
+  helperSays(req, res, (m) => {
     const c = {
       t: "caret",
       editable: !!m.editable,
@@ -893,8 +941,6 @@ function caretRequest(req, res) {
     if (c.editable !== caretWasEditable)
       evlog("PC", c.editable ? "TEXT" : "left text:", c.ctype, c.proc, JSON.stringify(c.name.slice(0, 20)));
     caretWasEditable = c.editable;
-    res.writeHead(204);
-    res.end();
   });
 }
 
@@ -1186,7 +1232,7 @@ process.on("unhandledRejection", (e) => {
   } catch (_) {}
   LOG("unhandled", e);
 });
-const buttons = require("./buttons")({ hid, clients, openKeyboard, used: () => (health.used = Date.now()) });
+const buttons = require("./buttons")({ hid, clients, openKeyboard, pc, used: () => (health.used = Date.now()) });
 function addEntities() {
   driver.addAvailableEntity(webviewEntity());
   driver.addAvailableEntity(keyboardEntity());

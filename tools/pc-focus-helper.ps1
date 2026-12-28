@@ -12,11 +12,15 @@
 #    Bluetooth. The helper connects to the remote, nothing listens on this PC. The key is never sent; it encrypts everything
 #    and makes sure that it comes from your remote. Without a key in settings.json this part isn't even loaded.
 #
+# 5. Tells the remote which apps it can open: those pinned to the taskbar, and shortcuts you put in the Apps folder (Apps.cmd opens
+#    it). When you pick one it opens, or comes to the front if it is running. It opens nothing that isn't on that list. It can also
+#    put the PC to sleep, and tells the remote the address of the network card, which it needs to wake the PC. -NoSleep turns that off.
+#
 # The token also opens the integration's log. Stop the script with Ctrl+C.
 #
 # Install it with Install.cmd. To watch it at work instead, run it in a window:
 #   powershell -ExecutionPolicy Bypass -File pc-focus-helper.ps1 -Remote ADDRESS -Token TOKEN
-param([string]$Remote, [string]$Token, [string]$Key, [int]$Port = 10778, [switch]$NoDrag, [switch]$NoRing, [switch]$Demo)
+param([string]$Remote, [string]$Token, [string]$Key, [int]$Port = 10778, [switch]$NoDrag, [switch]$NoRing, [switch]$NoSleep, [switch]$Demo)
 $settingsFile = Join-Path $PSScriptRoot 'settings.json'          # written by the installer
 if (Test-Path $settingsFile) {
   $s = Get-Content $settingsFile -Raw | ConvertFrom-Json
@@ -25,6 +29,7 @@ if (Test-Path $settingsFile) {
   if (-not $Key) { $Key = $s.Key }
   if ($s.NoDrag) { $NoDrag = $true }
   if ($s.NoRing) { $NoRing = $true }
+  if ($s.NoSleep) { $NoSleep = $true }
 }
 
 # ---- the ring: a small window of its own that follows the pointer, never gets clicks or the focus, and is
@@ -209,7 +214,7 @@ namespace PcTrackpad {
         var head = new StringBuilder(); while (!head.ToString().EndsWith("\r\n\r\n")) { if (head.Length > 2000) return; head.Append((char)Read(s, 1)[0]); }
         string h = head.ToString(); int at = h.IndexOf("X-Nonce: ", StringComparison.OrdinalIgnoreCase); if (!h.StartsWith("HTTP/1.1 101") || at < 0) return;      // an integration from before 1.15
         string sn = h.Substring(at + 9, 32); Lane mine = new Lane(key, cn, sn, "remote"), its = new Lane(key, cn, sn, "pc");
-        var f = mine.Seal("hello 3"); s.Write(f, 0, f.Length);
+        var f = mine.Seal("hello 4"); s.Write(f, 0, f.Length);
         while (true) {
           var l = Read(s, 2); int len = l[0] << 8 | l[1]; if (len > 8192) return;
           string m = its.Open(Read(s, len)); Connected = true;                                 // only the remote with this key gets this far
@@ -350,6 +355,73 @@ function Set-Button([int]$want) {
   Write-Host $(if ($want -eq 2) { "DRAG  right button held" } elseif ($want) { "DRAG  button held" } else { "DRAG  button released" })
 }
 
+# ---- apps, sleep, and what the remote needs to wake this PC
+if (-not $NoDrag) {
+  Add-Type -Namespace PcTrackpad -Name Windows -MemberDefinition @'
+[DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+[DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+[DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+[DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+[DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+// Windows only lets a program that had the last input bring a window to the front. This is a key that means nothing.
+public static void MayComeForward() { keybd_event(0xFC, 0, 0, UIntPtr.Zero); keybd_event(0xFC, 0, 2, UIntPtr.Zero); AllowSetForegroundWindow(-1); }
+public static bool Front(IntPtr h) { MayComeForward(); if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); System.Threading.Thread.Sleep(50); return GetForegroundWindow() == h; }
+public static void ScreenOff() { PostMessage(new IntPtr(0xffff), 0x112, new IntPtr(0xf170), new IntPtr(2)); }
+'@
+}
+$appDirs = @((Join-Path $env:APPDATA 'PC Trackpad\Apps'), (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'))
+function Get-Apps {                                          # name -> shortcut, your own first
+  $all = [ordered]@{}
+  foreach ($d in $appDirs) {
+    foreach ($f in @(Get-ChildItem -LiteralPath $d -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.lnk', '.url' } | Sort-Object BaseName)) {
+      $n = ($f.BaseName -replace ' - (Shortcut|Verkn.pfung)$', '').Trim()
+      if ($n -and $n.Length -le 60 -and -not $all.Contains($n) -and $all.Count -lt 16) { $all[$n] = $f.FullName }
+    }
+  }
+  $all
+}
+function Open-App([string]$name) {
+  $file = (Get-Apps)[$name]
+  if (-not $file) { return 'gone' }
+  try {
+    if ($file -like '*.lnk') {
+      $l = (New-Object -ComObject WScript.Shell).CreateShortcut($file); $exe = $l.TargetPath
+      # with arguments it may be one of several things that program shows, so then it is simply opened
+      if ($exe -like '*.exe' -and -not $l.Arguments -and $exe -notlike '*\explorer.exe') {
+        $w = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -eq $exe } | Select-Object -First 1
+        if ($w -and [PcTrackpad.Windows]::Front($w.MainWindowHandle)) { return 'front' }
+      }
+    }
+    [PcTrackpad.Windows]::MayComeForward()
+    # through Explorer, so that the app never gets this helper's administrator rights
+    Start-Process (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('"' + $file + '"')
+    return 'opened'
+  } catch { Write-Host "   $($_.Exception.Message)"; return 'failed' }
+}
+# The network cards that lead to the router: only their addresses go to the remote, for the message that wakes the PC.
+function Get-Macs {
+  if ($NoSleep) { return }
+  foreach ($n in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+    if ($n.OperationalStatus -ne 'Up' -or "$($n.NetworkInterfaceType)" -notmatch '^(Ethernet|GigabitEthernet|Wireless80211)') { continue }
+    $mac = $n.GetPhysicalAddress().ToString().ToLower()
+    if ($mac.Length -eq 12 -and @($n.GetIPProperties().GatewayAddresses | Where-Object { "$($_.Address)" -notin '0.0.0.0', '::' }).Count) { $mac }
+  }
+}
+function Get-About { @{ apps = @((Get-Apps).Keys); macs = @(Get-Macs | Select-Object -Unique); sleep = -not $NoSleep } | ConvertTo-Json -Compress }
+$told = ''; $nextAbout = [DateTime]::MinValue
+function Send-About {
+  $a = Get-About
+  if ($a -eq $script:told) { return }
+  try {
+    Invoke-RestMethod -Uri "http://${Remote}:${Port}/pc" -Method Post -TimeoutSec 2 -ContentType 'application/json; charset=utf-8' `
+      -Headers @{ 'X-Agent-Token' = $Token } -Body ([Text.Encoding]::UTF8.GetBytes($a)) | Out-Null
+    $script:told = $a
+  } catch { if ($_.Exception.Response) { $script:told = $a } }       # an integration from before 1.23 doesn't know it
+}
+$job = '0'; $did = ''; $sleepAt = [DateTime]::MaxValue
+
 $nextFocus = [DateTime]::UtcNow
 try {
   while ($true) {
@@ -363,17 +435,31 @@ try {
             $r = $poll.Result | ConvertFrom-Json
             Set-Button $(if (-not $r.down) { 0 } elseif ($r.right) { 2 } else { 1 })
             Set-Ring ([int]$r.ring)
+            $did = ''
+            if ($r.job -and "$($r.job.n)" -ne $job) {
+              $job = "$($r.job.n)"
+              if ($r.job.what -eq 'app') { $did = Open-App "$($r.job.app)"; Write-Host "APP   $did" }
+              elseif ($r.job.what -eq 'sleep' -and -not $NoSleep) { $did = 'asleep'; $sleepAt = $now.AddSeconds(1) }       # the remote hears of it first
+            }
             if ($r.look -and [int]$r.look -ne $script:look) { $script:look = [int]$r.look; $script:asked = $true; $nextFocus = $now }
           } catch {}
         } else {
           # remote asleep, or an integration older than 1.8: let go and try again later
-          $null = $poll.Exception; Set-Button 0; Set-Ring 0; $retryAt = $now.AddSeconds(3)
+          $null = $poll.Exception; Set-Button 0; Set-Ring 0; $retryAt = $now.AddSeconds(3); $told = ''      # it may have been set up again
         }
         $poll = $null
       }
       if (-not $poll -and $now -ge $retryAt) {
-        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$($script:down)&v=2&ring=$($script:ring)&look=$($script:look)")
+        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$($script:down)&v=2&ring=$($script:ring)&look=$($script:look)&do=$job$(if ($did) { "&did=$did" })")
       }
+      if ($now -ge $sleepAt) {
+        $sleepAt = [DateTime]::MaxValue; Set-Button 0; Set-Ring 0
+        Add-Type -AssemblyName System.Windows.Forms
+        # returns after waking up; on PCs that only know the newer kind of standby, switching the screen off leads there
+        if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { [PcTrackpad.Windows]::ScreenOff() }
+        $now = [DateTime]::UtcNow; $poll = $null; $retryAt = $now
+      }
+      if ($now -ge $nextAbout) { $nextAbout = $now.AddSeconds(5); try { Send-About } catch {} }
     }
     if ($now -ge $nextFocus) {
       try { Report-Focus } catch {}

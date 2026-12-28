@@ -9,8 +9,8 @@ const { BUTTONS, HELD_OK, keysFor } = require("./actions");
 
 const own = (o, k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k);
 
-// hid: the sender to the PC. clients: the open pages. openKeyboard(what): opens the full screen. used(): the trackpad is in use.
-module.exports = ({ hid, clients, openKeyboard, used }) => {
+// pc: apps, sleep and wake. hid: the sender to the PC. clients: the open pages. openKeyboard(what): opens the full screen. used(): the trackpad is in use.
+module.exports = ({ hid, clients, openKeyboard, pc, used }) => {
   // A page is asked first and has to answer: after a sleep its connection may only look alive. So the button is done exactly once,
   // by the page, or here when the page stays silent.
   const offers = new Map();
@@ -45,7 +45,12 @@ module.exports = ({ hid, clients, openKeyboard, used }) => {
   const pressed = {};
   // held: the remote says the button is being kept down, and sends the command again every 150 ms
   function press(name, held) {
-    if (!own(BUTTONS, name)) return false;
+    if (!own(BUTTONS, name)) {
+      if (typeof name !== "string" || !name.startsWith("OPEN_")) return false;
+      if (held) return true;
+      used();
+      return pc.openByCommand(name);
+    }
     const now = Date.now(),
       gap = now - (pressed[name] || 0);
     pressed[name] = now;
@@ -62,10 +67,17 @@ module.exports = ({ hid, clients, openKeyboard, used }) => {
       hid.wheel(n);
       return true;
     }
+    if (name === "SLEEP" || name === "WAKE") {
+      evlog("button:", name);
+      if (name === "SLEEP") pc.sleep();
+      else pc.wake();
+      return true;
+    }
     if (n === null || n === "LCLICK" || n === "RCLICK") {
       throughPage(n || name, (why) => {
         evlog("button:", name, "(" + why + ")");
         if (name === "KEYBOARD") openKeyboard("type");
+        else if (name === "APPS") openKeyboard("apps");
         else if (n) direct();
       });
       return true;
@@ -82,7 +94,7 @@ module.exports = ({ hid, clients, openKeyboard, used }) => {
         icon: "uc:button",
         features: [uc.RemoteFeatures.SendCmd],
         attributes: { [uc.RemoteAttributes.State]: uc.RemoteStates.On },
-        simpleCommands: Object.keys(BUTTONS),
+        simpleCommands: [...Object.keys(BUTTONS), ...pc.commands()],
         cmdHandler: async (entity, cmd, params) => {
           const p = params && typeof params === "object" ? params : {};
           const l =

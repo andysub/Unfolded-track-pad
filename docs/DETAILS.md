@@ -41,9 +41,9 @@ The [README](../README.md) has the short version.
   held. The d-pad turns with it. Suggestions also use where the finger landed. The screen reports one finger at a time, so
   very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
   With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
-  field (*Settings > Keyboard > Open when I click into text*). If you close it, it stays closed until you click into a field again.
+  field. That is off until you switch it on (*Settings > Keyboard > Open when I click into text*, or hold *Type*). If you close it, it stays closed until you click into a field again.
   Not wanted? Just slide: until you have typed something, that closes it and moves the pointer on.
-- **The panel** – three modes at the top (hold *Pointer* for its speed) and five buttons at the foot. A tap does what the button says.
+- **The same on a page and in full screen** – three modes at the top (hold *Pointer* for its speed) and five buttons at the foot. A tap does what the button says.
   Hold it, or press and slide up, and related things appear above it: slide on to one and let go, or let go first and tap one. Things
   one often does twice (Next tab, Undo, Zoom) keep the menu open. A touch beside it closes it and clicks nothing on the PC. *Close app*
   and *Close tab* are only in there, so that a stray thumb can't do it.
@@ -72,7 +72,7 @@ The [README](../README.md) has the short version.
   keyboard closes again.
 - **Trackpad and keyboard together** – in full screen the trackpad stays usable while the keyboard is open,
   so you can click into the next field and keep typing.
-- **Quick keys** – Esc, Tab, Win, Alt+Tab, Copy, Paste and the browser row. *Settings → Quick keys* changes any of the twelve,
+- **Quick keys** – a row of six keys of your choice above the buttons, off until you switch it on. *Settings → Quick keys* shows it and changes any of them,
   for example to Undo, Cut, Select all, Find, Save, Play / pause or Task view.
 - **Keyboard layouts** – US, US International, UK, German, Swiss German, French (AZERTY), Spanish, Italian,
   Swedish / Finnish, Norwegian and Danish. The Bluetooth link sends key *positions*, so pick the layout Windows

@@ -105,10 +105,10 @@ test("settings are checked, shared and kept", () => withApp({}, async (app) => {
   const a = await page(), b = await page("panel"), v = () => b.last("options").v;
   assert.equal(v().strip, "right"); a.say({ t: "set", k: "strip", v: "left" }); await sleep(100); assert.equal(v().strip, "left");
   for (const [k, x] of [["strip", "up"], ["constructor", "x"], ["quick", { at: 99, id: "ESC" }], ["quick", { at: 0, id: "toString" }], ["quick", null], ["scrollspeed", "3"], [null, 1]]) a.say({ t: "set", k, v: x });
-  a.say({ t: "set", k: "quick", v: { at: 0, id: "UNDO" } }); a.say({ t: "set", k: "quick", v: { at: 1, id: "COPY" } }); await sleep(100);
-  assert.deepEqual(v().quick.slice(0, 6), ["UNDO", "COPY", "START", "ALTTAB", "TAB", "PASTE"], "a key that is already there swaps places");
+  a.say({ t: "set", k: "quick", v: { at: 0, id: "UNDO" } }); a.say({ t: "set", k: "quick", v: { at: 1, id: "ALTTAB" } }); await sleep(100);
+  assert.deepEqual(v().quick, ["UNDO", "ALTTAB", "PASTE", "DESKTOP", "NEXTTAB", "REFRESH"], "a key that is already there swaps places");
   a.close(); b.close(); await app.restart(); const c = await page(); assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["left", "UNDO"]);
-  c.say({ t: "defaults" }); await sleep(100); assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["right", "ESC"]); assert.equal(c.last("layout").v, "uk"); c.close();
+  c.say({ t: "defaults" }); await sleep(100); assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["right", "TAB"]); assert.equal(c.last("layout").v, "uk"); c.close();
 }));
 test("shortcuts for a Mac, and by letter on other layouts", () => withApp({ cfg: { layout: "de" } }, async (app) => {
   const ws = await page(); for (const n of ["UNDO", "COPY", "ZOOMIN"]) ws.say({ t: "a", n });
@@ -127,3 +127,37 @@ test("PC Buttons: commands for the remote's own buttons and pages", async () => 
     const p = await page("panel"); p.say({ t: "ping" }); await sleep(50); assert.deepEqual(await cmd("KEYBOARD"), [], "the open page does it"); assert.equal(p.last("btn").n, "KEYBOARD"); await cmd("RIGHT_CLICK"); assert.equal(p.last("btn").n, "RCLICK"); p.close();
   } finally { ws.close(); await app.stop(); }
 });
+test("a malformed message doesn't stop the integration", () => withApp({}, async (app) => {
+  const { post } = require("./helpers"), ws = await page("panel");
+  for (const m of ["null", "5", "[1]", '"x"', '{"t":"take","id":{}}', '{"t":"open_kb","for":{}}']) ws.send(m);
+  await new Promise((r) => { const q = require("http").request({ host: "127.0.0.1", port: 10778, path: "/caret", method: "POST", headers: { "X-Agent-Token": "helper-token" }, agent: false }, (s) => { s.resume(); s.on("end", r); }); q.end("null"); });
+  const uc = new (require("ws"))("ws://127.0.0.1:9099"); await new Promise((r) => uc.on("open", r));
+  uc.send(JSON.stringify({ kind: "req", id: 1, msg: "subscribe_events", msg_data: { entity_ids: ["pc_buttons"] } })); await sleep(100);
+  for (const more of [{ cmd_id: "send_cmd" }, { cmd_id: "send_cmd", params: null }, { cmd_id: "stop_send", params: { command: "LEFT_CLICK" } }]) uc.send(JSON.stringify({ kind: "req", id: 2, msg: "entity_command", msg_data: { entity_type: "remote", entity_id: "pc_buttons", ...more } }));
+  await app.take(300); ws.say({ t: "a", n: "ESC" }); assert.deepEqual(await app.take(), ["KEY_ESC"], "still there"); uc.close(); ws.close();
+}));
+test("a button of the remote is done once: by the page if it answers, else directly", () => withApp({}, async (app) => {
+  const uc = new (require("ws"))("ws://127.0.0.1:9099"); await new Promise((r) => uc.on("open", r)); let id = 1;
+  uc.send(JSON.stringify({ kind: "req", id: id++, msg: "subscribe_events", msg_data: { entity_ids: ["pc_buttons"] } })); await sleep(100);
+  const cmd = async (command, ms) => { uc.send(JSON.stringify({ kind: "req", id: id++, msg: "entity_command", msg_data: { entity_type: "remote", entity_id: "pc_buttons", cmd_id: "send_cmd", params: { command } } })); return app.take(ms); };
+  const p = await page("panel"); await sleep(3500);                               // long quiet, as after the display was off
+  assert.deepEqual(await cmd("KEYBOARD", 300), [], "the page takes it"); assert.equal(p.msgs.filter((m) => m.t === "btn").length, 1);
+  p.deaf = true; assert.deepEqual(await cmd("LEFT_CLICK", 300), [], "waits for the page"); assert.deepEqual(await app.take(600), ["MOUSE_BTN_1"], "then does it itself");
+  p.deaf = false; p.say({ t: "take", id: 2 }); await sleep(100); assert.equal(p.msgs.filter((m) => m.t === "btn").length, 1, "an answer that comes too late does nothing");
+  assert.deepEqual(await cmd("KEYBOARD", 900), [], "taken again"); p.deaf = true; await sleep(400); assert.deepEqual(await cmd("KEYBOARD", 900), ["webview.open"], "no answer: the full screen");
+  assert.match((await get("/log")).body, /button: LEFT_CLICK \(the page didn't answer\)/); uc.close(); p.close();
+}));
+test("the icons under the trackpad follow the theme, and nothing else on the pages changes", () => withApp({}, async (app) => {
+  const item = (icon, x) => ({ type: "icon", icon, command: { entity_id: "e", cmd_id: "c" }, location: { x, y: 5 }, size: { width: 1, height: 1 } });
+  const R = app.pc.remote = { instances: [], known: [], icons: ["pctp-classic-keyboard.png", "pctp-classic-tasks.png", "pctp-fire-keyboard.png"], activities: {
+    a1: { name: "PC", entities: ["e"], buttons: {}, pages: [{ page_id: "p1", items: [{ type: "text", text: "Hi" }, item("custom:pctp-classic-keyboard.png", 0), item("custom:mine.png", 1), item("uc:tv", 2), item("custom:pctp-classic-tasks.png", 3)] }, { page_id: "p2", items: [{ type: "text", text: "x" }] }] },
+    a2: { name: "TV", entities: [], buttons: {}, pages: [{ page_id: "p1", items: [item("custom:pctp-miami-desktop.png", 0)] }] } } };
+  const ws = await page(), icons = (a, p = 0) => R.activities[a].pages[p].items.map((i) => i.icon || i.text);
+  ws.say({ t: "set", k: "theme", v: "fire" }); await sleep(500);
+  assert.deepEqual(icons("a1"), ["Hi", "custom:pctp-fire-keyboard.png", "custom:mine.png", "uc:tv", "custom:pctp-fire-tasks.png"]); assert.deepEqual(icons("a2"), ["custom:pctp-fire-desktop.png"]);
+  assert.deepEqual(R.activities.a1.pages[0].items[1], item("custom:pctp-fire-keyboard.png", 0), "only the icon"); assert.ok(R.icons.includes("pctp-fire-switch.png"));
+  assert.deepEqual(R.calls.filter((c) => c.startsWith("PATCH")), ["PATCH /activities/a1/ui/pages/p1", "PATCH /activities/a2/ui/pages/p1"], "pages without our icons are not written");
+  R.calls.length = 0; ws.say({ t: "set", k: "theme", v: "fire" }); ws.say({ t: "set", k: "strip", v: "left" }); await sleep(400); assert.deepEqual(R.calls, [], "nothing to do");
+  ws.say({ t: "set", k: "theme", v: "terminal" }); ws.say({ t: "set", k: "theme", v: "classic" }); await sleep(700); assert.deepEqual(icons("a2"), ["custom:pctp-classic-desktop.png"], "one after the other");
+  assert.match((await get("/log")).body, /pages: 3 icons now in the colour of fire/); ws.close();
+}));

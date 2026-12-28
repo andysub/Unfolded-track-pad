@@ -25,6 +25,7 @@ async function start({ firmware = "2.15.0", refuseCombined = false, delay = 5, c
       if (one && pc.pcs.length > 1) return reply({ name: one.name, attributes: { connected: one.connected } });
       if (one) return reply({ name: one.name, attributes: { connected: pc.connected } });
       if (q.url === "/api/pub/version") return reply({ os: firmware });
+      if (pc.remote && own(q, b, reply)) return;
       if (q.url === "/api/system/power/battery") return battery ? reply({ capacity: battery, status: "DISCHARGING" }) : reply({}, 403);
       if (q.method === "GET") return reply({ attributes: { connected: pc.connected } });
       const m = JSON.parse(b), c = m.params ? m.params.command : m.cmd_id;
@@ -32,6 +33,33 @@ async function start({ firmware = "2.15.0", refuseCombined = false, delay = 5, c
       setTimeout(() => { pc.cmds.push(c); reply({}); }, delay);
     });
   });
+  // The part of the remote that holds activities, pages, buttons and icons: only there once a test sets pc.remote =
+  // { instances: [{ integration_id, driver_id }], known: [entity ids the remote has configured], activities: { id: { name, entities: [], pages: [], buttons: {} } }, icons: [] }
+  function own(q, b, reply) {
+    const R = pc.remote, u = q.url.split("?")[0].replace("/api", ""), m = q.method, json = () => { try { return JSON.parse(b); } catch (_) { return null; } };
+    const act = /^\/activities\/([^/]+)(\/.*)?$/.exec(u), a = act && R.activities[decodeURIComponent(act[1])], rest = act && (act[2] || "");
+    R.calls = R.calls || []; if (m !== "GET") R.calls.push(m + " " + u);
+    if (u === "/intg/instances" && m === "GET") return reply(R.instances), true;
+    const ent = /^\/intg\/instances\/([^/]+)\/entities$/.exec(u);
+    if (ent && m === "POST") { const i = R.instances.find((x) => x.integration_id === decodeURIComponent(ent[1])); if (!i || R.offered === false) return reply({}, 404), true; for (const e of json()) R.known.push(i.integration_id + "." + e); return reply(json(), 201), true; }
+    if (u === "/resources/Icon" && m === "POST") { const f = /filename="([^"]+)"/.exec(b)[1]; if (R.icons.includes(f)) return reply({}, 422), true; if (!b.includes("PNG")) return reply({}, 400), true; R.icons.push(f); return reply([{ type: "Icon", id: f }], 201), true; }
+    if (u === "/activities" && m === "GET") return reply(Object.entries(R.activities).map(([entity_id, x]) => ({ entity_id, name: { en: x.name } }))), true;
+    if (!act) return false;
+    if (!a) return reply({}, 404), true;
+    if (rest === "" && m === "GET") return reply({ name: { en: a.name }, options: { included_entities: a.entities.map((entity_id) => ({ entity_id })) } }), true;
+    if (rest === "" && m === "PATCH") { const ids = json().options.entity_ids; if (ids.some((x) => !R.known.includes(x) && !a.entities.includes(x))) return reply({ code: "NOT_FOUND" }, 400), true; a.entities = ids; return reply({}), true; }
+    if (rest === "/ui/pages" && m === "GET") return reply(a.pages), true;
+    if (rest === "/ui/pages" && m === "POST") {
+      const page = json(), all = [...a.pages, page].flatMap((x) => x.items || []);
+      if (all.filter((x) => x.type === "webview").length > 1 || all.some((x) => x.command && !a.entities.includes(x.command.entity_id)) || all.some((x) => x.icon && x.icon.startsWith("custom:") && !R.icons.includes(x.icon.slice(7)))) return reply({ code: "VALIDATION_ERROR" }, 400), true;
+      page.page_id = "p" + (a.pages.length + 1); a.pages.push(page); return reply({ page_id: page.page_id }, 201), true;
+    }
+    if (rest === "/ui/pages" && m === "PATCH") { a.pages = json().page_order.map((id) => a.pages.find((x) => x.page_id === id)); return reply({}), true; }
+    const one = /^\/ui\/pages\/([^/]+)$/.exec(rest), btn = /^\/buttons\/([A-Z_]+)$/.exec(rest);
+    if (one && m === "PATCH") { const page = a.pages.find((x) => x.page_id === one[1]), items = json().items; if (!page || items.some((x) => x.icon && x.icon.startsWith("custom:pctp") && !R.icons.includes(x.icon.slice(7)))) return reply({}, 400), true; page.items = items; return reply({}), true; }
+    if (btn && m === "PATCH") { a.buttons[btn[1]] = { ...a.buttons[btn[1]], ...json() }; return reply({}), true; }
+    return false;
+  }
   await new Promise((r) => core.listen(0, "127.0.0.1", r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pctp-"));
   fs.writeFileSync(path.join(dir, "pc_trackpad.json"), JSON.stringify({ api_key: "k", bt_entity: "uc_bt.main.profile1",
@@ -69,7 +97,8 @@ function post(p, o) {
 }
 async function page(kind = "type") {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?p=${kind}`, { headers: { Cookie: "tpk=" + COOKIE } });
-  ws.msgs = []; ws.on("message", (d) => ws.msgs.push(JSON.parse(d)));
+  // like the real page, it says that it is there when a button of the remote is offered to it (unless ws.deaf)
+  ws.msgs = []; ws.on("message", (d) => { const m = JSON.parse(d); ws.msgs.push(m); if (m.t === "offer" && !ws.deaf) ws.send(JSON.stringify({ t: "take", id: m.id })); });
   await new Promise((r, j) => { ws.on("open", r); ws.on("error", j); });
   ws.say = (o) => ws.send(JSON.stringify(o));
   ws.last = (t) => ws.msgs.filter((m) => m.t === t).pop();

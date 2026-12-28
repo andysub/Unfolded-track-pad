@@ -61,7 +61,7 @@ test("a pause of the integration itself is not taken for a lost PC", async () =>
   for (let i = 0; i < 50 && !l.on(); i++) await sleep(100); assert.ok(l.on()); const r = l.send("m 1 1"); await new Promise((f) => setImmediate(f)); const t = Date.now(); while (Date.now() - t < 650);
   assert.equal(await r, "ok"); assert.deepEqual(logs, ["Wi-Fi: PC connected (helper 2)"]); pc.kill(); await sleep(200); assert.equal(l.on(), false); s.closeAllConnections(); s.close();
 });
-test("after a click the helper is asked where it went, only if the sideways keyboard may open", run({ opt: { kb: "sideways" } }, async (app) => {
+test("after a click the helper is asked where it went, only if the sideways keyboard may open", run({ opt: { kb: "sideways", kbpop: "on" } }, async (app) => {
   const ws = await page(), ask = async (n) => JSON.parse((await get("/button?have=0&v=2&ring=0&look=" + n)).body);
   const t0 = Date.now(), wait = ask(0); await sleep(100); ws.say({ t: "a", n: "LCLICK" }); const r = await wait; assert.equal(r.look, 1); assert.ok(Date.now() - t0 < 1500);
   assert.equal((await ask(0)).look, 1, "asked again if the answer got lost"); ws.say({ t: "set", k: "kbpop", v: "off" }); await sleep(50); ws.say({ t: "a", n: "LCLICK" }); await sleep(600);

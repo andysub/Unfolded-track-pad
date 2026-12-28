@@ -29,6 +29,11 @@ async function withPage(fn, { path = "/type", drag = false, old = false } = {}) 
       if (dx) for (let i = 1; i <= 15; i++) { await p.mouse.move(x + dx * i / 15, y); await sleep(15); }
       await p.mouse.up();
     };
+    // the five buttons: p.btn("Start"), what is behind them: p.item("Desktop")
+    p.btn = (t) => p.locator("#buttons button", { hasText: t }); p.mid = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    p.item = (t) => p.locator("#more").getByText(t, { exact: true });
+    p.openMenu = async (t) => { await p.mouse.move(...await p.mid(p.btn(t))); await p.mouse.down(); await sleep(420); await p.mouse.up(); await sleep(50); };
+    p.slideTo = async (l, t) => { const [x, y] = await p.mid(l); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 40, { steps: 4 }); await p.mouse.move(...await p.mid(p.item(t)), { steps: 5 }); await p.mouse.up(); };
     await fn(p, app, h); assert.deepEqual(errors, []);
   } finally { if (h) h.stopped = true; await browser.close(); await app.stop(); }
 }
@@ -43,15 +48,28 @@ test("typing: spaces, corrections, clicks and closing", () => withPage(async (p,
 }));
 test("pointer speed changes how far the pointer goes", () => withPage(async (p, app) => {
   await p.slide(100, 0); const normal = total(await app.take(), "X");
-  for (let i = 0; i < 2; i++) { await p.locator("#speedBtn").click(); await sleep(100); }
-  assert.equal(await p.innerText("#speedBtn"), "Speed 5");
+  await p.mouse.move(...await p.mid(p.locator("#top button[data-m=pointer]"))); await p.mouse.down(); await sleep(420); await p.mouse.up(); await p.item("5").click(); await sleep(150);
+  assert.equal(await p.innerText("#speedNow"), "Speed 5");
   await p.slide(100, 0); const fast = total(await app.take(), "X");
   assert.ok(Math.abs(fast / normal - 1.8) < 0.15, `${normal} -> ${fast}`);
 }));
-test("browser shortcuts, hidden while typing", () => withPage(async (p, app) => {
-  for (const b of ["BACKNAV", "FWDNAV", "REFRESH", "NEXTTAB", "NEWTAB", "CLOSETAB"]) await p.locator(`button[data-a=${b}]`).click();
-  assert.deepEqual(await app.take(), ["LALT+KEY_LEFT_ARROW", "LALT+KEY_RIGHT_ARROW", "KEY_F5", "LCTRL+KEY_TAB", "LCTRL+KEY_T", "LCTRL+KEY_W"]);
-  await p.key("BrowserHome"); assert.equal(await p.locator("#quick2").isVisible(), false);
+test("the row of quick keys: off unless wanted, and there while typing with the remote's keyboard", () => withPage(async (p, app) => {
+  const row = () => p.locator("#quick").isVisible(); assert.equal(await row(), false);
+  await p.key("BrowserHome"); assert.equal(await row(), true, "the buttons are under the keyboard then"); assert.equal(await p.locator("#top").isVisible(), false);
+  assert.ok((await p.locator("#quick").boundingBox()).y < (await p.locator("#pad").boundingBox()).y); await p.key("BrowserHome"); assert.equal(await row(), false);
+  const ws = await page("x"); ws.say({ t: "set", k: "quickrow", v: "on" }); await sleep(150); ws.close(); assert.equal(await row(), true);
+  assert.ok((await p.locator("#quick").boundingBox()).y > (await p.locator("#pad").boundingBox()).y, "above the buttons");
+  for (const b of await p.locator("#quick button").all()) await b.click();
+  assert.deepEqual(await app.take(), ["KEY_TAB", "LCTRL+KEY_V", "LALT+KEY_TAB", "LGUI+KEY_D", "LCTRL+KEY_TAB", "KEY_F5"]);
+}));
+test("full screen has the same buttons as the page, and its own settings", () => withPage(async (p, app) => {
+  await p.setViewportSize({ width: 480, height: 800 }); await p.btn("Start").click(); assert.deepEqual(await app.take(), ["LCTRL+KEY_ESC"]);
+  await p.slideTo(p.btn("Back"), "New tab"); assert.deepEqual(await app.take(), ["LCTRL+KEY_T"]);
+  await p.locator("#top button[data-m=circle]").click(); assert.equal(await p.evaluate(() => document.getElementById("pad").dataset.mode), "circle"); await p.locator("#top button[data-m=pointer]").click();
+  await p.openMenu("Type"); assert.deepEqual(await p.locator("#more button").allInnerTexts(), ["Settings"]); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/full-type.png" });
+  await p.item("Settings").click(); assert.equal(await p.locator("#settings").isVisible(), true); await p.getByText("Done", { exact: true }).click();
+  await p.btn("Type").click(); assert.equal(await p.locator("#typebar").isVisible(), true, "the box to tap for the remote's keyboard"); assert.deepEqual(await app.take(), []);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/full.png" });
 }));
 test("without the helper, holding is a right-click at once", () => withPage(async (p, app) => {
   await p.slide(0, 0, { hold: 700, up: false }); assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]);
@@ -213,7 +231,7 @@ test("the settings change how the page works, and nothing reaches the PC meanwhi
   await p.locator("#gear").click(); await sleep(100); await shot("settings");
   assert.ok(await p.evaluate(() => { const s = document.getElementById("settings"); return s.scrollHeight <= s.clientHeight; }), "fits the Remote 3 without scrolling");
   await pick("Scroll strip", "Left"); await pick("Direction", "Reversed"); await pick("Hold gestures", "Long"); await pick("Starts in", "Swipe"); await pick("Touch effects", "Off");
-  await p.getByText("Change\u2026").click(); await sleep(100); await p.locator(".keys button").nth(2).click(); await p.locator(".pick").getByText("Undo", { exact: true }).click(); await sleep(120); await shot("quick");
+  await p.getByText("Change\u2026").click(); await sleep(100); await p.locator(".keys button").nth(2).click(); await p.locator(".pick").getByText("Undo", { exact: true }).click(); await sleep(120); await pick("Row of quick keys", "On"); await shot("quick");
   await p.locator("#settings header").getByText("Back", { exact: true }).click(); await p.getByText("Done", { exact: true }).click(); assert.deepEqual(await app.take(), []);
   const box = (s) => p.locator(s).boundingBox(); assert.ok((await box("#strip")).x < (await box("#pad")).x);
   const st = await box("#strip"), x = st.x + 20, y = st.y + 300; await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 10; i++) { await p.mouse.move(x, y - i * 10); await sleep(20); } await p.mouse.up();
@@ -221,7 +239,7 @@ test("the settings change how the page works, and nothing reaches the PC meanwhi
   await p.locator("#quick button").nth(2).click(); assert.deepEqual(await app.take(), ["LCTRL+KEY_Z"]);
   await p.rest(650); assert.ok(!(await app.take()).includes("MOUSE_BTN_2"), "long hold");
   await p.slide(0, 0, { hold: 1000 }); assert.ok((await app.take()).includes("MOUSE_BTN_2"));
-  await p.reload(); await sleep(400); assert.equal(await p.innerText("#modes .on"), "Swipe"); await shot("left");
+  await p.reload(); await sleep(400); assert.equal(await p.innerText("#top .on span"), "Swipe"); await shot("left");
 }));
 test("the hold ring still fills with the effects off", () => withPage(async (p) => {
   await p.locator("#gear").click(); await p.locator(".set", { hasText: "Touch effects" }).getByText("Off", { exact: true }).click(); await sleep(100); await p.getByText("Done", { exact: true }).click();
@@ -232,12 +250,12 @@ test("the hold ring still fills with the effects off", () => withPage(async (p) 
 test("hold gestures off: no right-click, drag or menu, and right-click as a quick key", () => withPage(async (p, app, h) => {
   const pick = async (row, what) => { await p.locator(".set", { hasText: row }).getByText(what, { exact: true }).last().click(); await sleep(120); };
   await p.locator("#gear").click(); await pick("Hold gestures", "Off"); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/off.png" });
-  await p.getByText("Change\u2026").click(); await p.locator(".pick").getByText("Right-click", { exact: true }).click(); await sleep(120);
+  await p.getByText("Change\u2026").click(); await p.locator(".pick").getByText("Right-click", { exact: true }).click(); await sleep(120); await pick("Row of quick keys", "On");
   await p.locator("#settings header").getByText("Back", { exact: true }).click(); await p.getByText("Done", { exact: true }).click(); h.rings.length = 0;
   await p.rest(1800, { amp: 2 }); await p.rest(900, { dx: 80 }); const c = await app.take(); assert.ok(total(c, "X") > 40, "it still moves"); assert.ok(!c.some((x) => /BTN/.test(x)));
   assert.deepEqual([h.changes, h.rings], [[], []], "nothing held and no ring on the PC"); assert.equal(await p.innerText("#hint"), "Slide to move \u00b7 tap to click");
   await p.locator("#pad").click(); await p.locator("#quick button").first().click(); assert.deepEqual(await app.take(), ["MOUSE_BTN_1", "MOUSE_BTN_2"]);
-  await p.locator("#modes [data-m=swipe]").click(); await p.rest(1200); assert.ok(!(await app.take()).includes("KEY_APPLICATION"));
+  await p.locator("#top [data-m=swipe]").click(); await p.rest(1200); assert.ok(!(await app.take()).includes("KEY_APPLICATION"));
 }, { drag: true }));
 test("labels only use characters the remote's font has, and fit their buttons", () => withPage(async (p) => {
   const check = async () => { for (const [t, wide] of await p.evaluate(() => [...document.querySelectorAll("button")].map((b) => [b.textContent, b.scrollWidth > b.clientWidth + 1]))) {
@@ -248,10 +266,6 @@ test("labels only use characters the remote's font has, and fit their buttons", 
 // ---- the panel on a normal page of the activity
 const panel = (fn, o = {}) => withPage(async (p, app, h) => {
   await p.setViewportSize({ width: 480, height: 630 }); await sleep(100);
-  p.btn = (t) => p.locator("#buttons button", { hasText: t }); p.mid = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
-  p.item = (t) => p.locator("#more").getByText(t, { exact: true });
-  p.openMenu = async (t) => { await p.mouse.move(...await p.mid(p.btn(t))); await p.mouse.down(); await sleep(420); await p.mouse.up(); await sleep(50); };
-  p.slideTo = async (l, t) => { const [x, y] = await p.mid(l); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 40, { steps: 4 }); await p.mouse.move(...await p.mid(p.item(t)), { steps: 5 }); await p.mouse.up(); };
   await fn(p, app, h);
 }, { path: "/", ...o });
 const shot = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/panel-" + n + ".png" }); };
@@ -354,7 +368,7 @@ test("themes: switched in the settings, kept, and readable in every state", () =
 
 // ---- the sideways keyboard
 const sideways = async (p, app) => {
-  const ws = await page("side"); ws.say({ t: "set", k: "kb", v: "sideways" }); await sleep(150); ws.close();
+  const ws = await page("side"); ws.say({ t: "set", k: "kb", v: "sideways" }); ws.say({ t: "set", k: "kbpop", v: "on" }); await sleep(150); ws.close();
   p.at = (label) => p.evaluate((t) => {
     const e = [...document.querySelectorAll("#side div:not(.txt)")].find((d) => d.style.display !== "none" && (d.textContent === t || (t === "BACK" && d.style.top === "61px" && d.querySelector("svg")) || (t === "ENTER" && d.style.top !== "61px" && d.querySelector("svg"))));
     if (!e) throw new Error("no key " + t); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width, b.height];

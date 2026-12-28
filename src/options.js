@@ -15,7 +15,8 @@ const OPTIONS = {
   strip: ["right", "left", "off"],
   menu: ["on", "off"],                                          // Copy, Cut, Paste … after a drag
   kb: ["remote", "sideways"],
-  kbpop: ["on", "off"],                                         // opens by itself after a click into a text field
+  kbpop: ["off", "on"],                                         // opens by itself after a click into a text field
+  quickrow: ["off", "on"],                                      // a row of six keys of your choice above the buttons
   kbflip: ["no", "yes"],                                        // which way the remote is turned for it
 };
 // Plain words only: the remote's font has few symbols and shows a box for the others.
@@ -30,7 +31,7 @@ const QUICK = {
   TASKVIEW: ["Tasks", "Task view", "Mission", "Mission Control"], FULLSCREEN: ["F11", "Full screen (F11)", null],
   CLOSEAPP: ["Close", "Close app"], RCLICK: ["Right", "Right-click"],
 };
-const QUICK_DEFAULT = ["ESC", "TAB", "START", "ALTTAB", "COPY", "PASTE", "BACKNAV", "FWDNAV", "REFRESH", "NEXTTAB", "NEWTAB", "CLOSETAB"];
+const QUICK_DEFAULT = ["TAB", "PASTE", "ALTTAB", "DESKTOP", "NEXTTAB", "REFRESH"];
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 // Saved options, with the default for everything missing or no longer allowed.

@@ -50,3 +50,43 @@ test("without Bluetooth: Wi-Fi only", () => withSetup(NEW, async (s, app, saved)
   const pc = await wifiPc({ key: c.wifi_key }); await sleep(200); assert.equal(ws.last("status").s, "ready"); ws.say({ t: "defaults" }); ws.say({ t: "a", n: "ESC" }); assert.deepEqual(await pc.take(), ["k 1"]); assert.equal(ws.last("options").v.link, "wifi"); pc.sock.destroy(); ws.close();
   q = await s.begin({}); assert.equal(q.title, "Your computer", "asked once"); assert.equal(q.fields.bt_entity.value, "none");
 }));
+
+// ---- the ready-made page
+const remote = (more = {}) => ({ instances: [{ integration_id: "pc_trackpad.main", driver_id: "pc_trackpad" }], known: [], icons: [],
+  activities: { "uc.main.a1": { name: "PC", entities: ["hass.main.light"], pages: [{ page_id: "p1", name: "Mine", items: [{ type: "text", text: "Hi" }] }], buttons: { HOME: { short_press: { entity_id: "hass.main.light", cmd_id: "light.toggle" } } } },
+    "uc.main.a2": { name: "TV", entities: [], pages: [], buttons: {} } }, ...more });
+const OURS = ["pc_trackpad.main.pc_trackpad", "pc_trackpad.main.pc_keyboard", "pc_trackpad.main.pc_buttons"];
+test("the setup offers to build the page: entities, icons, page first, buttons", () => withSetup({}, async (s, app, saved) => {
+  const R = app.pc.remote = remote(), a = R.activities["uc.main.a1"];
+  let q = await s.begin({ pin: "" }); q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" }); assert.equal(q.title, "Trackpad page");
+  assert.equal(q.fields.activity.value, "none"); assert.deepEqual(q.fields.activity.items.map((x) => x.label.en), ["No activity: I'll build it myself", "PC", "TV"]);
+  q = await s.answer({ activity: "uc.main.a1", buttons: "yes" }); assert.match(q.fields.next.value.en, /^PC has a new first page, Trackpad\. HOME and CH\+ \/ CH\u2212 are set for it\./);
+  assert.deepEqual(a.entities, ["hass.main.light", ...OURS]); assert.deepEqual(a.pages.map((p) => p.name), ["Trackpad", "Mine"]); assert.deepEqual(a.pages[1].items, [{ type: "text", text: "Hi" }], "untouched");
+  const [pad, ...row] = a.pages[0].items; assert.deepEqual(a.pages[0].grid, { width: 4, height: 12 });
+  assert.deepEqual(pad, { type: "webview", webview: { webview_id: OURS[0], interactive: true }, location: { x: 0, y: 0 }, size: { width: 4, height: 11 } });
+  assert.deepEqual(row.map((i) => [i.icon, i.command.params.command, i.location.x, i.location.y]), [["custom:pctp-classic-keyboard.png", "KEYBOARD", 0, 11], ["custom:pctp-classic-switch.png", "SWITCH_APP", 1, 11], ["custom:pctp-classic-desktop.png", "DESKTOP", 2, 11], ["custom:pctp-classic-tasks.png", "TASK_VIEW", 3, 11]]);
+  assert.equal(R.icons.length, 4); assert.deepEqual([a.buttons.HOME.short_press.params.command, a.buttons.HOME.long_press.params.command, a.buttons.CHANNEL_UP.long_press.params.command, a.buttons.CHANNEL_DOWN.short_press.params.command], ["KEYBOARD", "START_MENU", "DRAG", "RIGHT_CLICK"]);
+  assert.equal((await s.answer({})).state, "OK"); assert.equal(saved().page_job, undefined);
+  // again: nothing twice
+  q = await s.begin({ pin: "" }); q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" }); q = await s.answer({ activity: "uc.main.a1", buttons: "no" });
+  assert.match(q.fields.next.value.en, /^PC has the trackpad already, so no page was added\./); assert.equal(a.pages.length, 2); assert.equal(R.icons.length, 4);
+}));
+test("the page: left alone unless asked, buttons only if wanted, and not next to another web view", () => withSetup({}, async (s, app) => {
+  const R = app.pc.remote = remote(), a = R.activities["uc.main.a1"], go = async (answer) => { await s.begin({ pin: "" }); await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" }); return s.answer(answer); };
+  let q = await go({ activity: "none", buttons: "yes" }); assert.match(q.fields.next.value.en, /^1\. Add the entities/); assert.deepEqual(R.calls || [], [], "nothing on the remote was changed");
+  q = await go({ activity: "uc.main.a1", buttons: "no" }); assert.match(q.fields.next.value.en, /new first page, Trackpad\.\n/); assert.equal(a.buttons.HOME.short_press.cmd_id, "light.toggle"); assert.equal(a.buttons.CHANNEL_UP, undefined);
+  R.activities["uc.main.a2"].pages.push({ page_id: "p1", items: [{ type: "webview", webview: { webview_id: "uc_web.main.x" } }] });
+  q = await go({ activity: "uc.main.a2", buttons: "no" }); assert.match(q.fields.next.value.en, /^TV already shows another web view/); assert.equal(R.activities["uc.main.a2"].pages.length, 1);
+}));
+test("the first setup: the page comes once the remote knows the integration", () => withSetup({ ...NEW }, async (s, app, saved) => {
+  const R = app.pc.remote = remote({ instances: [] }), a = R.activities["uc.main.a2"];
+  let q = await s.begin({ pin: "1234" }); q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+  q = await s.answer({ activity: "uc.main.a2", buttons: "yes" }); assert.match(q.fields.next.value.en, /^Your page is added as soon as this setup is finished/); assert.ok(q.fields.helper);
+  assert.equal((await s.answer({})).state, "OK"); assert.equal(a.pages.length, 0); assert.equal(saved().page_job.activity, "uc.main.a2");
+  R.instances.push({ integration_id: "pc_trackpad.main", driver_id: "pc_trackpad" }); await sleep(4500);
+  assert.deepEqual(a.pages.map((p) => p.name), ["Trackpad"]); assert.equal(a.buttons.HOME.short_press.params.command, "KEYBOARD"); assert.equal(saved().page_job, undefined);
+  const { get } = require("./helpers"); assert.match((await get("/log")).body, /pages: TV has a new first page, Trackpad/);
+}));
+test("without activities the setup doesn't ask about a page", () => withSetup({}, async (s, app) => {
+  app.pc.remote = remote({ activities: {} }); await s.begin({ pin: "" }); const q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" }); assert.equal(q.title, "Almost done");
+}));

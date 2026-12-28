@@ -5,7 +5,9 @@ The [README](../README.md) has the short version.
 ## Features
 
 - **Three trackpad modes**, switched at the top right and remembered:
-  - **Pointer** – slide to move (with pointer acceleration), tap to click, hold for right-click.
+  - **Pointer** – slide to move, tap to click, hold for right-click. The faster the finger, the further the pointer goes for the same
+    distance; slowly, it moves little, for small targets with *Slow aiming* in the settings (off, light or normal). It starts off: Windows' *Enhance pointer precision*,
+    on by default, does the same, and both together are too slow. If you have that off, *Normal* makes small things easier to hit. A tap clicks where the pointer was, even if the finger rolls.
     With the [PC helper](../README.md#optional-pc-helper-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
     briefly to carry on dragging with another stroke; tap to drop at once.
     **Keep holding** about a second longer, until the pad turns violet, and slide to drag with the **right** button
@@ -58,8 +60,8 @@ The [README](../README.md) has the short version.
 - **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through
   Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
   *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in
-  administrator prompts and in programs run as administrator: those go over Bluetooth, if the PC is connected, and otherwise
-  the page says so. [Bluetooth or Wi-Fi?](../README.md#bluetooth-or-wi-fi) compares the two. The log has
+  administrator prompts and in programs run as administrator. While such a program is in front (Task Manager, say), that goes for
+  everything, the pointer too: it all goes over Bluetooth, if the PC is connected, and otherwise the page says so. [Bluetooth or Wi-Fi?](../README.md#bluetooth-or-wi-fi) compares the two. The log has
   the times of both; Bluetooth's end when the remote has accepted the command, Wi-Fi's when the PC has carried it out.
 - **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
   dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.
@@ -131,6 +133,9 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 - **It says "No Wi-Fi link, using Bluetooth".** Check that the helper runs and was allowed to use Wi-Fi: run `Install.cmd` again
   with the code from the end of the setup. The log says "another key was refused" when the code is an old one. Guest networks and
   "client isolation" keep the PC and the remote apart.
+- **Small things are hard to hit.** Set *Slow aiming* to *Normal* (in the settings, or hold *Pointer*). If the pointer then
+  feels slow, Windows' *Enhance pointer precision* is on as well: switch that off, or use *Light*. A lower pointer speed helps too.
+- **The pointer stops over Wi-Fi with Task Manager in front.** Update the PC helper: since 1.20 Bluetooth takes over there.
 - **"Not possible here over Wi-Fi".** Windows keeps the helper out of this program or screen, and Bluetooth isn't connected.
 
 - **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it

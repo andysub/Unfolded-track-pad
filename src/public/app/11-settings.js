@@ -19,6 +19,7 @@ function setOptions(m) {
   holding = opts.hold !== "off";
   HOLD_MS = HOLDS[opts.hold] || HOLDS.normal;
   hint();
+  slowest = AIM[opts.aim] || AIM.off;
   WHEEL_PX = WHEELS[opts.scrollspeed];
   if (document.documentElement.dataset.theme !== opts.theme) {
     document.documentElement.dataset.theme = opts.theme;
@@ -163,6 +164,7 @@ function showSettings() {
     choice("Touch effects", "effects", { on: "On", off: "Off" }),
     h("Pointer"),
     stepper("Speed", speed, (v) => send({ t: "speed", v })),
+    choice("Slow aiming", "aim", { normal: "Normal", light: "Light", off: "Off" }),
     choice("Hold gestures", "hold", { off: "Off", short: "Short", normal: "Normal", long: "Long" }),
     choice("CH+ / CH\u2212", "ch", { clicks: "Left / Right", swapped: "Right / Left", scroll: "Scroll" }),
     choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }),

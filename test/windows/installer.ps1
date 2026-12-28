@@ -6,6 +6,8 @@ $node = Start-Process node -ArgumentList "`"$PSScriptRoot\fake-integration.js`""
 function Run([string[]]$a, [string]$file = 'Install.cmd') { & cmd /c (Join-Path $tools $file) -Quiet @a | Out-Host; $LASTEXITCODE }
 function Check($ok, $what) { if ($ok) { Write-Host "ok   $what" } else { Write-Host "FAIL $what"; $script:bad = $true } }
 function Helpers { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '-File "?[^"]*\\pc-focus-helper\.ps1' }) }
+# up to 20 s: the helper starts slowly on a busy machine
+function Soon($what) { for ($i = 0; $i -lt 80; $i++) { if (& $what) { return $true }; Start-Sleep -Milliseconds 250 }; $false }
 function Polls { if (Test-Path $seen) { @(Get-Content $seen).Count } else { 0 } }
 $bad = $false
 try {
@@ -16,8 +18,8 @@ try {
   Check ((Run @('-Remote', 'http://127.0.0.1/', '-Token', 'good')) -eq 0) 'installs; the address may be a link'
   $s = Get-Content "$dir\settings.json" -Raw | ConvertFrom-Json
   Check ($s.Remote -eq '127.0.0.1' -and $s.Token -eq 'good' -and -not $s.NoDrag) 'settings saved'
-  Start-Sleep 4; Check ((Polls) -gt 0) 'the helper talks to the integration'
-  Check ([bool](Select-String -Path $seen -Pattern 'ring=2' -Quiet)) 'and shows the ring it is told to'
+  Check (Soon { (Polls) -gt 0 }) 'the helper talks to the integration'
+  Check (Soon { [bool](Select-String -Path $seen -Pattern 'ring=2' -Quiet) }) 'and shows the ring it is told to'
   $first = @(Helpers)[0].ProcessId
   Check ((Run @()) -eq 0) 'updates without asking again'
   $h = @(Helpers); Check ($first -and $h.Count -eq 1 -and $h[0].ProcessId -ne $first) 'one new helper instead of the old one'

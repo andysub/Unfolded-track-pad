@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.21
+
+- **Easier to hit small things:** a new setting, *Slow aiming* (also behind the *Pointer* button: hold it). With it, a slow finger moves
+  the pointer much less, so there is room to aim; fast movement stays as it is. It is off to begin with, because Windows does the
+  same by default (*Enhance pointer precision*) and the two together are too slow. If that is off on your PC, try *Normal*.
+- **A tap clicks where the pointer was.** Until now the pointer moved a little as the finger landed and rolled, and clicked there.
+
+## 1.20
+
+- Fixed, in the PC helper: with a program in front that runs as administrator, such as Task Manager, the pointer stopped moving over
+  Wi-Fi. It now goes over Bluetooth until another window is in front. **Install the new helper to get this.**
+- After setting the buttons, the setup names only the ones that did nothing before and now work on the computer.
+- For people who want to work on the code: the gestures, the setup and the page builder are split into small steps with names.
+  Nothing changes in how the trackpad behaves.
+
 ## 1.19
 
 - **No dead buttons after the setup.** When you let the setup set the buttons, it now also gives those that do nothing in that

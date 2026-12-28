@@ -163,7 +163,7 @@ async function askPage() {
     {
       id: "buttons",
       label: {
-        en: "Buttons in that activity: HOME for the keyboard (held: Start menu), CH+ / CH\u2212 for left and right click (held: drag, middle click). Buttons that do nothing there yet get arrows, OK, BACK, volume and play for the computer",
+        en: "Buttons in that activity: HOME for the keyboard (held: Start menu), CH+ / CH\u2212 for left and right click (held: drag, middle click). Buttons that do nothing there yet work on the computer: arrows, OK, BACK, MENU, volume and play",
       },
       field: list("yes", [
         ["yes", "Yes: replace HOME and CH, fill the empty ones"],
@@ -208,47 +208,48 @@ function lastScreen(page) {
         ]),
   ]);
 }
+// The answers to the screens above, each returning the next screen.
+async function begin(v) {
+  fresh = !cfg.api_key;
+  step = null;
+  const pin = String(v.pin || "").trim();
+  if (pin || !cfg.api_key) return usePin(pin);
+  if (await keyWorks()) return choosePc();
+  return askPin("The key of this integration no longer works. Enter the PIN to create a new one.");
+}
+function pcChosen(v) {
+  const ent = String(v.bt_entity || "").trim();
+  if (ent) cfg.bt_entity = ent;
+  if (Object.prototype.hasOwnProperty.call(LAYOUTS, v.layout)) cfg.layout = v.layout;
+  cfg.opt = options.change(cfg.opt, "system", noBluetooth() ? "windows" : v.system) || cfg.opt;
+  if (noBluetooth()) cfg.opt.link = "wifi";
+  save();
+  fresh = false;
+  applied();
+  return askPage();
+}
+async function pageChosen(v) {
+  if (typeof v.activity !== "string" || v.activity === "none") return lastScreen("");
+  cfg.page_job = { activity: v.activity, buttons: v.buttons === "yes" };
+  save();
+  return lastScreen((await pageJob()) || "Your page is added as soon as this setup is finished. Open the activity to see it.");
+}
+function finish() {
+  if (cfg.page_job) setTimeout(pageJob, 1500).unref();
+  return new uc.SetupComplete();
+}
+const ANSWERS = {
+  pin: (v) => usePin(String(v.pin || "").trim()),
+  pair: (v) => choosePc(v.how === "wifi"),
+  choose: pcChosen,
+  page: pageChosen,
+};
 async function setupHandler(msg) {
   try {
-    if (msg instanceof uc.DriverSetupRequest) {
-      fresh = !cfg.api_key;
-      step = null;
-      const pin = String((msg.setupData || {}).pin || "").trim();
-      if (!pin && cfg.api_key)
-        return (await keyWorks())
-          ? await choosePc()
-          : askPin("The key of this integration no longer works. Enter the PIN to create a new one.");
-      return await usePin(pin);
-    }
-    if (!(msg instanceof uc.UserDataResponse)) {
-      step = null;
-      return new uc.SetupError();
-    }
-    const v = msg.inputValues || {};
-    if (step === "pin") return await usePin(String(v.pin || "").trim());
-    if (step === "pair") return await choosePc(v.how === "wifi");
-    if (step === "choose") {
-      const ent = String(v.bt_entity || "").trim();
-      if (ent) cfg.bt_entity = ent;
-      if (Object.prototype.hasOwnProperty.call(LAYOUTS, v.layout)) cfg.layout = v.layout;
-      cfg.opt = options.change(cfg.opt, "system", noBluetooth() ? "windows" : v.system) || cfg.opt;
-      if (noBluetooth()) cfg.opt.link = "wifi";
-      save();
-      fresh = false;
-      applied();
-      return await askPage();
-    }
-    if (step === "page") {
-      let said = "";
-      if (typeof v.activity === "string" && v.activity !== "none") {
-        cfg.page_job = { activity: v.activity, buttons: v.buttons === "yes" };
-        save();
-        said = (await pageJob()) || "Your page is added as soon as this setup is finished. Open the activity to see it.";
-      }
-      return lastScreen(said);
-    }
-    if (cfg.page_job) setTimeout(pageJob, 1500).unref();
-    return new uc.SetupComplete();
+    if (msg instanceof uc.DriverSetupRequest) return await begin(msg.setupData || {});
+    if (msg instanceof uc.UserDataResponse) return await (ANSWERS[step] || finish)(msg.inputValues || {});
+    step = null;
+    return new uc.SetupError();
   } catch (e) {
     LOG("setup failed:", e.message);
     return new uc.SetupError(/PIN|key/i.test(e.message) ? "AUTHORIZATION_ERROR" : "OTHER");

@@ -354,7 +354,7 @@ button:active {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 42px;
+  min-height: 40px;
   border-bottom: 1px solid var(--line);
 }
 .set > span {
@@ -587,7 +587,13 @@ body:not(.quickrow) #quick {
 #more.down {
   bottom: auto;
   top: 0;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(15, 1fr);
+} /* five speeds in a row, three ways to aim under them */
+#more.down button {
+  grid-column: span 3;
+}
+#more.down button.wide {
+  grid-column: span 5;
 }
 #main {
   position: relative;

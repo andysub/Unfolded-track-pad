@@ -209,7 +209,7 @@ namespace PcTrackpad {
         var head = new StringBuilder(); while (!head.ToString().EndsWith("\r\n\r\n")) { if (head.Length > 2000) return; head.Append((char)Read(s, 1)[0]); }
         string h = head.ToString(); int at = h.IndexOf("X-Nonce: ", StringComparison.OrdinalIgnoreCase); if (!h.StartsWith("HTTP/1.1 101") || at < 0) return;      // an integration from before 1.15
         string sn = h.Substring(at + 9, 32); Lane mine = new Lane(key, cn, sn, "remote"), its = new Lane(key, cn, sn, "pc");
-        var f = mine.Seal("hello 2"); s.Write(f, 0, f.Length);
+        var f = mine.Seal("hello 3"); s.Write(f, 0, f.Length);
         while (true) {
           var l = Read(s, 2); int len = l[0] << 8 | l[1]; if (len > 8192) return;
           string m = its.Open(Read(s, len)); Connected = true;                                 // only the remote with this key gets this far
@@ -220,7 +220,7 @@ namespace PcTrackpad {
 
     // All lines of a message or none of them. false = Windows wouldn't let it through here, so the remote uses Bluetooth.
     static bool Do(string message) {
-      var q = new List<Input>(); bool mouse = false, keys = false;
+      var q = new List<Input>(); bool mouse = false;
       foreach (var line in message.Split('\n')) {
         var w = line.Split(' ');
         if (w[0] == "m") { mouse = true; q.Add(M(1, int.Parse(w[1]), int.Parse(w[2]), 0)); }
@@ -228,15 +228,15 @@ namespace PcTrackpad {
         else if (w[0] == "f") { mouse = true; q.Add(M(0x800, 0, 0, int.Parse(w[1]))); }
         else if (w[0] == "c") {
           mouse = true; uint d = w[1] == "1" ? 2u : w[1] == "2" ? 8u : 0x20u;
-          for (int i = 2; i < w.Length; i++) { keys = true; q.Add(K(Convert.ToInt32(w[i], 16), 8, false)); }
+          for (int i = 2; i < w.Length; i++) { q.Add(K(Convert.ToInt32(w[i], 16), 8, false)); }
           q.Add(M(d, 0, 0, 0)); q.Add(M(d << 1, 0, 0, 0)); for (int i = w.Length - 1; i > 1; i--) q.Add(K(Convert.ToInt32(w[i], 16), 8, true));
         }
         else if (w[0] == "k") {
-          keys = true; for (int i = 1; i < w.Length; i++) q.Add(K(Convert.ToInt32(w[i], 16), 8, false)); for (int i = w.Length - 1; i > 0; i--) q.Add(K(Convert.ToInt32(w[i], 16), 8, true));
-        } else if (w[0] == "u") { keys = true; for (int i = 1; i < w.Length; i++) { int c = Convert.ToInt32(w[i], 16); q.Add(K(c, 4, false)); q.Add(K(c, 4, true)); } }
+          for (int i = 1; i < w.Length; i++) q.Add(K(Convert.ToInt32(w[i], 16), 8, false)); for (int i = w.Length - 1; i > 0; i--) q.Add(K(Convert.ToInt32(w[i], 16), 8, true));
+        } else if (w[0] == "u") { for (int i = 1; i < w.Length; i++) { int c = Convert.ToInt32(w[i], 16); q.Add(K(c, 4, false)); q.Add(K(c, 4, true)); } }
       }
       if (q.Count == 0) return true;
-      if (Refused(mouse, keys)) return false;
+      if (Refused(mouse)) return false;
       if (SendInput((uint)q.Count, q.ToArray(), Marshal.SizeOf(typeof(Input))) == 0) return false;
       Interlocked.Increment(ref Done); return true;
     }
@@ -246,18 +246,22 @@ namespace PcTrackpad {
       i.U.K = new Key { Scan = (ushort)c, Flags = f }; return i;
     }
 
-    // Windows quietly drops such input on the sign-in screen and for programs with more rights than this one.
-    static readonly int own = Level(GetCurrentProcess(), false); static IntPtr seen; static bool above; static DateTime until;
-    static bool Refused(bool mouse, bool keys) {
+    // Windows quietly drops such input on the sign-in screen and for programs with more rights than this one. It says it took it, so
+    // it has to be asked first. While such a program is in front (Task Manager), everything is dropped, movement over other windows too.
+    static readonly int own = Level(GetCurrentProcess(), false);
+    static readonly Dictionary<IntPtr, KeyValuePair<DateTime, bool>> known = new Dictionary<IntPtr, KeyValuePair<DateTime, bool>>();
+    static bool Refused(bool mouse) {
       IntPtr d = OpenInputDesktop(0, false, 0x100); if (d == IntPtr.Zero) return true; CloseDesktop(d);
-      XY p; if (mouse && GetCursorPos(out p) && Above(WindowFromPoint(p))) return true;
-      return keys && Above(GetForegroundWindow());
+      if (Above(GetForegroundWindow())) return true;
+      XY p; return mouse && GetCursorPos(out p) && Above(WindowFromPoint(p));
     }
     static bool Above(IntPtr window) {
       if (window == IntPtr.Zero) return false;
-      if (window == seen && DateTime.UtcNow < until) return above;
+      KeyValuePair<DateTime, bool> k; if (known.TryGetValue(window, out k) && DateTime.UtcNow < k.Key) return k.Value;
       uint pid; GetWindowThreadProcessId(window, out pid); IntPtr h = OpenProcess(0x1000, false, pid);
-      above = h != IntPtr.Zero ? Level(h, true) > own : Marshal.GetLastWin32Error() == 5; seen = window; until = DateTime.UtcNow.AddSeconds(1); return above;
+      bool above = h != IntPtr.Zero ? Level(h, true) > own : Marshal.GetLastWin32Error() == 5;
+      if (known.Count > 100) known.Clear();
+      known[window] = new KeyValuePair<DateTime, bool>(DateTime.UtcNow.AddSeconds(1), above); return above;
     }
     static int Level(IntPtr process, bool close) {
       IntPtr t; int level = int.MaxValue, need;                                                 // may not even be asked: more rights

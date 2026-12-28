@@ -113,6 +113,10 @@ test("typing: spaces, corrections, clicks and closing", () =>
   }));
 test("pointer speed changes how far the pointer goes", () =>
   withPage(async (p, app) => {
+    const ws = await page("x");
+    ws.say({ t: "set", k: "aim", v: "off" }); // else it depends on how fast this machine slides
+    await sleep(100);
+    ws.close();
     await p.slide(100, 0);
     const normal = total(await app.take(), "X");
     await p.mouse.move(...(await p.mid(p.locator("#top button[data-m=pointer]"))));

@@ -32,6 +32,7 @@ The integration (Node, runs on the remote):
 | `src/pages.js` | Everything that changes the user's activities: the trackpad page, its icons, the buttons |
 | `src/buttons.js` | The *PC Buttons* entity, and how a press reaches the open page exactly once |
 | `src/actions.js` | The list of things a button can do, and their keys on Windows, Mac and Linux |
+| `src/pc.js` | Opening apps, sleep and wake |
 | `src/keymap.js` | Which keys make which character, per keyboard layout |
 | `src/wifi.js` | The encrypted Wi-Fi link to the PC helper |
 | `src/remote-api.js` | Calls to the remote's own API |

@@ -17,6 +17,7 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 - **Sideways keyboard**, if you prefer: turn the remote on its side for one with wide keys, symbols, Fn keys
   and Ctrl / Alt / Win shortcuts. With the helper it can open by itself when you click into a text field.
 - **CH+ / CH− as mouse buttons:** press to click, hold to drag (with the helper). Or set them to scroll and zoom.
+- **Opens your apps:** what is pinned to the taskbar shows up on the remote. **Sleep** and **wake** the PC too (all with the helper).
 - **Scroll:** the strip on the right, or Circle mode.
 - **Swipe mode** for arrow keys (Steam Big Picture, media centres) and **Circle mode** to scroll like a click wheel.
 - **Fits on a normal page** of your activity, next to your own buttons and pages. Five buttons do the main thing with a tap and show the
@@ -111,7 +112,7 @@ curl -u web-configurator -F "file=@uc-intg-pc-trackpad-x.y.z.tar.gz" "http://<re
 
 ### Optional: PC helper (Windows)
 
-Adds what Bluetooth can't do: **dragging**, a **ring round the mouse pointer** that shows what letting go or sliding
+Adds what Bluetooth can't do: **dragging**, **opening apps**, **sleep and wake**, a **ring round the mouse pointer** that shows what letting go or sliding
 will do, and a **type bar that appears** when you click into a text field.
 
 1. Download `pc-trackpad-helper.zip` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases) and unzip it.
@@ -128,7 +129,18 @@ reach either way.
 
 Windows may warn about it, because the scripts aren't signed. They are plain text, so you can read them first.
 Open `Install.cmd` again to update (it keeps your settings) and `Uninstall.cmd` to remove it.
-`Install.cmd -NoDrag` leaves dragging out, `Install.cmd -NoRing` the ring.
+`Install.cmd -NoDrag` leaves dragging and apps out, `Install.cmd -NoRing` the ring, `Install.cmd -NoSleep` sleep and wake.
+
+**Apps:** hold *Start* on the remote and choose *Apps*. It lists what is pinned to your taskbar. Apps from the Microsoft Store and anything
+else: open **`Apps.cmd`**, which shows your folder and Windows' list of all apps, and drag what you want into the folder (16 in all).
+An app that is already running comes to the front.
+
+**Sleep and wake:** *Sleep* is in the same menu and asks once more; it doesn't check whether the PC is busy, for example streaming a film
+to someone. When the PC sleeps, tap the red line on the trackpad to wake it. That needs a PC that lets its network card wake it:
+in the Device Manager, open the card and tick *Allow this device to wake the computer*; some PCs also need *Wake on LAN* switched on in the
+BIOS. A cable works best, waking over Wi-Fi often doesn't.
+
+For the remote's own buttons and icons, *PC Buttons* has `APPS`, `SLEEP`, `WAKE` and a command for each app, such as `OPEN_SPOTIFY`.
 
 ## Bluetooth or Wi-Fi?
 
@@ -176,6 +188,9 @@ What you trust when you install this:
 - **The helper** sees which app and field has the focus and, after a click from the remote, whether the pointer is in it, and sends their names to the remote. It never sees what you
   type. The remote can ask it to hold or release the left or right mouse button and to show the ring, and it lets go by itself
   after 4 seconds without an answer.
+- **Apps, sleep and wake:** the helper sends the remote the names of your apps and the address of the network card. The remote can only
+  pick a name from that list: it can't send a path or a command, and apps never get the helper's administrator rights. These
+  requests, like those for dragging, go over your home network unencrypted.
 - **Wi-Fi control** is off until you allow it when installing the helper. It then moves the pointer and types what comes
   from your remote. The helper connects to the remote, so no port is open on the PC. Everything on that connection is
   encrypted and checked with a key that is part of the helper code and never sent. Whoever has the code could control the

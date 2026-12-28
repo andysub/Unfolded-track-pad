@@ -32,7 +32,7 @@ try {
   Check (@(Get-Process charmap).Count -eq 1) 'and is not started twice'
   $r = Job 'app' 'cmd.exe'; Check ($r -eq 'gone') "nothing that isn't on the list ($r)"
   Remove-Item (Join-Path $apps 'Other.lnk'); Check (Soon { @((Ask 'about' | ConvertFrom-Json).apps) -notcontains 'Other' }) 'a change of the list is told'
-  Stop-Process $p.Id -Force; $p = Helper @('-NoSleep')
+  Stop-Process $p.Id -Force; $null = Ask 'job'; $p = Helper @('-NoSleep')
   Check (Soon { (Ask 'about' | ConvertFrom-Json).sleep -eq $false } 40) 'with -NoSleep it offers no sleep'
   Check (@((Ask 'about' | ConvertFrom-Json).macs).Count -eq 0) 'and no address to wake it'
   $null = Ask 'job?what=sleep&app='; Start-Sleep 4; Check (-not (Ask 'did')) 'and ignores it when asked'

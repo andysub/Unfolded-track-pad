@@ -44,6 +44,7 @@ const s = http.createServer(async (q, r) => {
   if (u.pathname === "/about") return r.end(about);
   if (u.pathname === "/job") {
     did = "";
+    if (!u.searchParams.get("what")) return ((job = undefined), r.end("ok")); // no job any more
     job = { n: String(Date.now()), what: u.searchParams.get("what"), app: u.searchParams.get("app") };
     return r.end("ok");
   }

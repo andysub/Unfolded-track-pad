@@ -65,7 +65,8 @@ test("sleep, and waking up again", () =>
     await sleep(2000);
     assert.equal(got.length, 3, "sent a few times: nobody confirms it");
     assert.equal(got[0], packet(PC.macs[0]).toString("hex"));
-    await sleep(300);
+    // as after a real sleep, the helper asks again once its last question has run out (8 s)
+    for (let i = 0; i < 40 && !p.last("pc").up; i++) await sleep(250);
     assert.equal(p.last("pc").up, true);
     assert.match((await get("/log")).body, /wake: the PC is there after \d+ s/);
     assert.ok(!(await get("/log")).body.includes(PC.macs[0]), "the address stays out of the log");

@@ -69,6 +69,10 @@ test("sleep, and waking up again", () =>
     for (let i = 0; i < 40 && !p.last("pc").up; i++) await sleep(250);
     assert.equal(p.last("pc").up, true);
     assert.match((await get("/log")).body, /wake: the PC is there after \d+ s/);
+    h.did = "asleep"; // said again after waking up: that is old news
+    await get("/button?have=0&v=2&do=" + h.last + "&did=asleep&ring=1");
+    await sleep(100);
+    assert.equal(p.last("pc").up, true);
     assert.ok(!(await get("/log")).body.includes(PC.macs[0]), "the address stays out of the log");
     lan.close();
     p.close();

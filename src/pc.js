@@ -27,6 +27,7 @@ const commandFor = (app) =>
 module.exports = ({ poke, up, tell, failed }) => {
   let job = null, // { n, what, app, at } for the helper
     count = Date.now(), // never the number of a job from before a restart
+    heardOf = "", // the job whose result is known
     waking = 0,
     asleep = 0;
   const known = () => cfg.pc || { apps: [], macs: [], sleep: false };
@@ -88,7 +89,8 @@ module.exports = ({ poke, up, tell, failed }) => {
     },
     // how the last job went
     did(how, n) {
-      if (String(count) !== n || !how) return;
+      if (String(count) !== n || !how || n === heardOf) return; // it may say so twice, for example before and after a sleep
+      heardOf = n;
       if (how === "asleep") {
         asleep = Date.now();
         tell();

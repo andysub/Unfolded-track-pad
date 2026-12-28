@@ -457,7 +457,7 @@ try {
         Add-Type -AssemblyName System.Windows.Forms
         # returns after waking up; on PCs that only know the newer kind of standby, switching the screen off leads there
         if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { [PcTrackpad.Windows]::ScreenOff() }
-        $now = [DateTime]::UtcNow; $poll = $null; $retryAt = $now
+        $now = [DateTime]::UtcNow; $poll = $null; $retryAt = $now; $did = ''
       }
       if ($now -ge $nextAbout) { $nextAbout = $now.AddSeconds(5); try { Send-About } catch {} }
     }

@@ -8,16 +8,26 @@
 #   -Wifi                         lets the remote move the pointer and type over Wi-Fi (-NoWifi stops it)
 #   -NoDrag                       only one-tap typing, the helper never presses a mouse button
 #   -NoRing                       no ring round the mouse pointer (-Ring brings it back)
+#   -Admin                        runs the helper with administrator rights, so that Wi-Fi also works in programs run as
+#                                 administrator, such as Task Manager (-NoAdmin goes back). Easiest: Install-Admin.cmd
 #   -Quiet                        asks nothing (for scripts)
 #
 # What it does: copies pc-focus-helper.ps1 to %LOCALAPPDATA%\PC Trackpad with a settings file and a small
 # launcher that runs it without a window, and registers the scheduled task "PC Trackpad focus helper" for you.
-param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$NoRing, [switch]$Ring, [switch]$Wifi, [switch]$NoWifi, [switch]$Uninstall, [switch]$Quiet)
+# With -Admin all of that goes to %ProgramFiles%\PC Trackpad instead, where only administrators can read or change it: what runs
+# with administrator rights, and the address and key it trusts, must not be open to every program you start.
+param([string]$Remote, [string]$Token, [switch]$NoDrag, [switch]$NoRing, [switch]$Ring, [switch]$Wifi, [switch]$NoWifi, [switch]$Admin, [switch]$NoAdmin, [switch]$Uninstall, [switch]$Quiet, [string]$From)
 $ErrorActionPreference = 'Stop'
 $task = 'PC Trackpad focus helper'
-$dir  = Join-Path $env:LOCALAPPDATA 'PC Trackpad'
-$settingsFile = Join-Path $dir 'settings.json'
-$helper = Join-Path $dir 'pc-focus-helper.ps1'
+$userDir  = Join-Path $env:LOCALAPPDATA 'PC Trackpad'
+$adminDir = Join-Path $env:ProgramFiles 'PC Trackpad'
+$wasAdmin = Test-Path $adminDir                                       # what is in it, only administrators can see
+$wantAdmin = if ($Uninstall -or $NoAdmin) { $false } elseif ($Admin) { $true } else { $wasAdmin }
+$oldDir = if ($wasAdmin) { $adminDir } else { $userDir }
+$dir = if ($wantAdmin) { $adminDir } else { $userDir }
+$settingsFile = Join-Path $oldDir 'settings.json'
+$helper = Join-Path $oldDir 'pc-focus-helper.ps1'
+$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name    # DOMAIN\user, also when env vars are missing
 
 function Finish([int]$code) { if (-not $Quiet) { Read-Host 'Press Enter to close' | Out-Null }; exit $code }
 function Stop-Helpers {
@@ -38,10 +48,32 @@ function Test-Remote([string]$a, [string]$t) {
   }
 }
 
+# With administrator rights, or to change or remove such an installation, this starts itself again with them: Windows asks.
+$elevated = ([System.Security.Principal.WindowsPrincipal][System.Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+if (($wantAdmin -or $wasAdmin) -and -not $elevated) {
+  if ($From -or -not ((& whoami.exe /groups) -match 'S-1-5-32-544')) {
+    Write-Host 'This needs administrator rights, and your Windows account has none. Nothing was changed.'
+    if (-not $wasAdmin) { Write-Host 'Without them the helper works as before: open Install.cmd.' }
+    Finish 1
+  }
+  Write-Host 'This needs administrator rights. Windows asks you now.'
+  $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-From', ('"' + $me + '"'))
+  foreach ($p in $PSBoundParameters.GetEnumerator()) {
+    if ($p.Value -is [switch]) { if ($p.Value) { $again += '-' + $p.Key } } else { $again += '-' + $p.Key; $again += '"' + $p.Value + '"' }
+  }
+  try { $child = Start-Process powershell.exe -Verb RunAs -ArgumentList $again -Wait -PassThru } catch { Write-Host 'Not allowed, so nothing was changed.'; Finish 1 }
+  exit $child.ExitCode
+}
+if ($From -and $From -ne $me) {
+  Write-Host "Windows used another account for this ($me). The helper has to run as you, so nothing was changed."
+  Write-Host 'Make your own account an administrator first, or install without administrator rights: Install.cmd.'
+  Finish 1
+}
+
 if ($Uninstall) {
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   Stop-Helpers
-  Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item $userDir, $adminDir -Recurse -Force -ErrorAction SilentlyContinue
   Write-Host 'Removed the PC helper.'
   Finish 0
 }
@@ -124,24 +156,28 @@ elseif ($newKey -and -not $old.Key) {
   }
 }
 
+$settingsFile = Join-Path $dir 'settings.json'; $helper = Join-Path $dir 'pc-focus-helper.ps1'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
+if ($wantAdmin) { & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null }      # administrators and Windows itself, nobody else
 Copy-Item $src $helper -Force
 Unblock-File $helper -ErrorAction SilentlyContinue
 @{ Remote = $Remote; Token = $Token; NoDrag = [bool]$NoDrag; NoRing = [bool]$NoRing; Key = $Key } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
 # wscript runs PowerShell with window style 0, so nothing flashes up at sign-in.
 $vbs = Join-Path $dir 'start-hidden.vbs'
-$cmd = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""' + $helper + '""'
+$ps = if ($wantAdmin) { Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe' } else { 'powershell.exe' }
+$cmd = $ps + ' -NoProfile -ExecutionPolicy Bypass -File ""' + $helper + '""'
 Set-Content -Path $vbs -Encoding Unicode -Value ('CreateObject("WScript.Shell").Run "' + $cmd + '", 0, False')
 
-$action   = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $vbs + '"')
-$me       = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name    # DOMAIN\user, also when env vars are missing
+$wscript  = if ($wantAdmin) { Join-Path $env:SystemRoot 'System32\wscript.exe' } else { 'wscript.exe' }
+$action   = New-ScheduledTaskAction -Execute $wscript -Argument ('"' + $vbs + '"')
 $trigger  = New-ScheduledTaskTrigger -AtLogOn -User $me
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-$principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
+$principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel $(if ($wantAdmin) { 'Highest' } else { 'Limited' })
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
   -Description 'Tells the PC Trackpad integration on the Unfolded Circle remote when a text field has the focus, holds the mouse button for drags and, if allowed, moves the pointer and types over Wi-Fi.' -Force | Out-Null
 
 Stop-Helpers
+if ($oldDir -ne $dir) { Remove-Item $oldDir -Recurse -Force -ErrorAction SilentlyContinue }      # one installation, in one place
 Start-ScheduledTask -TaskName $task
 $running = $false
 for ($i = 0; $i -lt 10 -and -not $running; $i++) {
@@ -151,5 +187,7 @@ for ($i = 0; $i -lt 10 -and -not $running; $i++) {
 if ($running) { Write-Host "`nDone. The helper is running and starts by itself whenever you sign in." }
 else { Write-Host "`nInstalled, but the helper isn't running yet. Sign out and in again; if that doesn't help, see the README." }
 if ($Key) { Write-Host 'Wi-Fi is allowed. Switch to it on the remote: Settings > Connection > Wi-Fi.' }
+if ($wantAdmin) { Write-Host 'It runs with administrator rights: over Wi-Fi the trackpad now also works in programs run as administrator.' }
+elseif ($Key) { Write-Host 'Programs run as administrator, such as Task Manager, take nothing from the helper: Bluetooth takes over there. Without Bluetooth, open Install-Admin.cmd.' }
 Write-Host 'To remove it, open Uninstall.cmd.'
 Finish 0

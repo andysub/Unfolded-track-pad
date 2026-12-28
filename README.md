@@ -129,7 +129,7 @@ Bluetooth is the default. With the helper on a Windows PC you can switch to Wi-F
 | On the PC | Nothing to install | The helper has to run, and you have to allow it |
 | Works with | Anything that takes a Bluetooth keyboard and mouse | Windows only |
 | Setting it up | Pairing, which can be fiddly | No pairing: paste one code |
-| Sign-in screen, admin prompts, programs run as administrator | Yes | No, Windows blocks it |
+| Sign-in screen, admin prompts, programs run as administrator (such as Task Manager) | Yes | No, Windows blocks it: Bluetooth takes over if it is connected |
 | Characters | Those of your keyboard layout, which has to be set right | Any, including É and emoji, whatever the layout (a few programs, such as games and virtual machines, may ignore them) |
 | Depends on | The PC being in Bluetooth range | Your home network: remote and PC on the same one, with good Wi-Fi |
 | After the remote slept | A few seconds to reconnect | Usually quicker, once the remote's Wi-Fi is up |

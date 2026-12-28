@@ -2,6 +2,8 @@
 
 ## 1.20
 
+- Fixed, in the PC helper: with a program in front that runs as administrator, such as Task Manager, the pointer stopped moving over
+  Wi-Fi. It now goes over Bluetooth until another window is in front. **Install the new helper to get this.**
 - After setting the buttons, the setup names only the ones that did nothing before and now work on the computer.
 - For people who want to work on the code: the gestures, the setup and the page builder are split into small steps with names.
   Nothing changes in how the trackpad behaves.

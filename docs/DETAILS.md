@@ -58,8 +58,8 @@ The [README](../README.md) has the short version.
 - **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through
   Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
   *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in
-  administrator prompts and in programs run as administrator: those go over Bluetooth, if the PC is connected, and otherwise
-  the page says so. [Bluetooth or Wi-Fi?](../README.md#bluetooth-or-wi-fi) compares the two. The log has
+  administrator prompts and in programs run as administrator. While such a program is in front (Task Manager, say), that goes for
+  everything, the pointer too: it all goes over Bluetooth, if the PC is connected, and otherwise the page says so. [Bluetooth or Wi-Fi?](../README.md#bluetooth-or-wi-fi) compares the two. The log has
   the times of both; Bluetooth's end when the remote has accepted the command, Wi-Fi's when the PC has carried it out.
 - **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
   dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.

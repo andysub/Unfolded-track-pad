@@ -59,7 +59,7 @@ function holdCheck() {
 function undoTremble() {
   accX -= g.mx;
   accY -= g.my;
-  g.mx = g.my = 0;
+  g.mx = g.my = g.wx = g.wy = 0;
   flush();
 }
 // With the helper, a hold can become a drag (slide), a right-click (let go) or, held on, a drag with the right button.
@@ -83,13 +83,18 @@ function rightClick() {
   cue("Right-click", "", 700);
 }
 // How the holds went, for the log: one line once the pad has been left alone for a while.
-const none = () => ({ ch: 0, chdrag: 0, rclick: 0, drag: 0, rdrag: 0, missed: 0, last: "", tremble: 0 });
+const none = () => ({ tap: 0, roll: 0, rollMax: 0, ch: 0, chdrag: 0, rclick: 0, drag: 0, rdrag: 0, missed: 0, last: "", tremble: 0 });
 let tally = none(),
   tallyT = null;
 function logHolds() {
   clearTimeout(tallyT);
   const c = tally;
   tally = none();
+  if (c.tap)
+    send({
+      t: "log",
+      s: `taps: ${c.tap}, the finger rolled ${(c.roll / c.tap).toFixed(1)} px on average, ${Math.round(c.rollMax)} at most`,
+    });
   if (c.ch + c.chdrag) send({ t: "log", s: `CH buttons: ${c.ch} clicks, ${c.chdrag} drags` });
   if (!(c.rclick + c.drag + c.rdrag + c.missed)) return;
   send({
@@ -106,7 +111,8 @@ addEventListener("pagehide", () => {
 });
 
 // --- a finger lands
-// travel = distance covered, far = furthest from where it landed, mx/my = pointer movement of this touch
+// travel = distance covered, far = furthest from where it landed, mx/my = pointer movement of this touch, wx/wy = movement that
+// waits to see whether this is only a tap, speed = of the finger, px per ms, smoothed
 const newTouch = (e, now) => ({
   id: e.pointerId,
   x: e.clientX,
@@ -118,6 +124,10 @@ const newTouch = (e, now) => ({
   far: 0,
   mx: 0,
   my: 0,
+  wx: 0,
+  wy: 0,
+  speed: null,
+  movedAt: now,
   trace: [{ t: now, x: e.clientX, y: e.clientY }],
   held: false,
   stopper: now - glide.stopped < 60, // this touch ended a glide: it isn't a click as well
@@ -178,7 +188,7 @@ pad.addEventListener("pointermove", (e) => {
   }
   follow(dx, dy, now);
   if (shiftHeld) slideWithCh(dx, dy);
-  else if (mode === "pointer") movePointer(dx, dy);
+  else if (mode === "pointer") movePointer(dx, dy, now);
   else if (mode === "circle") moveCircle(dx, dy);
   else if (mode === "swipe") moveSwipe(dx, dy, now);
 });
@@ -226,18 +236,31 @@ function slideWithCh(dx, dy) {
     ripple(g.x, g.y, zin ? GREEN : AMBER);
   }
 }
-function movePointer(dx, dy) {
+// How much of the normal distance a finger at this speed moves the pointer.
+function careful(step, now) {
+  const v = step / Math.max(4, now - g.movedAt);
+  g.speed = g.speed === null ? v : g.speed * 0.6 + v * 0.4;
+  g.movedAt = now;
+  const part = (g.speed - CRAWL) / (STROLL - CRAWL);
+  return SLOWEST + (1 - SLOWEST) * Math.max(0, Math.min(1, part));
+}
+function movePointer(dx, dy, now) {
   if (g.armed && !g.drag) {
     if (Math.hypot(g.x - g.ax, g.y - g.ay) < DRAG_PX) return; // still resting: the pointer stays put
     startDrag();
   }
-  const f = SENS * SPEEDS[speed] * (1 + Math.min(Math.hypot(dx, dy), 40) * ACCEL);
-  accX += dx * f;
-  accY += dy * f;
-  g.mx += dx * f;
-  g.my += dy * f;
-  menu.dx += dx * f;
-  menu.dy += dy * f;
+  const step = Math.hypot(dx, dy),
+    f = SENS * SPEEDS[speed] * (1 + Math.min(step, 40) * ACCEL) * careful(step, now);
+  g.wx += dx * f;
+  g.wy += dy * f;
+  if (!g.held && now - g.t0 < LAND_MS && g.far < LAND_PX) return;
+  accX += g.wx;
+  accY += g.wy;
+  g.mx += g.wx;
+  g.my += g.wy;
+  menu.dx += g.wx;
+  menu.dy += g.wy;
+  g.wx = g.wy = 0;
   moved();
 }
 function startDrag() {
@@ -323,6 +346,10 @@ function end(e) {
     rightClick();
     ripple(g.x, g.y, AMBER);
   } else if (tap && mode === "pointer") {
+    tally.tap++;
+    tally.roll += g.far;
+    tally.rollMax = Math.max(tally.rollMax, g.far);
+    undoTremble();
     act("LCLICK");
     ripple(g.x, g.y);
   } else if (tap && mode === "swipe") tapSwipe(g.x, g.y);

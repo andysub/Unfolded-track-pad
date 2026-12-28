@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.21
+
+- **Easier to hit small things:** a slow finger now moves the pointer much less, so there is room to aim. Fast movement is as before.
+- **A tap clicks where the pointer was.** Until now the pointer moved a little as the finger landed and rolled, and clicked there.
+
 ## 1.20
 
 - Fixed, in the PC helper: with a program in front that runs as administrator, such as Task Manager, the pointer stopped moving over

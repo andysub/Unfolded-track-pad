@@ -277,7 +277,7 @@ test("a trembling finger can drag; a slow slide is not a hold", () =>
       }
       await p.mouse.up();
       const s = await app.take(1200);
-      assert.ok(total(s, "X") > 40, "slow slide moves");
+      assert.ok(total(s, "X") > 15, "slow slide moves");
       assert.ok(!s.some((v) => /BTN/.test(v)));
       assert.equal(h.changes.length, 2);
     },
@@ -1792,4 +1792,37 @@ test("a keyboard that came by itself: a slide sends it off and moves the pointer
     const log = (await get("/log")).body;
     assert.match(log, /closed: slid away/);
     assert.match(log, /closed: a CH button/);
+  }));
+test("small targets: a tap clicks where the pointer was, though the finger rolls", () =>
+  withPage(async (p, app) => {
+    for (const [ms, roll] of [
+      [60, 5],
+      [180, 10],
+    ]) {
+      await p.rest(ms, { roll });
+      const c = await app.take();
+      assert.equal(c[c.length - 1], "MOUSE_BTN_1", `${ms} ms: ${c}`);
+      assert.equal(total(c, "X"), 0, `${ms} ms, ${roll} px: ${c}`);
+      if (ms < 100) assert.deepEqual(c, ["MOUSE_BTN_1"], "a quick tap doesn't move it at all");
+    }
+  }));
+test("small targets: a slow finger moves the pointer less, a fast one as before", () =>
+  withPage(async (p, app) => {
+    const b = await p.locator("#pad").boundingBox(),
+      go = async (px, step, every) => {
+        await p.mouse.move(b.x + 60, b.y + 200);
+        await p.mouse.down();
+        await sleep(150);
+        for (let x = step; x <= px; x += step) {
+          await p.mouse.move(b.x + 60 + x, b.y + 200);
+          await sleep(every);
+        }
+        await sleep(300); // no tap
+        await p.mouse.up();
+        return total(await app.take(), "X") / px;
+      };
+    const slow = await go(40, 1, 25),
+      fast = await go(240, 16, 12);
+    assert.ok(slow > 0.4 && slow < 0.75, "slow: " + slow);
+    assert.ok(fast > 1.9 && fast < 2.5, "fast: " + fast);
   }));

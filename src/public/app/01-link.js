@@ -4,6 +4,14 @@ const SENS = 1.4,
   ACCEL = 0.04,
   TAP_MS = 260,
   TAP_PX = 12;
+// For small targets: a slow finger moves the pointer less. Up to CRAWL (px per ms, about 4 mm/s) it does SLOWEST of the normal
+// distance, from STROLL (about 30 mm/s) all of it. The first LAND_MS of a touch stay on the page while the finger is within LAND_PX:
+// that is it landing, or a tap, and a tap should click where the pointer was.
+const CRAWL = 0.05,
+  STROLL = 0.4,
+  SLOWEST = 0.35,
+  LAND_MS = 110,
+  LAND_PX = 6;
 // from the settings: how long to hold, and how far a finger slides per wheel notch
 let HOLD_MS = 550,
   WHEEL_PX = 22,

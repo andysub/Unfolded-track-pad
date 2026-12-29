@@ -67,11 +67,11 @@ async function themeIcons() {
   if (changed) evlog("pages:", changed, "icons now in the colour of", theme);
 }
 // The buttons the setup can set: short press, long press.
-const PAGE_BUTTONS = {
-  HOME: ["KEYBOARD", "START_MENU"],
+const pageButtons = () => ({
+  [cfg.kb_button === "round" ? "RECORD" : "HOME"]: ["KEYBOARD", "START_MENU"],
   CHANNEL_UP: ["LEFT_CLICK", "DRAG"],
   CHANNEL_DOWN: ["RIGHT_CLICK", "MIDDLE_CLICK"],
-};
+});
 // What a button gets if it does nothing in that activity, and what the setup calls it afterwards.
 const FILL_BUTTONS = {
   DPAD_UP: ["UP", "arrows"],
@@ -160,11 +160,13 @@ const putButton = async (at, id, button, press, name) =>
   ok(await core("PATCH", at + "/buttons/" + button, { body: { [press]: command(id, name) } }));
 async function setButtons(at, id) {
   let all = true;
-  for (const [b, [short, long]] of Object.entries(PAGE_BUTTONS)) {
+  for (const [b, [short, long]] of Object.entries(pageButtons())) {
     all = (await putButton(at, id, b, "short_press", short)) && all;
     all = (await putButton(at, id, b, "long_press", long)) && all;
   }
-  return all ? " HOME and CH+ / CH\u2212 are set for it." : " Some of the buttons could not be set.";
+  return all
+    ? ` ${cfg.kb_button === "round" ? "The round button" : "HOME"} and CH+ / CH\u2212 are set for it.`
+    : " Some of the buttons could not be set.";
 }
 // Buttons that do nothing in this activity get the obvious key. One that does anything at all is left alone.
 async function fillButtons(at, id) {

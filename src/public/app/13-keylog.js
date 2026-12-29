@@ -31,12 +31,12 @@ addEventListener("resize", () => {
   lastH = innerHeight;
 });
 
-// HOME (firmware 2.15+, when the integration hands it to the page) toggles the keyboard: it
+// HOME (firmware 2.15+, when the integration hands it to the page), or the round button if that was chosen in the setup, toggles the keyboard: it
 // focuses the text box from inside the button's own key event, which counts as a user action,
 // and closes it again while typing. Press and hold HOME still goes to the remote's home screen.
 let lastHome = 0;
 function homeKey(e) {
-  if (e.key !== "BrowserHome" && e.key !== "GoHome") return false;
+  if (e.key !== "BrowserHome" && e.key !== "GoHome" && e.key !== "MediaRecord") return false;
   e.preventDefault();
   settings.hidden = picker.hidden = true;
   if (e.repeat) return true;

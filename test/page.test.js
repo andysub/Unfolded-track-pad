@@ -107,7 +107,7 @@ test("typing: spaces, corrections, clicks and closing", () =>
     assert.deepEqual(await app.take(), ["MOUSE_BTN_1"]);
     await p.box("d");
     assert.deepEqual(await app.take(), ["KEY_D"]);
-    await p.key("BrowserHome");
+    await p.key("MediaRecord"); // the round button does the same
     await p.box("e");
     assert.deepEqual(await app.take(), []);
   }));

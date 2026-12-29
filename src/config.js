@@ -6,7 +6,16 @@ const path = require("path");
 const crypto = require("crypto");
 const options = require("./options");
 
-const cfg = { api_key: "", bt_entity: "uc_bt.main.profile1", core_host: "", page_token: "", layout: "uk", speed: 3, opt: options.read() };
+const cfg = {
+  api_key: "",
+  bt_entity: "uc_bt.main.profile1",
+  core_host: "",
+  page_token: "",
+  layout: "uk",
+  speed: 3,
+  kb_button: "home",
+  opt: options.read(),
+};
 let dir = () => ".";
 const file = () => path.join(dir(), "pc_trackpad.json");
 // configDir: a function that gives the folder the remote lets the integration write to

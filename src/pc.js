@@ -10,6 +10,7 @@ const { evlog } = require("./log");
 const { toPages } = require("./clients");
 const helper = require("./helper");
 
+const WAKE_FOR = Number(process.env.WOL_FOR) || 40000; // ms: a PC takes up to about 20 s until its helper is back
 const MAX_APPS = 16,
   FRESH = 5000; // ms: what the helper hasn't fetched by then is dropped, so nothing old happens after a restart or a sleep
 
@@ -29,6 +30,7 @@ let job = null, // { n, what, app, at } for the helper
   count = Date.now(), // never the number of a job from before a restart
   heardOf = "", // the job whose result is known
   waking = 0,
+  wakeTimer = null,
   asleep = 0;
 const tell = () => toPages(pc.state());
 // Tells the pages why it didn't work.
@@ -84,10 +86,20 @@ const pc = {
   wake() {
     const { macs } = known();
     if (!macs.length) return failed("Waking needs the new PC helper once");
+    const there = helper.drags() && !asleep; // nothing to wait for
     asleep = 0;
-    waking = Date.now();
+    waking = there ? 0 : Date.now();
     for (const again of [0, 400, 1500]) setTimeout(() => magic(macs), again);
     evlog("wake: sent for", macs.length, macs.length > 1 ? "network cards" : "network card");
+    // again until it is there: the network card may still be changing over to its sleep. Then say so, instead of nothing.
+    clearInterval(wakeTimer);
+    wakeTimer = setInterval(() => {
+      if (!waking) return clearInterval(wakeTimer);
+      if (Date.now() - waking < WAKE_FOR) return magic(macs);
+      clearInterval(wakeTimer);
+      failed("The PC didn't wake up");
+    }, WAKE_FOR / 8);
+    wakeTimer.unref();
   },
   // what the helper gets with its next answer; saw is the number of the last job it had
   job(saw) {

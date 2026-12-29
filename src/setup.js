@@ -7,6 +7,7 @@ const { cfg, save, noBluetooth } = require("./config");
 const { core, findCoreHost, createApiKey } = require("./remote-api");
 const { LOG } = require("./log");
 const { activities, nameOf, pageJob } = require("./pages");
+const { renewViews } = require("./views");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Set by the driver: what to do once the computer, system and layout are chosen (offer the entities, tell open pages).
@@ -165,8 +166,9 @@ async function askPage() {
       label: {
         en: "Buttons in that activity: HOME for the keyboard (held: Start menu), CH+ / CH\u2212 for left and right click (held: drag, middle click). Buttons that do nothing there yet work on the computer: arrows, OK, BACK, MENU, volume and play",
       },
-      field: list("yes", [
+      field: list(cfg.kb_button === "round" ? "round" : "yes", [
         ["yes", "Yes: replace HOME and CH, fill the empty ones"],
+        ["round", "Yes, but the round button for the keyboard: HOME stays as it is"],
         ["no", "No, leave my buttons"],
       ]),
     },
@@ -229,8 +231,14 @@ function pcChosen(v) {
   return askPage();
 }
 async function pageChosen(v) {
+  const buttons = v.buttons === "yes" || v.buttons === "round";
+  if (buttons) {
+    cfg.kb_button = v.buttons === "round" ? "round" : "home"; // in full screen too
+    save();
+    renewViews();
+  }
   if (typeof v.activity !== "string" || v.activity === "none") return lastScreen("");
-  cfg.page_job = { activity: v.activity, buttons: v.buttons === "yes" };
+  cfg.page_job = { activity: v.activity, buttons };
   save();
   return lastScreen((await pageJob()) || "Your page is added as soon as this setup is finished. Open the activity to see it.");
 }

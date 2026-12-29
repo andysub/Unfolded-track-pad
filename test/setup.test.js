@@ -217,6 +217,29 @@ test("the page: left alone unless asked, buttons only if wanted, and not next to
     assert.match(q.fields.next.value.en, /^TV already shows another web view/);
     assert.equal(R.activities["uc.main.a2"].pages.length, 1);
   }));
+test("the round button for the keyboard, and HOME stays as it is", () =>
+  withSetup({}, async (s, app, saved) => {
+    const R = (app.pc.remote = remote()),
+      a = R.activities["uc.main.a1"];
+    const go = async (buttons) => {
+      await s.begin({ pin: "" });
+      const q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+      return [q, await s.answer({ activity: "uc.main.a1", buttons })];
+    };
+    let [q, done] = await go("round");
+    assert.equal(q.fields.buttons.value, "yes");
+    assert.match(done.fields.next.value.en, / The round button and CH/);
+    assert.equal(a.buttons.RECORD.short_press.params.command, "KEYBOARD");
+    assert.equal(a.buttons.RECORD.long_press.params.command, "START_MENU");
+    assert.equal(a.buttons.HOME.short_press.cmd_id, "light.toggle");
+    assert.equal(saved().kb_button, "round");
+    [q] = await go("no");
+    assert.equal(q.fields.buttons.value, "round", "remembered");
+    assert.equal(saved().kb_button, "round");
+    await go("yes");
+    assert.equal(a.buttons.HOME.short_press.params.command, "KEYBOARD");
+    assert.equal(saved().kb_button, "home");
+  }));
 test("the first setup: the page comes once the remote knows the integration", () =>
   withSetup({ ...NEW }, async (s, app, saved) => {
     const R = (app.pc.remote = remote({ instances: [] })),

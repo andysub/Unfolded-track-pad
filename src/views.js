@@ -12,6 +12,9 @@ const PAGE_HOST = "127.0.0.1";
 // home). Older firmware has HOME fixed, so it's only handed over once the firmware is known to be new enough.
 let homeToPage = false;
 const HOME_BUTTON = { HOME: { action: "key", key: "BrowserHome" } };
+const ROUND_BUTTON = { RECORD: { action: "key", key: "MediaRecord" } };
+// The button that opens and closes the keyboard in full screen, as chosen in the setup. With the round one, HOME stays with the remote.
+const keyboardButton = () => (cfg.kb_button === "round" ? ROUND_BUTTON : homeToPage ? HOME_BUTTON : {});
 function verAtLeast(v, min) {
   const a = String(v || "")
       .split(/[.-]/)
@@ -21,6 +24,10 @@ function verAtLeast(v, min) {
     if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i];
   }
   return true;
+}
+function renewViews() {
+  driver.updateAvailableEntity(webviewEntity());
+  driver.updateAvailableEntity(keyboardEntity());
 }
 async function checkFirmware() {
   try {
@@ -33,8 +40,7 @@ async function checkFirmware() {
     const want = verAtLeast(os, "2.15.0");
     if (want !== homeToPage) {
       homeToPage = want;
-      driver.updateAvailableEntity(webviewEntity());
-      driver.updateAvailableEntity(keyboardEntity());
+      renewViews();
     }
     evlog("firmware", os + (homeToPage ? ": HOME goes to the page" : ": HOME stays with the remote"));
   } catch (e) {
@@ -62,7 +68,7 @@ function keyboardEntity() {
           VOLUME_UP: { action: "pass" },
           VOLUME_DOWN: { action: "pass" },
           MUTE: { action: "pass" },
-          ...(homeToPage ? HOME_BUTTON : {}),
+          ...keyboardButton(),
         },
       },
     },
@@ -91,7 +97,7 @@ function webviewEntity() {
           VOLUME_UP: { action: "pass" },
           VOLUME_DOWN: { action: "pass" },
           MUTE: { action: "pass" },
-          ...(homeToPage ? HOME_BUTTON : {}),
+          ...keyboardButton(),
         },
       },
     },
@@ -134,4 +140,4 @@ const wanted = () => {
   wantView = null;
   return w && Date.now() - w.at < 15000 ? w.what : null;
 };
-module.exports = { PAGE_PORT, webviewEntity, keyboardEntity, infoEntities, checkFirmware, openKeyboard, wanted };
+module.exports = { PAGE_PORT, webviewEntity, keyboardEntity, infoEntities, renewViews, checkFirmware, openKeyboard, wanted };

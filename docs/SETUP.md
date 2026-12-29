@@ -32,7 +32,8 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 - **Your computer**, Windows or Mac, and the **keyboard layout**. The layout has to be the one the computer uses. If nothing is paired yet,
   it tells you how, or lets you go on with Wi-Fi only.
 - **An activity for the page.** It gets a new first page with the trackpad and four buttons under it: keyboard, switch app, desktop and task view.
-- **The remote's buttons.** If you say yes, HOME and CH+ / CH− are set for the trackpad, whatever they did before, and the buttons that do
+- **The remote's buttons.** If you say yes, HOME and CH+ / CH− are set for the trackpad, whatever they did before. The keyboard can also go on the
+  round (record) button, then HOME stays as it is, in full screen too. And the buttons that do
   nothing in that activity get a job on the computer: arrows, OK, BACK, MENU, volume and play. Any other button that already does something
   stays as it is.
 - **The last page** shows the helper code for the PC.
@@ -51,6 +52,8 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
    | HOME | `KEYBOARD` | `START_MENU` |
    | CH+ | `LEFT_CLICK` | `DRAG` |
    | CH− | `RIGHT_CLICK` | `MIDDLE_CLICK` |
+
+   Any other button works for the keyboard just as well. In full screen it is HOME, or the round button if you chose that in the setup.
 
    Set a long press too: without one, the remote repeats the click while CH is held. On a normal page the remote keeps its buttons
    to the activity, so the trackpad doesn't get them by itself.
@@ -93,6 +96,17 @@ An app that is already running comes to the front.
 to someone. When the PC sleeps, tap the red line on the trackpad to wake it. That needs a PC that lets its network card wake it:
 in the Device Manager, open the card and tick *Allow this device to wake the computer*; some PCs also need *Wake on LAN* switched on in the
 BIOS. A cable works best, waking over Wi-Fi often doesn't.
+
+### The PC doesn't wake up
+
+The remote tries for 40 seconds, then says so. The message is sent to the PC's network card, so the rest is up to the PC:
+
+1. **Is the network port still alive while the PC sleeps?** Look at the small lights next to the cable, or at the switch or router. If they are
+   dark, the card has no link and can't hear anything.
+2. In the BIOS, switch on waking by PCI-E or LAN, and switch off *ErP* or deep sleep, which cuts the card's power.
+3. In the Device Manager, the card needs *Wake on Magic Packet* and *Allow this device to wake the computer*.
+4. Dark port, and all of that is set? Some network chips drop the link in sleep, the Intel I226-V for one on some boards. A BIOS update may
+   help, or another switch or router port that also takes 10 or 100 Mbps.
 
 For the remote's own buttons and icons, *PC Buttons* has `APPS`, `SLEEP`, `WAKE` and a command for each app, such as `OPEN_SPOTIFY`.
 

@@ -111,6 +111,39 @@ test("sleep, and waking up again, with a helper from before 1.24", () =>
     PC,
     true,
   ));
+test("a PC that doesn't wake up: sent for a while, then it says so; and no such thing for one that is awake", async () => {
+  process.env.WOL_FOR = "2400";
+  try {
+    await withPc(async (app, h) => {
+      const got = [],
+        lan = dgram.createSocket("udp4");
+      await new Promise((r) => lan.bind(10999, "127.0.0.1", r));
+      lan.on("message", () => got.push(1));
+      const p = await page("panel");
+      p.say({ t: "wake" });
+      await sleep(3200);
+      assert.equal(got.length, 3);
+      assert.equal(p.last("pcfail"), undefined);
+      h.how = () => "asleep";
+      p.say({ t: "sleep" });
+      await sleep(300);
+      h.stopped = true;
+      p.say({ t: "wake" });
+      await sleep(1500);
+      assert.equal(p.last("pcfail"), undefined);
+      await sleep(2000);
+      assert.equal(p.last("pcfail").why, "The PC didn't wake up");
+      assert.ok(got.length > 8, "sent again and again: " + got.length);
+      const n = got.length;
+      await sleep(900);
+      assert.equal(got.length, n, "and then no more");
+      lan.close();
+      p.close();
+    });
+  } finally {
+    delete process.env.WOL_FOR;
+  }
+});
 test("sleep and wake without a helper that allows them", () =>
   withPc(
     async (app, h) => {

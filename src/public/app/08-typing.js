@@ -130,7 +130,7 @@ function sync(byButton) {
   // The remote's keyboard can stay up for a moment after the box closed: that text is not for the PC.
   if (!byButton && document.activeElement !== field) {
     resetField();
-    note.textContent = "Press HOME or tap the box to type";
+    note.textContent = "Press the keyboard button or tap the box to type";
     return;
   }
   const raw = field.value.replace(/\n/g, "");

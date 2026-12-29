@@ -618,7 +618,7 @@ test("CH buttons click, and drag while held", () =>
       await ch(p, "ChannelUp", true);
       await ch(p, "ChannelUp", false);
       assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]);
-      await pick("CH+", "Scroll");
+      await pick("Click buttons", "Scroll");
       await p.getByText("Done", { exact: true }).click();
       await held("ChannelUp", () => p.slide(0, 100));
       c = await app.take();

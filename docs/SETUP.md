@@ -12,7 +12,7 @@ web configurator, not on the remote's screen. Your PC needs Bluetooth Low Energy
 3. Click **Start pairing**, and note the *Advertisement name* it shows. Carry on within a minute or so, or it times out.
 4. On Windows: **Settings → Bluetooth & devices → Add device → Bluetooth**, and pick that name.
 5. Windows shows a **PIN**. Enter it where the remote asks for it and click **Confirm**. It takes a few seconds.
-6. The PC should now show as connected. The setup below then has it in its list.
+6. The PC should now show as connected. The integration's setup then has it in its list.
 
 **If it doesn't work:**
 
@@ -25,6 +25,17 @@ web configurator, not on the remote's screen. Your PC needs Bluetooth Low Energy
   If yours is one of them, use Wi-Fi instead.
 
 Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/hc/en-us/articles/14695799302940-How-to-pair-with-a-Bluetooth-LE-device).
+
+## What the setup asks
+
+- **The PIN** of the web configurator, the first time only. Leave it empty to change something later.
+- **Your computer**, Windows or Mac, and the **keyboard layout**. The layout has to be the one the computer uses. If nothing is paired yet,
+  it tells you how, or lets you go on with Wi-Fi only.
+- **An activity for the page.** It gets a new first page with the trackpad and four buttons under it: keyboard, switch app, desktop and task view.
+- **The remote's buttons.** If you say yes, HOME and CH+ / CH− are set for the trackpad, whatever they did before, and the buttons that do
+  nothing in that activity get a job on the computer: arrows, OK, BACK, MENU, volume and play. Any other button that already does something
+  stays as it is.
+- **The last page** shows the helper code for the PC.
 
 ## Build the page yourself
 
@@ -48,12 +59,6 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 
 The icons under the trackpad change colour with the theme, by themselves. The remote shows the new ones the next time you open
 the page, so leave the activity's page once after changing the theme. *PC Scroll* is an entity for the touch slider.
-
-**Updating** in place keeps your setup (curl asks for the PIN):
-
-```
-curl -u web-configurator -F "file=@uc-intg-pc-trackpad-x.y.z.tar.gz" "http://<remote-ip>/api/intg/install?update=true"
-```
 
 ## The PC helper (Windows)
 

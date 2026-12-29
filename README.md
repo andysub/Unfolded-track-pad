@@ -35,16 +35,21 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 
 ## Install
 
-1. **Pair the PC** with the remote over Bluetooth: [how to](docs/SETUP.md#pair-the-pc-over-bluetooth).
+1. **Pair the PC** with the remote over Bluetooth: [how to](docs/SETUP.md#pair-the-pc-over-bluetooth). If it won't pair, go on: the setup
+   also works with Wi-Fi only, on Windows with the helper.
 2. Download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases). In the remote's web
    configurator: **Integrations → Add new / Install custom**, and upload it.
 3. Run the setup: the web configurator PIN ([why?](SECURITY.md)), your computer, and the keyboard layout.
-4. Pick an activity, and the setup adds the trackpad as its first page. Buttons that already do something stay as they are.
+4. Pick an activity, and the setup adds the trackpad as its first page. If you say yes, it also puts HOME, CH+ and CH− on the PC, and the
+   buttons that did nothing there. Your other buttons and pages stay as they are.
 5. **On Windows, if you like:** download `pc-trackpad-helper.zip`, unzip it and open `Install.cmd`. It asks for the remote's address and the
-   helper code from the last page of the setup.
+   helper code from the last page of the setup. Windows may warn you, because the scripts aren't signed; they are plain text, so you can
+   read them first.
 
 [Everything in detail](docs/SETUP.md): pairing problems, building the page yourself, apps, sleep and wake, administrator rights, Bluetooth or
 Wi-Fi.
+
+**To change something later,** use the settings on the remote (hold *Type* > *Settings*), or run the setup again and leave the PIN empty.
 
 **Small targets hard to hit?** Try *Settings > Slow aiming* on *Normal* if *Enhance pointer precision* is off in Windows. With that on, leave
 it off or try *Light*.
@@ -54,6 +59,11 @@ it off or try *Light*.
 ```
 curl -u web-configurator -F "file=@uc-intg-pc-trackpad-x.y.z.tar.gz" "http://<remote-ip>/api/intg/install?update=true"
 ```
+
+**Removing it:** open the helper's `Uninstall.cmd`, delete the integration in the web configurator, and there also the API key *PC Trackpad*.
+
+**Good to know:** the remote's screen reports one finger, so there is no pinching or two-finger scrolling (there are other ways to
+[scroll and zoom](docs/DETAILS.md#features)). Dragging needs the helper. The rest is under [limitations](docs/DETAILS.md#limitations).
 
 ## Security
 

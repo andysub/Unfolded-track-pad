@@ -95,13 +95,13 @@ No new features this time: what is there got safer and tidier.
 
 - **Wi-Fi as an alternative to Bluetooth** for Windows PCs (Settings > Connection): needs the new helper and your yes when
   installing it. Types any character whatever the keyboard layout, and works without pairing. Encrypted, no open port on the PC.
-  Bluetooth stays the default and takes over whenever Wi-Fi can't. The README [compares them](README.md#bluetooth-or-wi-fi).
+  Bluetooth stays the default and takes over whenever Wi-Fi can't. The README [compares them](docs/SETUP.md#bluetooth-or-wi-fi).
 - The **sideways keyboard opens by itself** when you click into a text field, also one that has the cursor already (new helper).
   It can be switched off in Settings > Keyboard.
 - A logo.
 - The setup can be finished without a Bluetooth pairing, for Wi-Fi only.
 - **Ctrl, Alt, Win and Shift together** on the sideways keyboard, such as Ctrl + Shift + T.
-- The README and the setup explain the [Bluetooth pairing](README.md#pair-the-pc-over-bluetooth) step by step.
+- The README and the setup explain the [Bluetooth pairing](docs/SETUP.md#pair-the-pc-over-bluetooth) step by step.
 
 ## 1.14
 

@@ -26,13 +26,12 @@ function load(configDir) {
     cfg.page_token = crypto.randomBytes(18).toString("hex");
     save();
   }
-  // A separate, low-privilege token for the optional PC helper: it can report the PC's focused
-  // control, learn when to hold the left button for a drag, and read the log (/log), never type or open anything.
+  // The token of PC helpers from before 1.24, and the first half of the helper code.
   if (!cfg.agent_token) {
     cfg.agent_token = crypto.randomBytes(12).toString("hex");
     save();
   }
-  // The key for the Wi-Fi way to the PC, which can move the pointer and type. Shown in the setup only, never sent or logged.
+  // The key for the connection to the PC helper, the second half of the code. Shown in the setup only, never sent or logged.
   if (!/^[0-9a-f]{32}$/.test(cfg.wifi_key || "")) {
     cfg.wifi_key = crypto.randomBytes(16).toString("hex");
     save();

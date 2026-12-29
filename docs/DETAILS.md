@@ -8,7 +8,7 @@ The [README](../README.md) has the short version.
   - **Pointer** – slide to move, tap to click, hold for right-click. The faster the finger, the further the pointer goes for the same
     distance; slowly, it moves little, for small targets with *Slow aiming* in the settings (off, light or normal). It starts off: Windows' *Enhance pointer precision*,
     on by default, does the same, and both together are too slow. If you have that off, *Normal* makes small things easier to hit. A tap clicks where the pointer was, even if the finger rolls.
-    With the [PC helper](../README.md#optional-pc-helper-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
+    With the [PC helper](SETUP.md#the-pc-helper-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
     briefly to carry on dragging with another stroke; tap to drop at once.
     **Keep holding** about a second longer, until the pad turns violet, and slide to drag with the **right** button
     (needs the helper from 1.8.2 or newer).
@@ -61,7 +61,7 @@ The [README](../README.md) has the short version.
   Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
   *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in
   administrator prompts and in programs run as administrator. While such a program is in front (Task Manager, say), that goes for
-  everything, the pointer too: it all goes over Bluetooth, if the PC is connected, and otherwise the page says so. [Bluetooth or Wi-Fi?](../README.md#bluetooth-or-wi-fi) compares the two. The log has
+  everything, the pointer too: it all goes over Bluetooth, if the PC is connected, and otherwise the page says so. [Bluetooth or Wi-Fi?](SETUP.md#bluetooth-or-wi-fi) compares the two. The log has
   the times of both; Bluetooth's end when the remote has accepted the command, Wi-Fi's when the PC has carried it out.
 - **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
   dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.
@@ -129,7 +129,7 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
 ## Troubleshooting
 
 - **Setup says "Pair your computer first".** The remote has no Bluetooth device profile yet:
-  [pair the PC](../README.md#pair-the-pc-over-bluetooth), then continue the setup. Or go on with Wi-Fi only.
+  [pair the PC](SETUP.md#pair-the-pc-over-bluetooth), then continue the setup. Or go on with Wi-Fi only.
 - **It says "No Wi-Fi link, using Bluetooth".** Check that the helper runs and was allowed to use Wi-Fi: run `Install.cmd` again
   with the code from the end of the setup. The log says "another key was refused" when the code is an old one. Guest networks and
   "client isolation" keep the PC and the remote apart.
@@ -139,14 +139,11 @@ finger on the web view ──WebSocket──▶ integration (on the remote) ─�
   Update the PC helper: since 1.20 Bluetooth takes over there. Without Bluetooth, install the helper with `Install-Admin.cmd`.
 - **"Not possible here over Wi-Fi".** Windows keeps the helper out of this program or screen, and Bluetooth isn't connected.
 
-- **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it
+- **The log.** The *PC Trackpad log* sensor shows the newest 120 events (pages, keyboard focus and where it
   came from – `via tap`, `via HOME`, `via button/OK` – skipped characters with their code points, firmware,
   how often holding worked or was missed, battery level and chip temperature where the remote gives them)
   plus the last 3 PC focus changes (app and the label of the focused field; nothing you type is logged).
-  The full history (last 300 lines) is at
-  `http://<remote-ip>:10778/log` with the header `X-Agent-Token: <PC helper token>`, e.g.
-  `curl.exe -H "X-Agent-Token: <token>" http://<remote-ip>:10778/log`. It survives restarts, except for the
-  PC focus changes, which are only kept in memory.
+  It survives restarts, except for the PC focus changes, which are only kept in memory.
 
 - **The pad is red.** The page has lost its link to the integration (for example right after the remote
   woke up) or the PC isn't reachable over Bluetooth – the status line says which. It reconnects by itself;

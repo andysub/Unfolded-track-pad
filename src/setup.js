@@ -202,7 +202,7 @@ function lastScreen(page) {
                 "-" +
                 cfg.wifi_key +
                 "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can open the apps you pinned to the taskbar and put the PC to sleep. It never reads what you type. " +
-                "If you allow it on the PC, it also moves the pointer and types for you, over Wi-Fi instead of Bluetooth. The code is the key to that and to this integration's log, so keep it to yourself.",
+                "If you allow it on the PC, it also moves the pointer and types for you, over Wi-Fi instead of Bluetooth. Everything between the two is encrypted with this code, so keep it to yourself.",
             ),
           },
         ]),

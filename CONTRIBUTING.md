@@ -9,7 +9,7 @@ the code keeps.
 npm install
 npm run build     # makes uc-intg-pc-trackpad-<version>.tar.gz, the file the remote installs
 npm install       # again: the build removes the tools that the tests need
-npm test          # about 7 minutes; needs Chrome (set CHROME=/path/to/chrome if it isn't found)
+npm test          # about 9 minutes; needs Chrome (set CHROME=/path/to/chrome if it isn't found)
 npm run lint      # names that don't exist, things that are never used
 npm run format    # Prettier; "npm run format:check" is what GitHub runs
 ```
@@ -27,18 +27,25 @@ The integration (Node, runs on the remote):
 
 | File | What it does |
 |---|---|
-| `src/driver.js` | Start-up, the entities, the page's web server and WebSocket, moving and scrolling, drag, the touch slider, the health check |
+| `src/driver.js` | Start-up: puts the parts together |
+| `src/page-server.js` | Serves the trackpad page, and does what it asks for |
+| `src/hid.js` | Sends movement, clicks and keys, over Bluetooth or through the PC helper |
+| `src/input.js` | Key combinations, text, clicks with keys held, the web search |
+| `src/helper.js`, `src/wifi.js` | The PC helper: what is said between the two, and the encrypted connection |
+| `src/drag.js` | Holding a mouse button, and the ring round the pointer |
 | `src/setup.js` | The setup screens in the web configurator |
 | `src/pages.js` | Everything that changes the user's activities: the trackpad page, its icons, the buttons |
 | `src/buttons.js` | The *PC Buttons* entity, and how a press reaches the open page exactly once |
 | `src/actions.js` | The list of things a button can do, and their keys on Windows, Mac and Linux |
 | `src/pc.js` | Opening apps, sleep and wake |
 | `src/keymap.js` | Which keys make which character, per keyboard layout |
-| `src/wifi.js` | The encrypted Wi-Fi link to the PC helper |
+| `src/views.js`, `src/slider.js` | The web views and the log sensor; the touch slider as a scroll wheel |
 | `src/remote-api.js` | Calls to the remote's own API |
 | `src/options.js` | Every setting and its choices; the first choice is the default |
 | `src/config.js`, `src/log.js` | What is saved, and the log |
-| `src/suggest.js` | Spelling suggestions |
+| `src/spelling.js`, `src/suggest.js` | Spelling suggestions: when to offer them, and which |
+| `src/health.js` | Battery and temperature, for the log |
+| `src/clients.js`, `src/api.js` | The open pages; the connection to the remote |
 
 The page (runs in the remote's web view):
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.24
+
+No new features this time: what is there got safer and tidier.
+
+- **Everything between the PC and the remote is now encrypted.** Until now that was only the pointer and typing over Wi-Fi. Dragging, opening
+  apps, sleep and the reports about text fields went over your home network in the clear. The token that went with them is never sent any more.
+- **Update the integration first, then the PC helper.** If you never allowed Wi-Fi, the helper asks for the helper code once more. An older helper
+  keeps working until the new one has connected.
+- Dragging, apps and the keyboard that opens by itself notice sooner that the PC is there after it slept or the connection dropped.
+- The *PC helper token* sensor is gone: nothing needs it now. The helper code is on the last page of the setup.
+- A shorter README, with [the details](docs/SETUP.md) and [security](SECURITY.md) on their own pages.
+- For people who work on the code: the 1,264 lines of `driver.js` are now parts of at most 300.
+
 ## 1.23
 
 - **Open apps from the remote:** what is pinned to your taskbar shows up under *Start* (hold it) > *Apps*. Others, such as apps from the

@@ -364,3 +364,18 @@ test(
     ws.close();
   }),
 );
+test(
+  "a PC that reports all the time still hears from the remote: without that the helper hangs up after 14 s",
+  run(WI, async () => {
+    const pc = await wifiPc({ version: 5 });
+    await sleep(300);
+    const before = pc.raw.length;
+    for (let i = 0; i < 12; i++) {
+      pc.report({ t: "focus", editable: false, ctype: "Window", name: "Window " + i, proc: "explorer" });
+      await sleep(1000);
+    }
+    assert.ok(pc.raw.length - before >= 2, "heard " + (pc.raw.length - before) + " times in 12 s");
+    assert.equal(pc.closed, false);
+    pc.sock.destroy();
+  }),
+);

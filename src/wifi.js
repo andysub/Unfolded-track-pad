@@ -158,11 +158,13 @@ function link({ key, log, changed, report = () => {} }) {
         resolve(r);
       };
       c.wait.push(done);
+      c.said = Date.now();
       c.sock.write(c.out.seal(what));
     });
   }
   setInterval(() => {
-    if (pc && !pc.wait.length && Date.now() - pc.heard > PING) ask(pc, "p");
+    // By what was sent, not by what was heard: the PC may report all the time, and hangs up when it hears nothing itself.
+    if (pc && !pc.wait.length && Date.now() - pc.said > PING) ask(pc, "p");
   }, 1000).unref();
   return {
     upgrade(req, sock) {
@@ -175,7 +177,7 @@ function link({ key, log, changed, report = () => {} }) {
       const sn = crypto.randomBytes(16).toString("hex"),
         k = Buffer.from(key(), "hex"),
         into = lane(k, cn, sn, "remote"),
-        c = { sock, out: lane(k, cn, sn, "pc"), wait: [], heard: 0 };
+        c = { sock, out: lane(k, cn, sn, "pc"), wait: [], heard: 0, said: Date.now() };
       let known = false;
       waiting++;
       const met = () => {

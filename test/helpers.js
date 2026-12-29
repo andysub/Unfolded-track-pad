@@ -148,6 +148,11 @@ async function start({
       page.items = items;
       return (reply({}), true);
     }
+    const press = /^\/buttons\/([A-Z_]+)\/(short_press|long_press)$/.exec(rest);
+    if (press && m === "DELETE") {
+      delete (a.buttons[press[1]] || {})[press[2]];
+      return (reply({}), true);
+    }
     if (btn && m === "PATCH") {
       a.buttons[btn[1]] = { ...a.buttons[btn[1]], ...json() };
       return (reply({}), true);

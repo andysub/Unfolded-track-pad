@@ -614,7 +614,7 @@ test("CH buttons click, and drag while held", () =>
         await sleep(120);
       };
       await p.locator("#gear").click();
-      await pick("CH+", "Right / Left");
+      await pick("Click buttons", "Right / Left");
       await ch(p, "ChannelUp", true);
       await ch(p, "ChannelUp", false);
       assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]);

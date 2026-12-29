@@ -8,6 +8,8 @@ const path = require("path");
 const { cfg, save } = require("./config");
 const { core, ok } = require("./remote-api");
 const { evlog } = require("./log");
+const roles = require("./roles");
+const { ROLES, NAMES, NONE, buttonsFor } = roles;
 
 const DRIVER_ID = JSON.parse(fs.readFileSync(path.join(__dirname, "driver.json"), "utf8")).driver_id;
 const ICONS = { keyboard: "KEYBOARD", switch: "SWITCH_APP", desktop: "DESKTOP", tasks: "TASK_VIEW" };
@@ -66,12 +68,6 @@ async function themeIcons() {
   }
   if (changed) evlog("pages:", changed, "icons now in the colour of", theme);
 }
-// The buttons the setup can set: short press, long press.
-const pageButtons = () => ({
-  [cfg.kb_button === "round" ? "RECORD" : "HOME"]: ["KEYBOARD", "START_MENU"],
-  CHANNEL_UP: ["LEFT_CLICK", "DRAG"],
-  CHANNEL_DOWN: ["RIGHT_CLICK", "MIDDLE_CLICK"],
-});
 // What a button gets if it does nothing in that activity, and what the setup calls it afterwards.
 const FILL_BUTTONS = {
   DPAD_UP: ["UP", "arrows"],
@@ -93,7 +89,7 @@ const enc = encodeURIComponent;
 const listed = (words) => (words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words[0]);
 // Adds the trackpad page to an activity, with what it needs: our entities in the activity, the icons, and if wanted the buttons.
 // Returns what happened in a sentence, or null while the remote doesn't know this integration's entities yet (during the first setup).
-async function addPage(activity, buttons) {
+async function addPage(activity, buttons, fill) {
   const id = await ourEntities();
   if (!id) return null;
   const at = "/activities/" + enc(activity),
@@ -102,8 +98,8 @@ async function addPage(activity, buttons) {
   const name = nameOf(r.json.name, activity);
   if (!(await joinActivity(at, r.json, id))) return null;
   const page = await buildPage(at, name, id);
-  if (!page.ok || !buttons) return page.said;
-  return page.said + (await setButtons(at, id)) + (await fillButtons(at, id));
+  if (!page.ok) return page.said;
+  return page.said + (buttons ? await setButtons(at, id, buttons) : "") + (fill ? await fillButtons(at, id) : "");
 }
 // Has the remote configure our entities. Returns a function that gives an entity's full id, or null if they aren't on offer yet.
 async function ourEntities() {
@@ -158,29 +154,65 @@ async function buildPage(at, name, id) {
 }
 const putButton = async (at, id, button, press, name) =>
   ok(await core("PATCH", at + "/buttons/" + button, { body: { [press]: command(id, name) } }));
-async function setButtons(at, id) {
+const delButton = async (at, button, press) => ok(await core("DELETE", at + "/buttons/" + button + "/" + press));
+// All buttons of an activity: { HOME: { short_press, long_press } … }, or null if it can't be read.
+async function mapping(at) {
+  const r = await core("GET", at),
+    all = ((r.json || {}).options || {}).button_mapping;
+  return ok(r) && Array.isArray(all) ? Object.fromEntries(all.filter((x) => x && x.button).map((x) => [x.button, x])) : null;
+}
+// The command of PC Buttons on a press of a button, or null when it does something else or nothing.
+const ourCommand = (press) =>
+  (press && String(press.entity_id).startsWith(DRIVER_ID + ".") && press.params && press.params.command) || null;
+// For the setup: which buttons do our jobs in this activity (null: none does), and which do something else.
+async function buttonsNow(activity) {
+  const now = await mapping("/activities/" + enc(activity));
+  if (!now) return null;
+  const has = Object.fromEntries(
+      Object.entries(ROLES).map(([role, { commands }]) => [
+        role,
+        buttonsFor(role).find((b) => now[b] && ourCommand(now[b].short_press) === commands[0]) || NONE,
+      ]),
+    ),
+    taken = Object.keys(now).filter((b) => ["short_press", "long_press", "double_press"].some((p) => now[b][p] && !ourCommand(now[b][p])));
+  return { has: Object.values(has).some((b) => b !== NONE) ? has : null, taken };
+}
+// Puts the chosen jobs on their buttons, and takes them off the ones that had them before.
+async function setButtons(at, id, want) {
+  const now = (await mapping(at)) || {},
+    chosen = Object.values(want);
   let all = true;
-  for (const [b, [short, long]] of Object.entries(pageButtons())) {
-    all = (await putButton(at, id, b, "short_press", short)) && all;
-    all = (await putButton(at, id, b, "long_press", long)) && all;
+  const freed = [];
+  for (const [role, { commands }] of Object.entries(ROLES)) {
+    for (const [b, m] of Object.entries(now)) {
+      if (chosen.includes(b) || ourCommand(m.short_press) !== commands[0]) continue;
+      all = (await delButton(at, b, "short_press")) && all;
+      if (ourCommand(m.long_press) === commands[1]) all = (await delButton(at, b, "long_press")) && all;
+      freed.push(NAMES[b] || b);
+    }
+    if (want[role] === NONE) continue;
+    all = (await putButton(at, id, want[role], "short_press", commands[0])) && all;
+    all = (await putButton(at, id, want[role], "long_press", commands[1])) && all;
   }
-  return all
-    ? ` ${cfg.kb_button === "round" ? "The round button" : "HOME"} and CH+ / CH\u2212 are set for it.`
-    : " Some of the buttons could not be set.";
+  const said = Object.entries(ROLES).filter(([role]) => want[role] !== NONE);
+  return (
+    (said.length ? "\n\n" + said.map(([role, { ask }]) => `${ask}: ${NAMES[want[role]]}`).join("\n") : "") +
+    (freed.length ? `\n\nNo longer used: ${listed(freed)}.` : "") +
+    (all ? "" : "\n\nSome of the buttons could not be set.")
+  );
 }
 // Buttons that do nothing in this activity get the obvious key. One that does anything at all is left alone.
 async function fillButtons(at, id) {
-  const r = await core("GET", at),
-    now = ((r.json || {}).options || {}).button_mapping;
-  if (!ok(r) || !Array.isArray(now)) return "";
+  const now = await mapping(at);
+  if (!now) return "";
   const filled = [];
   for (const [b, [name, word]] of Object.entries(FILL_BUTTONS)) {
-    const m = now.find((x) => x && x.button === b);
+    const m = now[b];
     if (m && (m.short_press || m.long_press || m.double_press)) continue;
     if (await putButton(at, id, b, "short_press", name)) filled.push(word);
   }
   if (!filled.length) return "";
-  return ` These did nothing there and now work on the computer: ${listed([...new Set(filled)])}.`;
+  return `\n\nThese did nothing there and now work on the computer: ${listed([...new Set(filled)])}.`;
 }
 // Chosen in the setup. During the first setup the remote doesn't know our entities yet, so it is tried again until it does.
 let pageTimer = null;
@@ -192,7 +224,7 @@ function pageJob() {
     if (cfg.page_job !== job) return null;
     let said = null;
     try {
-      said = await addPage(job.activity, job.buttons === true);
+      said = await addPage(job.activity, job.buttons && roles.read(job.buttons), job.fill === true);
     } catch (e) {
       evlog("pages: not yet,", e.message);
     }
@@ -207,4 +239,4 @@ function pageJob() {
     return said;
   });
 }
-module.exports = { activities, nameOf, themeIcons, pagesJob, pageJob };
+module.exports = { buttonsNow, activities, nameOf, themeIcons, pagesJob, pageJob };

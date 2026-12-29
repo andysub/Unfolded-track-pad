@@ -32,10 +32,18 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 - **Your computer**, Windows or Mac, and the **keyboard layout**. The layout has to be the one the computer uses. If nothing is paired yet,
   it tells you how, or lets you go on with Wi-Fi only.
 - **An activity for the page.** It gets a new first page with the trackpad and four buttons under it: keyboard, switch app, desktop and task view.
-- **The remote's buttons.** If you say yes, HOME and CH+ / CH− are set for the trackpad, whatever they did before. The keyboard can also go on the
-  round (record) button, then HOME stays as it is, in full screen too. And the buttons that do
-  nothing in that activity get a job on the computer: arrows, OK, BACK, MENU, volume and play. Any other button that already does something
-  stays as it is.
+- **Buttons**, each on its own, with *None* for any you don't want:
+
+  | Question | Choices | Held down |
+  |---|---|---|
+  | Open and close the keyboard | HOME, the round (record) button, MENU, CH+, CH−, stop, previous, play, next | Start menu |
+  | Left click | CH+, CH−, OK, the round button, MENU, stop, previous, play, next | Drag |
+  | Right click | The same as for the left click | Middle click |
+
+  They work on the activity's page and in full screen. The list says which buttons have another job now, which yours would replace. To change
+  them later, run the setup again and choose the same activity: it shows how it is, and buttons you no longer use are let go.
+- **Buttons without a job** in that activity can work on the computer too: arrows, OK, BACK, MENU, volume and play. Any that already do something stay
+  as they are.
 - **The last page** shows the helper code for the PC.
 
 ## Build the page yourself
@@ -53,7 +61,7 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
    | CH+ | `LEFT_CLICK` | `DRAG` |
    | CH− | `RIGHT_CLICK` | `MIDDLE_CLICK` |
 
-   Any other button works for the keyboard just as well. In full screen it is HOME, or the round button if you chose that in the setup.
+   Any other buttons work just as well. In full screen they are the ones chosen in the setup.
 
    Set a long press too: without one, the remote repeats the click while CH is held. On a normal page the remote keeps its buttons
    to the activity, so the trackpad doesn't get them by itself.

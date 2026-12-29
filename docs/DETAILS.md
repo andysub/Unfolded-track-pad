@@ -25,14 +25,14 @@ The [README](../README.md) has the short version.
   then holding never right-clicks, drags or opens the menu, and right-click can be a quick key), the mode it starts in, touch effects, the
   scroll strip left, right or off, the keyboard, its layout and spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back
   except the layout and the computer. They are kept by the integration and survive updates.
-- **CH+ / CH−** in the full-screen view are the left and right mouse button: press to click, or hold one and slide to drag
+- **CH+ / CH−** (or the buttons you chose in the setup) in the full-screen view are the left and right mouse button: press to click, or hold one and slide to drag
   (needs the PC helper; the finger may lift and carry on while the button is held). *Settings* can swap them or give them
   back their old job: hold one while sliding to scroll or zoom, as below.
-- **Scroll strip** on the right edge, and with CH set to *Scroll*, **hold CH+ or CH− while sliding** to scroll in any mode
+- **Scroll strip** on the right edge, and with *Settings > Click buttons* on *Scroll*, **hold CH+ or CH− while sliding** to scroll in any mode
   (full-screen view); a short press scrolls three notches.
-- **Zoom without pinching** – with CH set to *Scroll*, hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
+- **Zoom without pinching** – with *Settings > Click buttons* on *Scroll*, hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
   (Ctrl + / Ctrl − on the PC). Each slide picks scroll or zoom by its first movement.
-- **HOME opens the keyboard** (firmware 2.15 or later, full-screen view) – a short press opens the
+- **HOME opens the keyboard** (firmware 2.15 or later, full-screen view; another button if you chose one in the setup) – a short press opens the
   remote's keyboard on the type bar, a second press closes it. Press and hold HOME still goes to the
   home screen. The integration checks the firmware and only takes HOME over on 2.15+.
 - **Sideways keyboard** (off by default, *Settings > Keyboard > Typing with > Sideways*) – HOME or a tap on the type bar opens a keyboard of

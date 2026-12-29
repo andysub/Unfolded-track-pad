@@ -6,8 +6,9 @@ const options = require("./options");
 const { cfg, save, noBluetooth } = require("./config");
 const { core, findCoreHost, createApiKey } = require("./remote-api");
 const { LOG } = require("./log");
-const { activities, nameOf, pageJob } = require("./pages");
+const { activities, nameOf, pageJob, buttonsNow } = require("./pages");
 const { renewViews } = require("./views");
+const roles = require("./roles");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Set by the driver: what to do once the computer, system and layout are chosen (offer the entities, tell open pages).
@@ -153,7 +154,7 @@ async function askPage() {
       label: { en: "A ready-made page" },
       field: text(
         "The integration can add a page to one of your activities: the trackpad, and four buttons under it for the keyboard, switching apps, the desktop and the task view. " +
-          "It becomes the first page, and the activity gets the entities it needs. Nothing else on your pages changes.",
+          "It becomes the first page, and the activity gets the entities it needs. Nothing else on your pages changes. If the activity has the trackpad already, choose it here to change its buttons.",
       ),
     },
     {
@@ -161,17 +162,45 @@ async function askPage() {
       label: { en: "Add the page to" },
       field: list("none", [["none", "No activity: I'll build it myself"], ...acts.map((a) => [a.entity_id, nameOf(a.name, a.entity_id)])]),
     },
+  ]);
+}
+// Which button does what. One question each, so any of them can be left out.
+let asked = null; // { activity, known } of this screen
+async function askButtons(activity, picked, problem) {
+  let known = null;
+  if (activity) known = asked && asked.activity === activity && picked ? asked.known : await buttonsNow(activity).catch(() => null);
+  asked = { activity, known };
+  step = "buttons";
+  const now = picked || (known && known.has) || roles.read(cfg.buttons),
+    name = (b) => roles.NAMES[b] + (known && known.taken.includes(b) ? " \u2013 has another job now, which this replaces" : "");
+  return new uc.RequestUserInput({ en: "Buttons" }, [
     {
-      id: "buttons",
-      label: {
-        en: "Buttons in that activity: HOME for the keyboard (held: Start menu), CH+ / CH\u2212 for left and right click (held: drag, middle click). Buttons that do nothing there yet work on the computer: arrows, OK, BACK, MENU, volume and play",
-      },
-      field: list(cfg.kb_button === "round" ? "round" : "yes", [
-        ["yes", "Yes: replace HOME and CH, fill the empty ones"],
-        ["round", "Yes, but the round button for the keyboard: HOME stays as it is"],
-        ["no", "No, leave my buttons"],
-      ]),
+      id: "info",
+      label: { en: problem ? "Please change this" : "Buttons on the remote" },
+      field: text(
+        (problem ? problem + "\n\n" : "") +
+          (activity
+            ? "Choose a button for each, or None. They work in this activity and in full screen."
+            : "Choose a button for each, or None. Without an activity, this is for the full screen only."),
+      ),
     },
+    ...Object.entries(roles.ROLES).map(([role, { ask }]) => ({
+      id: role,
+      label: { en: ask },
+      field: list(now[role], [[roles.NONE, "None"], ...roles.buttonsFor(role).map((b) => [b, name(b)])]),
+    })),
+    ...(activity
+      ? [
+          {
+            id: "fill",
+            label: { en: "Buttons without a job" },
+            field: list((picked && picked.fill) || (known && known.has ? "no" : "yes"), [
+              ["yes", "Use them for the computer (arrows, OK, BACK, volume, play)"],
+              ["no", "Leave them empty"],
+            ]),
+          },
+        ]
+      : []),
   ]);
 }
 function lastScreen(page) {
@@ -185,7 +214,7 @@ function lastScreen(page) {
         page
           ? page + "\n\nOn the next screen, add the other entities you want, such as PC Scroll for the touch slider."
           : "1. Add the entities PC Trackpad, PC Keyboard and PC Buttons on the next screen.\n2. Put a web view widget of PC Trackpad on a page of your activity, 4 wide and as tall as you like.\n" +
-              "3. The README shows a good layout, and what to put on HOME and CH. Or run this setup again and let it build the page.",
+              "3. The setup guide shows a good layout, and the commands for the buttons. Or run this setup again and let it build the page.",
       ),
     },
     ...(mac
@@ -230,16 +259,19 @@ function pcChosen(v) {
   applied();
   return askPage();
 }
-async function pageChosen(v) {
-  const buttons = v.buttons === "yes" || v.buttons === "round";
-  if (buttons) {
-    cfg.kb_button = v.buttons === "round" ? "round" : "home"; // in full screen too
-    save();
-    renewViews();
-  }
-  if (typeof v.activity !== "string" || v.activity === "none") return lastScreen("");
-  cfg.page_job = { activity: v.activity, buttons };
+const pageChosen = (v) => askButtons(typeof v.activity === "string" && v.activity !== "none" ? v.activity : null);
+async function buttonsChosen(v) {
+  const { activity } = asked,
+    want = roles.read(v),
+    used = Object.values(want).filter((b) => b !== roles.NONE),
+    twice = used.find((b, i) => used.indexOf(b) !== i);
+  if (twice)
+    return askButtons(activity, { ...want, fill: v.fill }, `${roles.NAMES[twice]} is chosen twice. Each button can only do one of these.`);
+  cfg.buttons = want;
+  if (activity) cfg.page_job = { activity, buttons: want, fill: v.fill === "yes" };
   save();
+  renewViews();
+  if (!activity) return lastScreen("");
   return lastScreen((await pageJob()) || "Your page is added as soon as this setup is finished. Open the activity to see it.");
 }
 function finish() {
@@ -251,6 +283,7 @@ const ANSWERS = {
   pair: (v) => choosePc(v.how === "wifi"),
   choose: pcChosen,
   page: pageChosen,
+  buttons: buttonsChosen,
 };
 async function setupHandler(msg) {
   try {

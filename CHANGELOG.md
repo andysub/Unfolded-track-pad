@@ -2,14 +2,14 @@
 
 ## 1.24
 
-What is there got safer and tidier, and the keyboard can have another button.
+What is there got safer and tidier, and you choose which buttons it uses.
 
 - **Everything between the PC and the remote is now encrypted.** Until now that was only the pointer and typing over Wi-Fi. Dragging, opening
   apps, sleep and the reports about text fields went over your home network in the clear. The token that went with them is never sent any more.
 - **Update the integration first, then the PC helper.** If you never allowed Wi-Fi, the helper asks for the helper code once more. An older helper
   keeps working until the new one has connected.
-- **The round button for the keyboard, if you like:** the setup asks whether HOME or the round (record) button opens and closes it. With the
-  round one, HOME stays what it was, in full screen too.
+- **You choose the buttons:** the setup asks separately which button opens the keyboard, which one is the left click and which the right click, with
+  *None* for each. They work the same in full screen. Run the setup again to change them.
 - **Waking the PC** is tried for 40 seconds, and the trackpad says so if the PC doesn't wake up. The setup guide has
   [what to check](docs/SETUP.md#the-pc-doesnt-wake-up).
 - Dragging, apps and the keyboard that opens by itself notice sooner that the PC is there after it slept or the connection dropped.

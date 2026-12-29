@@ -31,7 +31,7 @@ addEventListener("resize", () => {
   lastH = innerHeight;
 });
 
-// HOME (firmware 2.15+, when the integration hands it to the page), or the round button if that was chosen in the setup, toggles the keyboard: it
+// HOME (firmware 2.15+, when the integration hands it to the page), or another button chosen in the setup (it arrives as MediaRecord), toggles the keyboard: it
 // focuses the text box from inside the button's own key event, which counts as a user action,
 // and closes it again while typing. Press and hold HOME still goes to the remote's home screen.
 let lastHome = 0;

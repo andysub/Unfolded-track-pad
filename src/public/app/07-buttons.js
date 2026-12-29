@@ -70,7 +70,7 @@ function takeHold() {
   menu.dx = menu.dy = 0;
   send({ t: "drag", on: true, right: false });
   pad.classList.add("drag");
-  cue("Dragging \u2022 tap or CH to drop", "go");
+  cue("Dragging \u2022 tap to drop", "go");
   keepAwake();
 }
 // Commands from the remote's own buttons and pages (the PC Buttons entity).

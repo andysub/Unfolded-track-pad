@@ -15,7 +15,7 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
   that scrolls like a click wheel.
 - **Keyboard:** the remote's own, or a sideways one with wide keys and shortcuts. 11 layouts, and one-tap spelling suggestions (English).
 - **Sits on a normal page** of your activity, next to your own buttons. The setup builds that page for you.
-- **The remote's buttons too:** HOME opens the keyboard, CH+ / CH− click. Around 40 commands for your own buttons and icons.
+- **The remote's buttons too:** one for the keyboard, one for each click (HOME, CH+ and CH− unless you choose others). Around 40 commands for your own buttons and icons.
 - **With the PC helper** (optional, Windows): drag windows, open your apps, sleep and wake the PC, and a keyboard that opens by itself when
   you click into a text field. Also works over Wi-Fi if Bluetooth won't pair.
 - **Settings on the remote**, and four themes.
@@ -40,8 +40,8 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 2. Download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases). In the remote's web
    configurator: **Integrations → Add new / Install custom**, and upload it.
 3. Run the setup: the web configurator PIN ([why?](SECURITY.md)), your computer, and the keyboard layout.
-4. Pick an activity, and the setup adds the trackpad as its first page. If you say yes, it also puts HOME, CH+ and CH− on the PC, and the
-   buttons that did nothing there. Your other buttons and pages stay as they are.
+4. Pick an activity, and the setup adds the trackpad as its first page. Then choose the buttons for the keyboard, the left and
+   the right click, or none. Your other buttons and pages stay as they are.
 5. **On Windows, if you like:** download `pc-trackpad-helper.zip`, unzip it and open `Install.cmd`. It asks for the remote's address and the
    helper code from the last page of the setup. Windows may warn you, because the scripts aren't signed; they are plain text, so you can
    read them first.

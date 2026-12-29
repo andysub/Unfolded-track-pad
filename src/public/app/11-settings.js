@@ -166,7 +166,7 @@ function showSettings() {
     stepper("Speed", speed, (v) => send({ t: "speed", v })),
     choice("Slow aiming", "aim", { normal: "Normal", light: "Light", off: "Off" }),
     choice("Hold gestures", "hold", { off: "Off", short: "Short", normal: "Normal", long: "Long" }),
-    choice("CH+ / CH\u2212", "ch", { clicks: "Left / Right", swapped: "Right / Left", scroll: "Scroll" }),
+    choice("Click buttons", "ch", { clicks: "Left / Right", swapped: "Right / Left", scroll: "Scroll" }),
     choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }),
     h("Scrolling"),
     stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)),

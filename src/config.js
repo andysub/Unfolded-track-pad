@@ -13,7 +13,6 @@ const cfg = {
   page_token: "",
   layout: "uk",
   speed: 3,
-  kb_button: "home",
   opt: options.read(),
 };
 let dir = () => ".";

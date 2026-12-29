@@ -5,16 +5,13 @@ const driver = require("./api");
 const { cfg } = require("./config");
 const { evlog, evText } = require("./log");
 const { core } = require("./remote-api");
+const roles = require("./roles");
 
 const PAGE_PORT = 10778;
 const PAGE_HOST = "127.0.0.1";
 // Firmware 2.15 lets a full-screen web page have the HOME button (press and hold HOME still goes
 // home). Older firmware has HOME fixed, so it's only handed over once the firmware is known to be new enough.
 let homeToPage = false;
-const HOME_BUTTON = { HOME: { action: "key", key: "BrowserHome" } };
-const ROUND_BUTTON = { RECORD: { action: "key", key: "MediaRecord" } };
-// The button that opens and closes the keyboard in full screen, as chosen in the setup. With the round one, HOME stays with the remote.
-const keyboardButton = () => (cfg.kb_button === "round" ? ROUND_BUTTON : homeToPage ? HOME_BUTTON : {});
 function verAtLeast(v, min) {
   const a = String(v || "")
       .split(/[.-]/)
@@ -63,12 +60,10 @@ function keyboardEntity() {
         show_navigation: false,
         buttons: {
           DPAD_MIDDLE: { action: "function", function: "focus_next" },
-          CHANNEL_UP: { action: "key", key: "ChannelUp" }, // CH+ / CH−: click, drag or scroll
-          CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
           VOLUME_UP: { action: "pass" },
           VOLUME_DOWN: { action: "pass" },
           MUTE: { action: "pass" },
-          ...keyboardButton(),
+          ...roles.forWebview(homeToPage), // the keyboard and the clicks, on the buttons chosen in the setup
         },
       },
     },
@@ -92,12 +87,10 @@ function webviewEntity() {
         // its default of closing the full-screen view, volume stays with the AV receiver.
         buttons: {
           DPAD_MIDDLE: { action: "function", function: "focus_next" },
-          CHANNEL_UP: { action: "key", key: "ChannelUp" }, // CH+ / CH−: click, drag or scroll
-          CHANNEL_DOWN: { action: "key", key: "ChannelDown" },
           VOLUME_UP: { action: "pass" },
           VOLUME_DOWN: { action: "pass" },
           MUTE: { action: "pass" },
-          ...keyboardButton(),
+          ...roles.forWebview(homeToPage), // the keyboard and the clicks, on the buttons chosen in the setup
         },
       },
     },

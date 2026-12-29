@@ -150,6 +150,7 @@ async function start({
     }
     return false;
   }
+  helperNow = null;
   await new Promise((r) => core.listen(0, "127.0.0.1", r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pctp-"));
   fs.writeFileSync(
@@ -233,7 +234,13 @@ function get(p, headers = { "X-Agent-Token": TOKEN }) {
     q.on("error", reject);
   });
 }
+let helperNow = null; // an encrypted helper that is there: then reports go through it
+const asReport = { "/caret": "focus", "/pc": "about" };
 function post(p, o) {
+  if (helperNow && asReport[p]) {
+    helperNow.report({ ...o, t: asReport[p] });
+    return sleep(30);
+  }
   return new Promise((resolve, reject) => {
     const q = http.request(
       { host: "127.0.0.1", port: PORT, path: p, method: "POST", headers: { "X-Agent-Token": TOKEN }, agent: false },
@@ -264,9 +271,9 @@ async function page(kind = "type") {
   await sleep(100);
   return ws;
 }
-// Plays the PC helper: keeps /button open and notes every change with what the PC had received by then.
+// Plays a PC helper from before 1.24: asks over plain HTTP, keeps /button open.
 // old = a helper from before 1.8.2, which only knows the left button.
-function helper(app, { old = false, pc = null } = {}) {
+function plainHelper(app, { old = false, pc = null } = {}) {
   // pc: what a helper from 1.23 on tells about the PC; jobs: what it was asked to do, answered with h.how
   const h = {
     jobs: [],
@@ -315,6 +322,49 @@ function helper(app, { old = false, pc = null } = {}) {
   })();
   return h;
 }
+// Plays the PC helper, and notes every change of the mouse button with what the PC had received by then.
+// pc: what it tells about the PC; jobs: what it was asked to do, answered with h.how. old, plain: one from before 1.24.
+function helper(app, { old = false, plain = old, pc = null, flags = "nowifi" } = {}) {
+  if (plain) return plainHelper(app, { old, pc });
+  const h = { jobs: [], last: "0", how: () => "opened", down: false, right: false, ring: 0, rings: [], changes: [], states: 0 };
+  let link = null,
+    stopped = false;
+  const does = (w) => {
+    if (stopped) return;
+    h.states++;
+    let did = "";
+    if (w.job && w.job.n !== h.last) {
+      h.last = w.job.n;
+      h.jobs.push(w.job.app ? w.job.what + " " + w.job.app : w.job.what);
+      did = h.how(w.job);
+    }
+    if (w.ring !== h.ring) h.rings.push((h.ring = w.ring));
+    const down = w.down > 0,
+      right = w.down === 2;
+    if (down !== h.down || right !== h.right) {
+      Object.assign(h, { down, right });
+      h.changes.push({ down, ...(right ? { right } : {}), after: app.pc.cmds.length });
+    }
+    h.look = w.look;
+    h.report({ t: "have", down: w.down, ring: w.ring, look: w.look, do: h.last, did });
+  };
+  h.report = (m) => link && link.report(m);
+  h.ready = wifiPc({ version: 5, flags, does }).then((l) => {
+    link = h.link = l;
+    if (stopped) return l.sock.destroy();
+    helperNow = h;
+    if (pc) h.report({ t: "about", ...pc });
+  });
+  Object.defineProperty(h, "stopped", {
+    get: () => stopped,
+    set: () => {
+      stopped = true;
+      if (helperNow === h) helperNow = null;
+      if (link) link.sock.destroy();
+    },
+  });
+  return h;
+}
 // Plays the remote's side of the setup: each call answers a screen and returns the next one.
 async function setup() {
   const ws = new WebSocket("ws://127.0.0.1:9099"),
@@ -356,7 +406,8 @@ async function setup() {
 }
 // Plays the Wi-Fi part of the PC helper: notes what it is told to do; refuse = as if a program with more rights were in front.
 const WIFI = "00112233445566778899aabbccddeeff";
-async function wifiPc({ key = WIFI, version = 2 } = {}) {
+// does: called with what a helper from 1.24 on should be doing.
+async function wifiPc({ key = WIFI, version = 2, flags = "", does = null } = {}) {
   const net = require("net"),
     { lane, frames } = require("../src/wifi"),
     cn = require("crypto").randomBytes(16).toString("hex");
@@ -390,15 +441,22 @@ async function wifiPc({ key = WIFI, version = 2 } = {}) {
         mine = lane(k, cn, sn, "remote"),
         its = lane(k, cn, sn, "pc");
       pc.seal = (t) => mine.seal(t);
+      pc.report = (m) => s.write(mine.seal("r " + JSON.stringify(m)));
       feed = frames((f) => {
         pc.raw.push(Buffer.from(f));
         const t = its.open(f);
         if (t === null) throw new Error("bad frame");
         if (pc.silent) return;
+        if (t.startsWith("s ")) {
+          s.write(mine.seal("1"));
+          if (does) does(JSON.parse(t.slice(2)));
+          return;
+        }
+        if (t === "ok") pc.ok = true;
         if (t !== "p" && !pc.refuse) pc.got.push(t);
         s.write(mine.seal(t !== "p" && pc.refuse ? "0" : "1"));
       });
-      s.write(mine.seal("hello " + version));
+      s.write(mine.seal("hello " + version + (flags ? " " + flags : "")));
       d = Buffer.from(head.slice(e + 4), "latin1");
       if (!d.length) return;
     }

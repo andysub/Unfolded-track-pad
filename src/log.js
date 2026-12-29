@@ -60,7 +60,9 @@ for (const sig of ["SIGTERM", "SIGINT"])
     process.exit(0);
   });
 function logRequest(req, res) {
-  if (req.headers["x-agent-token"] !== cfg.agent_token) {
+  // with an encrypted helper the token has no use on the network any more, so nobody there needs the log either
+  const here = /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress || "");
+  if (req.headers["x-agent-token"] !== cfg.agent_token || (cfg.sealed && !here)) {
     res.writeHead(403);
     return res.end("forbidden");
   }

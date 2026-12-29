@@ -5,6 +5,7 @@
 #
 #   -Uninstall                    stops the helper and removes everything again
 #   -Remote ADDRESS -Token CODE   gives the settings instead of being asked
+#                                 CODE is the helper code from the end of the setup
 #   -Wifi                         lets the remote move the pointer and type over Wi-Fi (-NoWifi stops it)
 #   -NoDrag                       only one-tap typing, the helper never presses a mouse button
 #   -NoRing                       no ring round the mouse pointer (-Ring brings it back)
@@ -38,15 +39,10 @@ function Stop-Helpers {
 }
 # "http://192.168.1.20/" -> "192.168.1.20"
 function Clean-Address([string]$a) { (($a -replace '^\s*https?://', '') -replace '[/:].*$', '').Trim() }
-# ok, token (refused) or offline
-function Test-Remote([string]$a, [string]$t) {
-  try {
-    $null = Invoke-WebRequest -Uri "http://${a}:10778/log" -Headers @{ 'X-Agent-Token' = $t } -TimeoutSec 5 -UseBasicParsing
-    return 'ok'
-  } catch {
-    if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 403) { return 'token' }
-    return 'offline'
-  }
+# ok, code (refused), offline or old (an integration from before 1.24): the helper itself tries the connection
+function Test-Remote([string]$a, [string]$k) {
+  $null = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $src -Remote $a -Key $k -NoRing -NoDrag -Check
+  switch ($LASTEXITCODE) { 0 { 'ok' } 2 { 'code' } 4 { 'old' } default { 'offline' } }
 }
 
 # With administrator rights, or to change or remove such an installation, this starts itself again with them: Windows asks.
@@ -82,32 +78,28 @@ if ($Uninstall) {
 $src = Join-Path $PSScriptRoot 'pc-focus-helper.ps1'
 if (-not (Test-Path $src)) { Write-Host 'pc-focus-helper.ps1 is missing. Unzip the whole download first, then run this again.'; Finish 1 }
 
-# Settings from the last installation; before 1.9 they were written into the helper itself.
-$old = @{ Remote = ''; Token = ''; NoDrag = $false; NoRing = $false; NoSleep = $false; Key = '' }
+# Settings from the last installation. Before 1.24 there was a token too, and a key only if Wi-Fi was allowed.
+$old = @{ Remote = ''; NoDrag = $false; NoRing = $false; NoSleep = $false; Key = ''; Wifi = $false }
 if (Test-Path $settingsFile) {
-  try { $s = Get-Content $settingsFile -Raw | ConvertFrom-Json; $old.Remote = "$($s.Remote)"; $old.Token = "$($s.Token)"; $old.NoDrag = [bool]$s.NoDrag; $old.NoRing = [bool]$s.NoRing; $old.NoSleep = [bool]$s.NoSleep; $old.Key = "$($s.Key)" } catch {}
-} elseif (Test-Path $helper) {
-  $text = Get-Content $helper -Raw
-  if ($text -match '\$Remote\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'REMOTE_IP') { $old.Remote = $Matches[1] }
-  if ($text -match '\$Token\s*=\s*"([^"]+)"' -and $Matches[1] -ne 'AGENT_TOKEN') { $old.Token = $Matches[1] }
+  try {
+    $s = Get-Content $settingsFile -Raw | ConvertFrom-Json
+    $old.Remote = "$($s.Remote)"; $old.NoDrag = [bool]$s.NoDrag; $old.NoRing = [bool]$s.NoRing; $old.NoSleep = [bool]$s.NoSleep; $old.Key = "$($s.Key)"
+    $old.Wifi = if ($null -ne $s.Wifi) { [bool]$s.Wifi } else { [bool]$old.Key }
+  } catch {}
 }
 if (-not $PSBoundParameters.ContainsKey('NoDrag')) { $NoDrag = $old.NoDrag }
 if (-not $NoRing) { $NoRing = $old.NoRing -and -not $Ring }
 if (-not $NoSleep) { $NoSleep = $old.NoSleep -and -not $Sleep }
-# The code is the token, and after the dash the key for Wi-Fi.
-$Key = $old.Key; $newKey = $false
-function Split-Code { if ($script:Token -match '^\s*([^\s-]+)-([0-9a-fA-F]{32})\s*$') { $script:Token = $Matches[1]; $script:Key = $Matches[2].ToLower(); $script:newKey = $true } }
+# The key is what follows the dash in the helper code.
+function Get-Key([string]$code) { if ($code -match '^\s*(?:[^\s-]+-)?([0-9a-fA-F]{32})\s*$') { $Matches[1].ToLower() } else { '' } }
 $askRemote = -not $Remote; $askToken = -not $Token
+$Key = if ($askToken) { $old.Key } else { Get-Key $Token }
 if ($askRemote) { $Remote = $old.Remote }
-if ($askToken) { $Token = $old.Token }
-$known = $Remote -and $Token
-Split-Code
-if ($known -and ($askRemote -or $askToken)) {
-  Write-Host 'Updating with your saved settings.'
-  if (-not $Quiet -and $askToken -and -not $Key) {
-    Write-Host "`nNew: the trackpad can also work over Wi-Fi. For that, paste the helper code from the end of the integration's setup."
-    $in = Read-Host 'Helper code (Enter = no Wi-Fi)'; if ($in.Trim()) { $Token = $in; Split-Code; if (-not $newKey) { Write-Host 'That is not the whole code.'; $Token = $old.Token } }
-  }
+$known = $Remote -and $Key
+if ($known -and ($askRemote -or $askToken)) { Write-Host 'Updating with your saved settings.' }
+elseif ($old.Remote -and -not $Key -and $askToken) {
+  Write-Host 'New: everything between the remote and this PC is encrypted. For that the helper needs the whole helper code once,'
+  Write-Host "from the last page of the integration's setup (web configurator > Integrations > PC Trackpad > Start setup)."
 }
 
 while ($true) {
@@ -118,17 +110,18 @@ while ($true) {
       $in = Read-Host "Remote address$hint"; if ($in.Trim()) { $Remote = $in }
     }
     if ($askToken) {
-      Write-Host "`nThe helper code: shown at the end of the integration's setup."
-      $hint = if ($Token) { ' [Enter keeps the last one]' } else { '' }
-      $in = Read-Host "Helper code$hint"; if ($in.Trim()) { $Token = $in; Split-Code }
+      Write-Host "`nThe helper code: the long one with a dash in it, shown at the end of the integration's setup."
+      $hint = if ($Key) { ' [Enter keeps the last one]' } else { '' }
+      $in = Read-Host "Helper code$hint"; if ($in.Trim()) { $Key = Get-Key $in; if (-not $Key) { Write-Host 'That is not the whole code.' } }
     }
   }
-  $Remote = Clean-Address $Remote; $Token = $Token.Trim()
-  if (-not $Remote -or -not $Token) { Write-Host 'Both the address and the code are needed.'; if ($Quiet) { exit 1 }; $known = $false; continue }
+  $Remote = Clean-Address $Remote
+  if (-not $Remote -or -not $Key) { Write-Host 'Both the address and the whole helper code are needed. Nothing was changed.'; if ($Quiet) { exit 1 }; $known = $false; continue }
   Write-Host "`nChecking $Remote ..."
-  $r = Test-Remote $Remote $Token
+  $r = Test-Remote $Remote $Key
   if ($r -eq 'ok') { Write-Host 'The remote answers and accepts the code.'; break }
-  if ($r -eq 'token') { Write-Host 'The remote answers, but does not accept this code.'; if ($Quiet) { exit 1 } }
+  if ($r -eq 'code') { Write-Host 'The remote answers, but does not accept this code.'; if ($Quiet) { exit 1 } }
+  elseif ($r -eq 'old') { Write-Host 'The integration on the remote is older than this helper. Update it first (1.24 or newer), then run this again. Nothing was changed.'; Finish 1 }
   else {
     Write-Host 'No answer. Pick the remote up to wake it, and check the address.'
     if ($Quiet) { break }                                       # it may just be asleep
@@ -141,21 +134,11 @@ if (-not $Quiet -and -not $known -and -not $NoDrag -and -not $NoRing -and -not $
   $NoRing = (Read-Host "`nShow a ring round the mouse pointer while you hold a finger on the trackpad? (Y/n)") -match '^\s*n'
 }
 
-if (-not $Quiet -and -not $Key -and -not $NoWifi -and -not $newKey) {
-  Write-Host "`nWi-Fi stays off: for that, the code has to be the long one, with a dash in it, from the last page of the"
-  Write-Host "integration's setup (web configurator > Integrations > PC Trackpad > Start setup). Run this again when you have it."
-}
-# Typing for the remote is a bigger step than the rest, so it is only on after a yes.
-if ($NoWifi) { $Key = '' }
-elseif ($Wifi) {
-  if (-not $Key) { Write-Host 'Wi-Fi needs the whole helper code from the end of the integration''s setup, so it stays off.' }
-}
-elseif ($newKey -and -not $old.Key) {
-  if ($Quiet) { $Key = '' }
-  else {
-    Write-Host "`nWi-Fi: the remote can move the pointer and type through this helper, encrypted, instead of over Bluetooth."
-    if ((Read-Host 'Allow that? (y/N)') -notmatch '^\s*(y|j)') { $Key = '' }
-  }
+# Moving the pointer and typing for the remote is a bigger step than the rest, so it is only on after a yes.
+$control = [bool]$Wifi -or ($old.Wifi -and -not $NoWifi)
+if (-not $control -and -not $NoWifi -and -not $Quiet -and -not $old.Key) {
+  Write-Host "`nWi-Fi: the remote can also move the pointer and type through this helper, instead of over Bluetooth."
+  $control = (Read-Host 'Allow that? (y/N)') -match '^\s*(y|j)'
 }
 
 $settingsFile = Join-Path $dir 'settings.json'; $helper = Join-Path $dir 'pc-focus-helper.ps1'
@@ -163,7 +146,7 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 if ($wantAdmin) { & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null }      # administrators and Windows itself, nobody else
 Copy-Item $src $helper -Force
 Unblock-File $helper -ErrorAction SilentlyContinue
-@{ Remote = $Remote; Token = $Token; NoDrag = [bool]$NoDrag; NoRing = [bool]$NoRing; NoSleep = [bool]$NoSleep; Key = $Key } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
+@{ Remote = $Remote; NoDrag = [bool]$NoDrag; NoRing = [bool]$NoRing; NoSleep = [bool]$NoSleep; Key = $Key; Wifi = $control } | ConvertTo-Json | Set-Content -Path $settingsFile -Encoding UTF8
 # wscript runs PowerShell with window style 0, so nothing flashes up at sign-in.
 $vbs = Join-Path $dir 'start-hidden.vbs'
 $ps = if ($wantAdmin) { Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe' } else { 'powershell.exe' }
@@ -188,9 +171,9 @@ for ($i = 0; $i -lt 10 -and -not $running; $i++) {
 }
 if ($running) { Write-Host "`nDone. The helper is running and starts by itself whenever you sign in." }
 else { Write-Host "`nInstalled, but the helper isn't running yet. Sign out and in again; if that doesn't help, see the README." }
-if ($Key) { Write-Host 'Wi-Fi is allowed. Switch to it on the remote: Settings > Connection > Wi-Fi.' }
+if ($control) { Write-Host 'Wi-Fi is allowed. Switch to it on the remote: Settings > Connection > Wi-Fi.' }
 if ($wantAdmin) { Write-Host 'It runs with administrator rights: over Wi-Fi the trackpad now also works in programs run as administrator.' }
-elseif ($Key) { Write-Host 'Programs run as administrator, such as Task Manager, take nothing from the helper: Bluetooth takes over there. Without Bluetooth, open Install-Admin.cmd.' }
+elseif ($control) { Write-Host 'Programs run as administrator, such as Task Manager, take nothing from the helper: Bluetooth takes over there. Without Bluetooth, open Install-Admin.cmd.' }
 Write-Host 'Apps you pin to the taskbar show up on the remote (hold Start > Apps). For others, open Apps.cmd.'
 Write-Host 'To remove it, open Uninstall.cmd.'
 Finish 0

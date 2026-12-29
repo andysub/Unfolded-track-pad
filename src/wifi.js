@@ -1,10 +1,12 @@
 "use strict";
-// The Wi-Fi way to the PC: the PC helper keeps one connection open to this integration, and movement and keys go down it.
+// The connection to the PC helper, which it keeps open to this integration. Everything between the two goes through it.
 // Nothing listens on the PC. Both ends know a key that is shown in the setup and never sent; it proves who is who and encrypts
 // everything (AES-256-CBC, then HMAC-SHA256 over a counter, so nothing can be read, changed, replayed or left out).
 //
 // Frame: length (2 bytes), IV (16), ciphertext, MAC (16). To the PC: lines of "m dx dy", "w notches", "f 120ths of a notch", "c button [scan codes held meanwhile]", "k scan codes",
-// "u UTF-16 units" or "p" (are you there). Back: "1" done, "0" Windows doesn't let the helper do it here.
+// "u UTF-16 units" or "p" (are you there). Back: "1" done, "0" Windows doesn't let the helper do it here, or the user didn't allow it.
+// Helpers from 5 on also get "s {json}", what they should be doing now (src/helper.js), and send "r {json}" by themselves, a report.
+// The first message is "hello VERSION [nowifi] [nodrag]", or "hello check" from the installer, which only wants to know if the code fits.
 const crypto = require("crypto");
 const hmac = (k, ...d) => {
   const h = crypto.createHmac("sha256", k);
@@ -132,8 +134,8 @@ function line(command) {
 }
 const text = (s) => "u " + Array.from({ length: s.length }, (_, i) => s.charCodeAt(i).toString(16)).join(" ");
 
-// key() gives the key, log() writes a line, changed() is called when the PC comes or goes.
-function link({ key, log, changed }) {
+// key() gives the key, log() writes a line, changed() is called when the PC comes or goes, report(m) for each report.
+function link({ key, log, changed, report = () => {} }) {
   let pc = null,
     waiting = 0,
     refused = false;
@@ -142,7 +144,7 @@ function link({ key, log, changed }) {
     if (pc !== c) return;
     pc = null;
     for (const w of c.wait.splice(0)) w("lost");
-    log("Wi-Fi: PC gone" + (why ? " (" + why + ")" : ""));
+    log("PC helper: gone" + (why ? " (" + why + ")" : ""));
     changed();
   }
   function ask(c, what) {
@@ -190,10 +192,10 @@ function link({ key, log, changed }) {
       const feed = frames((f) => {
         const s = into.open(f);
         if (s === null) {
-          if (known) log("Wi-Fi: a broken message, connection closed");
+          if (known) log("PC helper: a broken message, connection closed");
           else if (!refused) {
             refused = true;
-            log("Wi-Fi: a helper with another key was refused (it keeps trying: said once)");
+            log("PC helper: one with another key was refused (it keeps trying: said once)");
           }
           return false;
         }
@@ -201,17 +203,30 @@ function link({ key, log, changed }) {
         if (!known) {
           // only the holder of the key gets here
           if (!s.startsWith("hello ")) return false;
-          c.version = parseInt(s.slice(6), 10) || 1;
           met();
           refused = false;
+          if (s === "hello check") {
+            sock.end(c.out.seal("ok"));
+            return true;
+          }
+          c.version = parseInt(s.slice(6), 10) || 1;
+          c.flags = s.split(" ").slice(2);
           const old = pc;
           pc = c;
           if (old) {
             old.sock.destroy();
             for (const w of old.wait.splice(0)) w("lost");
           }
-          log("Wi-Fi: PC connected (helper " + c.version + ")");
+          log("PC helper: connected (" + c.version + (c.flags.length ? ", " + c.flags.join(", ") : "") + ")");
           changed();
+          return true;
+        }
+        if (c.version >= 5 && s.startsWith("r ")) {
+          let m = null;
+          try {
+            m = JSON.parse(s.slice(2));
+          } catch (_) {}
+          if (m && typeof m === "object" && pc === c) report(m);
           return true;
         }
         const w = c.wait.shift();
@@ -229,8 +244,13 @@ function link({ key, log, changed }) {
     },
     // Heard from lately: after the remote has slept, an old connection may only look alive.
     on: () => !!pc && Date.now() - pc.heard < QUIET,
+    // the user allowed the remote to move the pointer and type
+    control: () => !!pc && Date.now() - pc.heard < QUIET && !pc.flags.includes("nowifi"),
     // helpers from 1.16 on: fine scrolling, and keys held during a click
     newer: () => !!pc && pc.version >= 2,
+    // helpers from 1.24 on: everything goes through here
+    whole: () => !!pc && pc.version >= 5 && Date.now() - pc.heard < QUIET,
+    drags: () => !!pc && !pc.flags.includes("nodrag"),
     send: (what) => (pc ? ask(pc, what) : Promise.resolve("lost")),
   };
 }

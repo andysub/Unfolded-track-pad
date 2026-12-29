@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { start, page, get, sleep, wifiPc, WIFI, PORT } = require("./helpers"),
+const { start, page, get, sleep, wifiPc, helper, WIFI, PORT } = require("./helpers"),
   { line, lane, text } = require("../src/wifi");
 const { LAYOUTS, textToCommands } = require("../src/keymap");
 const run = (cfg, fn) => async () => {
@@ -194,7 +194,7 @@ test("a pause of the integration itself is not taken for a lost PC", async () =>
   const t = Date.now();
   while (Date.now() - t < 650);
   assert.equal(await r, "ok");
-  assert.deepEqual(logs, ["Wi-Fi: PC connected (helper 2)"]);
+  assert.deepEqual(logs, ["PC helper: connected (2)"]);
   pc.kill();
   await sleep(200);
   assert.equal(l.on(), false);
@@ -261,6 +261,106 @@ test(
     assert.deepEqual(await old.take(), []);
     assert.equal(ws.last("blocked").why, "click");
     old.sock.destroy();
+    ws.close();
+  }),
+);
+
+// From 1.24 on everything between the helper and the integration is encrypted.
+test(
+  "a new helper: nothing goes over the network in the clear, and an old one isn't believed any more",
+  run({}, async (app) => {
+    const ask = async (h) => (await get("/button?have=0&v=2&do=1", h)).status;
+    assert.equal(await Promise.race([ask(), sleep(300).then(() => "waits")]), "waits", "an old helper is still answered");
+    const h = helper(app, { pc: { apps: ["Spotify"], macs: ["0a1b2c3d4e5f"], sleep: true } }),
+      ws = await page();
+    await h.ready;
+    await sleep(100);
+    assert.equal(ws.last("drag").on, true);
+    assert.equal(ws.last("link").on, false, "without Wi-Fi control the pointer stays with Bluetooth");
+    h.report({ t: "focus", editable: true, ctype: "Edit", name: "SecretField", proc: "chrome" });
+    ws.say({ t: "app", n: "Spotify" });
+    await sleep(200);
+    assert.equal(ws.last("caret").name, "SecretField");
+    assert.deepEqual(h.jobs, ["app Spotify"]);
+    const raw = Buffer.concat(h.link.raw).toString("latin1");
+    for (const w of ["Spotify", "job", "ring", "helper-token"]) assert.ok(!raw.includes(w), w);
+    assert.equal(await ask(), 403);
+    assert.match((await get("/log")).body, /an old one was refused/);
+    h.stopped = true;
+    await sleep(200);
+    assert.equal(await ask(), 403, "also while the new one is away");
+    await app.restart();
+    assert.equal(await ask(), 403, "and after a restart");
+    const next = await page();
+    assert.equal(next.last("drag").on, false);
+    next.close();
+  }),
+);
+test(
+  "what the user didn't allow when installing the helper isn't offered",
+  run(WI, async (app) => {
+    const h = helper(app, { flags: "nowifi nodrag" }),
+      ws = await page();
+    await h.ready;
+    await sleep(100);
+    assert.deepEqual([ws.last("drag").on, ws.last("link").on, ws.last("pc").up], [false, false, false]);
+    ws.say({ t: "drag", on: true });
+    ws.say({ t: "hold", s: 1 });
+    ws.say({ t: "a", n: "ESC" });
+    assert.deepEqual(await app.take(), ["KEY_ESC"]);
+    assert.deepEqual(h.changes, []);
+    h.stopped = true;
+    ws.close();
+  }),
+);
+test(
+  "a held button is confirmed every now and then, and let go when the helper comes back after a drop",
+  run({}, async (app) => {
+    const h = helper(app),
+      ws = await page();
+    await h.ready;
+    ws.say({ t: "drag", on: true });
+    const beat = setInterval(() => ws.say({ t: "ping" }), 1000);
+    await sleep(300);
+    assert.equal(h.down, true);
+    const n = h.states;
+    await sleep(3500);
+    assert.ok(h.states >= n + 2, "the helper lets go after 4 s of silence");
+    ws.say({ t: "drag", on: false });
+    await sleep(200);
+    assert.equal(h.down, false);
+    clearInterval(beat);
+    h.stopped = true;
+    ws.close();
+  }),
+);
+test(
+  "the installer's question about the code doesn't disturb a helper that is there",
+  run({}, async (app) => {
+    const h = helper(app);
+    await h.ready;
+    const good = await wifiPc({ version: "check" });
+    assert.equal(good.ok, true);
+    assert.equal(good.closed, true);
+    assert.equal((await wifiPc({ version: "check", key: "ff".repeat(16) })).ok, undefined);
+    assert.equal(h.link.closed, false);
+    h.stopped = true;
+  }),
+);
+test(
+  "reports that make no sense change nothing",
+  run({}, async (app) => {
+    const h = helper(app),
+      ws = await page();
+    await h.ready;
+    for (const m of [{}, { t: "constructor" }, { t: "have", down: 9, ring: "x", did: {} }, { t: "about", apps: 5 }, []]) h.report(m);
+    h.link.sock.write(h.link.seal("r nonsense"));
+    h.link.sock.write(h.link.seal("r null"));
+    await sleep(200);
+    assert.equal(h.link.closed, false);
+    assert.equal(ws.last("drag").on, true);
+    assert.ok(!(await get("/log")).body.includes("error:"));
+    h.stopped = true;
     ws.close();
   }),
 );

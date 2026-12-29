@@ -66,24 +66,26 @@ test("speed is checked, shared and kept", () =>
     assert.equal(c.last("speed").v, 5);
     c.close();
   }));
-test("drag: held before the movement, released after it", () =>
-  withApp({ delay: 20 }, async (app) => {
-    const h = helper(app);
-    await sleep(200);
-    const ws = await page();
-    assert.equal(ws.last("drag").on, true);
-    ws.say({ t: "drag", on: true });
-    ws.say({ t: "m", dx: 300, dy: 300 });
-    ws.say({ t: "drag", on: false });
-    const c = await app.take(1000);
-    assert.deepEqual(c, ["MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_46+MOUSE_Y_46"]);
-    assert.deepEqual(h.changes, [
-      { down: true, after: 0 },
-      { down: false, after: 3 },
-    ]);
-    h.stopped = true;
-    ws.close();
-  }));
+for (const plain of [false, true])
+  test("drag: held before the movement, released after it" + (plain ? ", with a helper from before 1.24" : ""), () =>
+    withApp({ delay: 20 }, async (app) => {
+      const h = helper(app, { plain });
+      await sleep(200);
+      const ws = await page();
+      assert.equal(ws.last("drag").on, true);
+      ws.say({ t: "drag", on: true });
+      ws.say({ t: "m", dx: 300, dy: 300 });
+      ws.say({ t: "drag", on: false });
+      const c = await app.take(1000);
+      assert.deepEqual(c, ["MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_46+MOUSE_Y_46"]);
+      assert.deepEqual(h.changes, [
+        { down: true, after: 0 },
+        { down: false, after: 3 },
+      ]);
+      h.stopped = true;
+      ws.close();
+    }),
+  );
 test("drag: the button is released when the page closes or goes quiet", () =>
   withApp({}, async (app) => {
     const h = helper(app);

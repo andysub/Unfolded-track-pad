@@ -8,9 +8,9 @@ const { start, page, helper, get, post, sleep } = require("./helpers");
 const { packet, commandFor } = require("../src/pc");
 const PC = { apps: ["Spotify", "Caf\u00e9 Player 2", "Steam"], macs: ["0a1b2c3d4e5f"], sleep: true };
 
-async function withPc(fn, pc = PC) {
+async function withPc(fn, pc = PC, plain = false) {
   const app = await start(),
-    h = helper(app, { pc });
+    h = helper(app, { pc, plain });
   try {
     await sleep(300);
     await fn(app, h);
@@ -44,8 +44,10 @@ test("an app is opened once, only from the helper's list, and never late", () =>
     h.stopped = true;
     p.say({ t: "app", n: "Spotify" });
     await sleep(5400);
-    const r = JSON.parse((await get("/button?have=1&v=2&do=1")).body);
-    assert.equal(r.job, undefined);
+    const later = helper(app);
+    await sleep(400);
+    assert.deepEqual(later.jobs, []);
+    later.stopped = true;
     assert.ok(!(await app.output()).includes("Spotify"), "app names stay out of the log");
     p.close();
   }));
@@ -60,23 +62,55 @@ test("sleep, and waking up again", () =>
     p.say({ t: "sleep" });
     await sleep(300);
     assert.deepEqual(h.jobs, ["sleep"]);
-    assert.equal(p.last("pc").up, false, "asleep at once, though its last question is still open");
+    assert.equal(p.last("pc").up, false, "asleep at once");
     p.say({ t: "wake" });
     await sleep(2000);
     assert.equal(got.length, 3, "sent a few times: nobody confirms it");
     assert.equal(got[0], packet(PC.macs[0]).toString("hex"));
-    // as after a real sleep, the helper asks again once its last question has run out (8 s)
-    for (let i = 0; i < 40 && !p.last("pc").up; i++) await sleep(250);
+    // a real PC is gone from the network while it sleeps
+    h.stopped = true;
+    await sleep(300);
+    const awake = helper(app, { pc: PC });
+    await sleep(500);
     assert.equal(p.last("pc").up, true);
     assert.match((await get("/log")).body, /wake: the PC is there after \d+ s/);
-    h.did = "asleep"; // said again after waking up: that is old news
-    await get("/button?have=0&v=2&do=" + h.last + "&did=asleep&ring=1");
-    await sleep(100);
-    assert.equal(p.last("pc").up, true);
     assert.ok(!(await get("/log")).body.includes(PC.macs[0]), "the address stays out of the log");
+    awake.stopped = true;
     lan.close();
     p.close();
   }));
+test("sleep, and waking up again, with a helper from before 1.24", () =>
+  withPc(
+    async (app, h) => {
+      const got = [],
+        lan = dgram.createSocket("udp4");
+      await new Promise((r) => lan.bind(10999, "127.0.0.1", r));
+      lan.on("message", (m) => got.push(m.toString("hex")));
+      const p = await page("panel");
+      h.how = (j) => (j.what === "sleep" ? "asleep" : "opened");
+      p.say({ t: "sleep" });
+      await sleep(300);
+      assert.deepEqual(h.jobs, ["sleep"]);
+      assert.equal(p.last("pc").up, false, "asleep at once, though its last question is still open");
+      p.say({ t: "wake" });
+      await sleep(2000);
+      assert.equal(got.length, 3, "sent a few times: nobody confirms it");
+      assert.equal(got[0], packet(PC.macs[0]).toString("hex"));
+      // as after a real sleep, the helper asks again once its last question has run out (8 s)
+      for (let i = 0; i < 40 && !p.last("pc").up; i++) await sleep(250);
+      assert.equal(p.last("pc").up, true);
+      assert.match((await get("/log")).body, /wake: the PC is there after \d+ s/);
+      h.did = "asleep"; // said again after waking up: that is old news
+      await get("/button?have=0&v=2&do=" + h.last + "&did=asleep&ring=1");
+      await sleep(100);
+      assert.equal(p.last("pc").up, true);
+      assert.ok(!(await get("/log")).body.includes(PC.macs[0]), "the address stays out of the log");
+      lan.close();
+      p.close();
+    },
+    PC,
+    true,
+  ));
 test("sleep and wake without a helper that allows them", () =>
   withPc(
     async (app, h) => {

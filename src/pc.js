@@ -74,18 +74,18 @@ const pc = {
   open(app) {
     if (typeof app !== "string" || !known().apps.includes(app)) return false;
     if (give("app", app)) return true;
-    failed("The PC helper isn't there");
+    failed("PC helper not connected");
     return true;
   },
   openByCommand: (c) => pc.open(known().apps.find((a) => commandFor(a) === c)),
   sleep() {
-    if (!known().sleep) return failed("Sleep needs the new PC helper");
-    if (!give("sleep")) return failed("The PC helper isn't there");
+    if (!known().sleep) return failed("Update the PC helper to use Sleep");
+    if (!give("sleep")) return failed("PC helper not connected");
     evlog("sleep: asked");
   },
   wake() {
     const { macs } = known();
-    if (!macs.length) return failed("Waking needs the new PC helper once");
+    if (!macs.length) return failed("Update the PC helper to use Wake");
     const there = helper.drags() && !asleep; // nothing to wait for
     asleep = 0;
     waking = there ? 0 : Date.now();
@@ -113,7 +113,7 @@ const pc = {
     if (how === "asleep") {
       asleep = Date.now();
       tell();
-    } else if (how === "gone" || how === "failed") failed(how === "gone" ? "That app isn't there any more" : "It didn't open");
+    } else if (how === "gone" || how === "failed") failed(how === "gone" ? "That app isn't there any more" : "The app didn't open");
     evlog("helper:", { asleep: "going to sleep", front: "app brought to the front", opened: "app opened" }[how] || how);
   },
   // the helper is there: after a sleep, that means the PC is awake again

@@ -98,17 +98,19 @@ async function choosePc(only) {
         id: "pair",
         label: { en: "No computer is paired yet" },
         field: text(
-          "1. In another tab, open this web configurator, go to Remotes and click the plus under Bluetooth. Give it a name, keep the Default profile and click Start pairing.\n" +
-            "2. On the computer, open the Bluetooth settings, add a device and pick the name shown by the remote.\n3. The computer shows a PIN: enter it where the remote asks for it.\n\n" +
-            "Then continue here: the computer will be in the list. More help: the README, under Pair the PC over Bluetooth.",
+          "1. Open this web configurator in another tab, go to Remotes and click the plus under Bluetooth.\n" +
+            "2. Give it a name, keep the Default profile and click Start pairing.\n" +
+            "3. On the computer, add a Bluetooth device and pick the name the remote shows.\n" +
+            "4. The computer shows a PIN. Enter it on the remote's page.\n\n" +
+            "Then come back here and continue.",
         ),
       },
       {
         id: "how",
         label: { en: "Continue" },
         field: list("paired", [
-          ["paired", "The computer is paired"],
-          ["wifi", "Without Bluetooth: only Wi-Fi, for a Windows PC with the helper"],
+          ["paired", "My computer is paired now"],
+          ["wifi", "Skip Bluetooth: use a Windows PC over Wi-Fi"],
         ]),
       },
     ]);
@@ -118,7 +120,7 @@ async function choosePc(only) {
   const pick = pcs && (pcs.find((p) => p.id === cfg.bt_entity && (p.connected || !fresh)) || pcs.find((p) => p.connected) || pcs[0]);
   return new uc.RequestUserInput({ en: "Your computer" }, [
     without
-      ? { id: "bt_entity", label: { en: "Computer" }, field: list("none", [["none", "A Windows PC over Wi-Fi, without Bluetooth"]]) }
+      ? { id: "bt_entity", label: { en: "Computer" }, field: list("none", [["none", "Windows PC over Wi-Fi"]]) }
       : pcs
         ? {
             id: "bt_entity",
@@ -128,16 +130,16 @@ async function choosePc(only) {
               pcs.map((p) => [p.id, p.name + (p.connected ? " (connected)" : " (not connected now)")]),
             ),
           }
-        : { id: "bt_entity", label: { en: "Bluetooth profile entity" }, field: { text: { value: cfg.bt_entity } } },
+        : { id: "bt_entity", label: { en: "Bluetooth device (its entity ID on the remote)" }, field: { text: { value: cfg.bt_entity } } },
     {
       id: "system",
-      label: { en: "It runs" },
+      label: { en: "System" },
       field: list(cfg.opt.system, [
-        ["windows", "Windows, or another system with Ctrl shortcuts"],
+        ["windows", "Windows (or Linux)"],
         ["mac", "macOS"],
       ]),
     },
-    { id: "layout", label: { en: "Keyboard layout chosen on the computer" }, field: list(cfg.layout, Object.entries(LAYOUT_NAMES)) },
+    { id: "layout", label: { en: "Keyboard layout set on the computer" }, field: list(cfg.layout, Object.entries(LAYOUT_NAMES)) },
   ]);
 }
 // Offers to build the page. Skipped when the remote has no activity to put it in.
@@ -151,16 +153,16 @@ async function askPage() {
   return new uc.RequestUserInput({ en: "Trackpad page" }, [
     {
       id: "info",
-      label: { en: "A ready-made page" },
+      label: { en: "Add the trackpad to an activity" },
       field: text(
-        "The integration can add a page to one of your activities: the trackpad, and four buttons under it for the keyboard, switching apps, the desktop and the task view. " +
-          "It becomes the first page, and the activity gets the entities it needs. Nothing else on your pages changes. If the activity has the trackpad already, choose it here to change its buttons.",
+        "Choose an activity, and it gets a new first page with the trackpad. Your other pages stay as they are.\n\n" +
+          "Has the activity got the trackpad already? Choose it to change its buttons.",
       ),
     },
     {
       id: "activity",
-      label: { en: "Add the page to" },
-      field: list("none", [["none", "No activity: I'll build it myself"], ...acts.map((a) => [a.entity_id, nameOf(a.name, a.entity_id)])]),
+      label: { en: "Activity" },
+      field: list("none", [["none", "None, I'll build the page myself"], ...acts.map((a) => [a.entity_id, nameOf(a.name, a.entity_id)])]),
     },
   ]);
 }
@@ -172,7 +174,7 @@ async function askButtons(activity, picked, problem) {
   asked = { activity, known };
   step = "buttons";
   const now = picked || (known && known.has) || roles.read(cfg.buttons),
-    name = (b) => roles.NAMES[b] + (known && known.taken.includes(b) ? " \u2013 has another job now, which this replaces" : "");
+    name = (b) => roles.NAMES[b] + (known && known.taken.includes(b) ? " (in use now, will be replaced)" : "");
   return new uc.RequestUserInput({ en: "Buttons" }, [
     {
       id: "info",
@@ -180,8 +182,8 @@ async function askButtons(activity, picked, problem) {
       field: text(
         (problem ? problem + "\n\n" : "") +
           (activity
-            ? "Choose a button for each, or None. They work in this activity and in full screen."
-            : "Choose a button for each, or None. Without an activity, this is for the full screen only."),
+            ? "Choose a button for each, or None. They work on the trackpad's page and in full screen."
+            : "Choose a button for each, or None. You chose no activity, so they only work in full screen."),
       ),
     },
     ...Object.entries(roles.ROLES).map(([role, { ask }]) => ({
@@ -193,10 +195,10 @@ async function askButtons(activity, picked, problem) {
       ? [
           {
             id: "fill",
-            label: { en: "Buttons without a job" },
+            label: { en: "Buttons that do nothing yet" },
             field: list((picked && picked.fill) || (known && known.has ? "no" : "yes"), [
-              ["yes", "Use them for the computer (arrows, OK, BACK, volume, play)"],
-              ["no", "Leave them empty"],
+              ["yes", "Use them for the computer: arrows, OK, BACK, MENU, volume and play"],
+              ["no", "Leave them as they are"],
             ]),
           },
         ]
@@ -212,9 +214,11 @@ function lastScreen(page) {
       label: { en: "What to do next" },
       field: text(
         page
-          ? page + "\n\nOn the next screen, add the other entities you want, such as PC Scroll for the touch slider."
-          : "1. Add the entities PC Trackpad, PC Keyboard and PC Buttons on the next screen.\n2. Put a web view widget of PC Trackpad on a page of your activity, 4 wide and as tall as you like.\n" +
-              "3. The setup guide shows a good layout, and the commands for the buttons. Or run this setup again and let it build the page.",
+          ? page +
+              "\n\nThe next screen lists more entities. You don't need them, except PC Scroll if you want to scroll with the touch slider."
+          : "1. On the next screen, add PC Trackpad, PC Keyboard and PC Buttons.\n" +
+              "2. Put a web view widget with PC Trackpad on a page of your activity.\n\n" +
+              "The setup guide on GitHub shows a good layout. Or run this setup again and choose an activity: then the page is made for you.",
       ),
     },
     ...(mac
@@ -223,17 +227,18 @@ function lastScreen(page) {
           {
             id: "helper",
             label: {
-              en: noBluetooth()
-                ? "Now install the Windows helper, and allow Wi-Fi when it asks"
-                : "Optional: the Windows helper, for dragging, one-tap typing and Wi-Fi",
+              en: noBluetooth() ? "Next: install the PC helper" : "Optional: the PC helper for Windows",
             },
             field: text(
-              "Download pc-trackpad-helper.zip from the project's Releases page, unzip it and open Install.cmd. It asks for this remote's address and this code:\n\n" +
+              (noBluetooth()
+                ? "Your PC needs it, because it isn't paired over Bluetooth."
+                : "It adds dragging, opening apps, sleep and wake, a keyboard that opens when you click into text, and Wi-Fi.") +
+                "\n\n1. Download pc-trackpad-helper.zip from the project's Releases page on GitHub and unzip it.\n2. Open Install.cmd.\n3. Enter this remote's address and this helper code:\n\n" +
                 cfg.agent_token +
                 "-" +
                 cfg.wifi_key +
-                "\n\nThe helper reports which control has the focus and holds the left or right mouse button while you drag. It can open the apps you pinned to the taskbar and put the PC to sleep. It never reads what you type. " +
-                "If you allow it on the PC, it also moves the pointer and types for you, over Wi-Fi instead of Bluetooth. Everything between the two is encrypted with this code, so keep it to yourself.",
+                (noBluetooth() ? "\n4. Answer y when it asks about Wi-Fi." : "") +
+                "\n\nKeep the code to yourself: it protects the connection. The helper never reads what you type.",
             ),
           },
         ]),
@@ -266,7 +271,7 @@ async function buttonsChosen(v) {
     used = Object.values(want).filter((b) => b !== roles.NONE),
     twice = used.find((b, i) => used.indexOf(b) !== i);
   if (twice)
-    return askButtons(activity, { ...want, fill: v.fill }, `${roles.NAMES[twice]} is chosen twice. Each button can only do one of these.`);
+    return askButtons(activity, { ...want, fill: v.fill }, `${roles.NAMES[twice]} is chosen twice. Pick another button for one of them.`);
   cfg.buttons = want;
   if (activity) cfg.page_job = { activity, buttons: want, fill: v.fill === "yes" };
   save();

@@ -98,47 +98,47 @@ if ($askRemote) { $Remote = $old.Remote }
 $known = $Remote -and $Key
 if ($known -and ($askRemote -or $askToken)) { Write-Host 'Updating with your saved settings.' }
 elseif ($old.Remote -and -not $Key -and $askToken) {
-  Write-Host 'New: everything between the remote and this PC is encrypted. For that the helper needs the whole helper code once,'
-  Write-Host "from the last page of the integration's setup (web configurator > Integrations > PC Trackpad > Start setup)."
+  Write-Host 'New in 1.24: everything between the remote and this PC is encrypted. For that, please paste the helper code once more.'
+  Write-Host "You find it on the last page of the setup: web configurator > Integrations > PC Trackpad > Start setup."
 }
 
 while ($true) {
   if (-not $Quiet -and -not $known) {
     if ($askRemote) {
-      Write-Host "`nYour remote's address: the one you open the web configurator with, e.g. 192.168.1.20"
+      Write-Host "`n1. The address of your remote. It's the one you open the web configurator with, for example 192.168.1.20"
       $hint = if ($Remote) { " [$Remote]" } else { '' }
       $in = Read-Host "Remote address$hint"; if ($in.Trim()) { $Remote = $in }
     }
     if ($askToken) {
-      Write-Host "`nThe helper code: the long one with a dash in it, shown at the end of the integration's setup."
+      Write-Host "`n2. The helper code. It's the long one with a dash in it, on the last page of the integration's setup."
       $hint = if ($Key) { ' [Enter keeps the last one]' } else { '' }
       $in = Read-Host "Helper code$hint"; if ($in.Trim()) { $Key = Get-Key $in; if (-not $Key) { Write-Host 'That is not the whole code.' } }
     }
   }
   $Remote = Clean-Address $Remote
-  if (-not $Remote -or -not $Key) { Write-Host 'Both the address and the whole helper code are needed. Nothing was changed.'; if ($Quiet) { exit 1 }; $known = $false; continue }
+  if (-not $Remote -or -not $Key) { Write-Host 'The address and the whole helper code are both needed. Nothing was changed.'; if ($Quiet) { exit 1 }; $known = $false; continue }
   Write-Host "`nChecking $Remote ..."
   $r = Test-Remote $Remote $Key
-  if ($r -eq 'ok') { Write-Host 'The remote answers and accepts the code.'; break }
-  if ($r -eq 'code') { Write-Host 'The remote answers, but does not accept this code.'; if ($Quiet) { exit 1 } }
-  elseif ($r -eq 'old') { Write-Host 'The integration on the remote is older than this helper. Update it first (1.24 or newer), then run this again. Nothing was changed.'; Finish 1 }
+  if ($r -eq 'ok') { Write-Host 'Connected: the remote accepts the code.'; break }
+  if ($r -eq 'code') { Write-Host 'The remote answers, but this is not its code. Copy it again from the last page of the setup.'; if ($Quiet) { exit 1 } }
+  elseif ($r -eq 'old') { Write-Host 'Please update the integration on the remote first (1.24 or newer), then run this again. Nothing was changed.'; Finish 1 }
   else {
     Write-Host 'No answer. Pick the remote up to wake it, and check the address.'
     if ($Quiet) { break }                                       # it may just be asleep
-    if ((Read-Host 'Try again? (y = again, i = install anyway)') -match '^\s*i') { break }
+    if ((Read-Host 'Press Enter to try again, or type i to install anyway') -match '^\s*i') { break }
   }
   $known = $false
 }
 
 if (-not $Quiet -and -not $known -and -not $NoDrag -and -not $NoRing -and -not $Ring) {
-  $NoRing = (Read-Host "`nShow a ring round the mouse pointer while you hold a finger on the trackpad? (Y/n)") -match '^\s*n'
+  $NoRing = (Read-Host "`nShow a ring round the mouse pointer while you hold a finger on the trackpad? It shows when you can drag. (Y/n)") -match '^\s*n'
 }
 
 # Moving the pointer and typing for the remote is a bigger step than the rest, so it is only on after a yes.
 $control = [bool]$Wifi -or ($old.Wifi -and -not $NoWifi)
 if (-not $control -and -not $NoWifi -and -not $Quiet -and -not $old.Key) {
-  Write-Host "`nWi-Fi: the remote can also move the pointer and type through this helper, instead of over Bluetooth."
-  $control = (Read-Host 'Allow that? (y/N)') -match '^\s*(y|j)'
+  Write-Host "`nUse Wi-Fi? Then the pointer and typing go through this helper instead of Bluetooth. You need this if the PC isn't paired."
+  $control = (Read-Host 'Allow Wi-Fi? (y/N)') -match '^\s*(y|j)'
 }
 
 $settingsFile = Join-Path $dir 'settings.json'; $helper = Join-Path $dir 'pc-focus-helper.ps1'
@@ -170,10 +170,10 @@ for ($i = 0; $i -lt 10 -and -not $running; $i++) {
   $running = [bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match '-File "?[^"]*\\pc-focus-helper\.ps1' })
 }
 if ($running) { Write-Host "`nDone. The helper is running and starts by itself whenever you sign in." }
-else { Write-Host "`nInstalled, but the helper isn't running yet. Sign out and in again; if that doesn't help, see the README." }
-if ($control) { Write-Host 'Wi-Fi is allowed. Switch to it on the remote: Settings > Connection > Wi-Fi.' }
-if ($wantAdmin) { Write-Host 'It runs with administrator rights: over Wi-Fi the trackpad now also works in programs run as administrator.' }
-elseif ($control) { Write-Host 'Programs run as administrator, such as Task Manager, take nothing from the helper: Bluetooth takes over there. Without Bluetooth, open Install-Admin.cmd.' }
-Write-Host 'Apps you pin to the taskbar show up on the remote (hold Start > Apps). For others, open Apps.cmd.'
-Write-Host 'To remove it, open Uninstall.cmd.'
+else { Write-Host "`nInstalled, but the helper isn't running yet. Sign out and in again; if that doesn't help, see Troubleshooting on the project's GitHub page." }
+if ($control) { Write-Host 'Wi-Fi is allowed. To use it, choose it on the remote: hold Type > Settings > Connection > Wi-Fi.' }
+if ($wantAdmin) { Write-Host 'It has administrator rights, so the trackpad also works in programs such as Task Manager.' }
+elseif ($control) { Write-Host 'In programs run as administrator, such as Task Manager, the trackpad uses Bluetooth. Not paired? Open Install-Admin.cmd instead.' }
+Write-Host 'Your apps on the remote: hold Start > Apps. It lists what is pinned to the taskbar. To add others, open Apps.cmd.'
+Write-Host 'To remove the helper, open Uninstall.cmd.'
 Finish 0

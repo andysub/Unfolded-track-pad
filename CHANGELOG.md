@@ -14,6 +14,7 @@ What is there got safer and tidier, and you choose which buttons it uses.
   [what to check](docs/SETUP.md#the-pc-doesnt-wake-up).
 - Dragging, apps and the keyboard that opens by itself notice sooner that the PC is there after it slept or the connection dropped.
 - The *PC helper token* sensor is gone: nothing needs it now. The helper code is on the last page of the setup.
+- **Clearer words** in the setup, the settings, the messages and the PC helper's installer. The guides are shorter and sorted by topic.
 - A shorter README, with [the details](docs/SETUP.md) and [security](SECURITY.md) on their own pages.
 - For people who work on the code: the 1,264 lines of `driver.js` are now parts of at most 300.
 

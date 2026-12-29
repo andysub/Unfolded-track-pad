@@ -28,32 +28,32 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
 
 ## What the setup asks
 
-- **The PIN** of the web configurator, the first time only. Leave it empty to change something later.
-- **Your computer**, Windows or Mac, and the **keyboard layout**. The layout has to be the one the computer uses. If nothing is paired yet,
-  it tells you how, or lets you go on with Wi-Fi only.
-- **An activity for the page.** It gets a new first page with the trackpad and four buttons under it: keyboard, switch app, desktop and task view.
-- **Buttons**, each on its own, with *None* for any you don't want:
+1. **The PIN** of the web configurator. Only the first time: leave it empty when you run the setup again.
+2. **Your computer,** its system and its **keyboard layout**.
+3. **An activity.** It gets a new first page with the trackpad and four buttons under it: keyboard, switch app, desktop and task view.
+4. **The buttons.** Choose one for each, or *None*. They work on the page and in full screen.
 
-  | Question | Choices | Held down |
-  |---|---|---|
-  | Open and close the keyboard | HOME, the round (record) button, MENU, CH+, CH−, stop, previous, play, next | Start menu |
-  | Left click | CH+, CH−, OK, the round button, MENU, stop, previous, play, next | Drag |
-  | Right click | The same as for the left click | Middle click |
+   | | Choices | At first | Held down |
+   |---|---|---|---|
+   | **Open and close the keyboard** | HOME, round button, CH+, CH−, MENU, stop, previous, play, next | HOME | Start menu |
+   | **Left click** | The same, with OK instead of HOME | CH+ | Drag (with the helper) |
+   | **Right click** | The same, with OK instead of HOME | CH− | Middle click; in full screen, drag with the right button |
 
-  They work on the activity's page and in full screen. The list says which buttons have another job now, which yours would replace. To change
-  them later, run the setup again and choose the same activity: it shows how it is, and buttons you no longer use are let go.
-- **Buttons without a job** in that activity can work on the computer too: arrows, OK, BACK, MENU, volume and play. Any that already do something stay
-  as they are.
-- **The last page** shows the helper code for the PC.
+   A button that is in use says so, and yours replaces it.
+5. **Buttons that do nothing yet** in that activity can work on the computer: arrows, OK, BACK, MENU, volume and play.
+6. **The last page** shows the helper code, for the PC helper below.
+
+**To change something later,** run the setup again and choose the same activity. It shows your current buttons, and the ones you stop using are
+freed.
 
 ## Build the page yourself
 
-1. Add the entities **PC Trackpad**, **PC Keyboard** (full screen) and **PC Buttons** (commands for your own buttons).
-2. Put a **web view** widget of *PC Trackpad* on a page of your activity. A good layout: a grid of 4 x 12, the widget over the
-   top 11 rows, and your own buttons in the last row. Swipe on that row to get to the other pages of the activity.
-3. For the icons in the pictures, upload the four of your theme from `pc-trackpad-icons.zip` (Releases) as custom icons and give them
-   the commands `KEYBOARD`, `SWITCH_APP`, `DESKTOP` and `TASK_VIEW` of *PC Buttons*.
-4. Give the activity's buttons commands of *PC Buttons*:
+Only if you don't want the page the setup makes.
+
+1. Add the entities **PC Trackpad**, **PC Keyboard** (full screen) and **PC Buttons** (commands).
+2. On a page of your activity with a grid of 4 x 12, put a **web view** widget with *PC Trackpad* over the top 11 rows.
+3. Put your own buttons in the last row. Swiping on that row takes you to the other pages.
+4. Give the remote's buttons these commands of *PC Buttons*, or put them on others:
 
    | Button | Short press | Long press |
    |---|---|---|
@@ -61,86 +61,94 @@ Unfolded Circle has a [guide with pictures](https://support.unfoldedcircle.com/h
    | CH+ | `LEFT_CLICK` | `DRAG` |
    | CH− | `RIGHT_CLICK` | `MIDDLE_CLICK` |
 
-   Any other buttons work just as well. In full screen they are the ones chosen in the setup.
+   Set the long press too: without one, the remote repeats the click while you hold the button.
 
-   Set a long press too: without one, the remote repeats the click while CH is held. On a normal page the remote keeps its buttons
-   to the activity, so the trackpad doesn't get them by itself.
-5. For the other buttons, *PC Buttons* has `UP`, `DOWN`, `LEFT`, `RIGHT`, `ENTER`, `ESCAPE`, `CONTEXT_MENU`, `VOLUME_UP`,
-   `VOLUME_DOWN`, `MUTE`, `PLAY_PAUSE`, `NEXT_TRACK`, `PREVIOUS_TRACK` and `STOP`. Arrows and volume go on while held.
+**More commands:** `UP`, `DOWN`, `LEFT`, `RIGHT`, `ENTER`, `ESCAPE`, `CONTEXT_MENU`, `VOLUME_UP`, `VOLUME_DOWN`, `MUTE`, `PLAY_PAUSE`,
+`NEXT_TRACK`, `PREVIOUS_TRACK`, `STOP`, and with the helper `APPS`, `SLEEP`, `WAKE` and one for each app, such as `OPEN_SPOTIFY`.
 
-The icons under the trackpad change colour with the theme, by themselves. The remote shows the new ones the next time you open
-the page, so leave the activity's page once after changing the theme. *PC Scroll* is an entity for the touch slider.
+**The icons in the pictures** are in `pc-trackpad-icons.zip` ([Releases](https://github.com/andysub/Unfolded-track-pad/releases)). Upload the
+four of your theme as custom icons, with the commands `KEYBOARD`, `SWITCH_APP`, `DESKTOP` and `TASK_VIEW`. When you change the theme, they
+change colour too, the next time you open the page.
 
 ## The PC helper (Windows)
 
-Adds what Bluetooth can't do: **dragging**, **opening apps**, **sleep and wake**, a **ring round the mouse pointer** that shows what letting go or sliding
-will do, and a **type bar that appears** when you click into a text field.
+A small program for your PC. It adds:
+
+- **dragging**, with a ring round the mouse pointer that shows when you can drag
+- **your apps**, and **sleep and wake**
+- a **type bar or keyboard** that appears when you click into text
+- **Wi-Fi** instead of Bluetooth, if you like
+
+### Install, update and remove
 
 1. Download `pc-trackpad-helper.zip` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases) and unzip it.
-2. Open **`Install.cmd`**. It asks for your remote's address and the helper code (the long one with a dash in it, shown at the end of
-   the setup), checks both, asks whether the trackpad may also work over Wi-Fi, and starts the helper at every sign-in. No administrator
-   rights needed.
+2. Open **`Install.cmd`**. Windows may warn you, because the scripts aren't signed. They are plain text, so you can read them first.
+3. Enter your remote's address and the **helper code**: the long one with a dash in it, on the last page of the setup.
+4. Say whether you want the ring and Wi-Fi. That's it: the helper now starts whenever you sign in. It needs no administrator rights.
 
-**Updating to 1.24:** update the integration first, then the helper. If you never allowed Wi-Fi, the helper asks for the helper code once more:
-it is the key that now encrypts everything. To see it again, run the integration's setup and go to its last page.
+**To update,** do the same with the new download. It keeps your settings. Always update the integration first.
 
-**Programs run as administrator** (Task Manager, installers, some games' launchers) take nothing from a normal program like
-the helper: Windows protects them. While one is in front, the trackpad uses Bluetooth instead, by itself. If the PC isn't paired
-over Bluetooth, the pointer stops there until another window is in front, so either pair it as well, or open
-**`Install-Admin.cmd`** instead of `Install.cmd`: the helper then runs with administrator rights and works in those programs too.
-Windows asks for permission, also at every update, and the helper's files go to `Program Files`, where only administrators can
-change them. `Install.cmd -NoAdmin` goes back. Windows' own "Do you want to allow…" prompts and the sign-in screen stay out of
-reach either way.
+**Updating to 1.24:** if you never allowed Wi-Fi, it asks for the helper code once more, because the code now encrypts everything.
 
-Windows may warn about it, because the scripts aren't signed. They are plain text, so you can read them first.
-Open `Install.cmd` again to update (it keeps your settings) and `Uninstall.cmd` to remove it.
-`Install.cmd -NoDrag` leaves dragging and apps out, `Install.cmd -NoRing` the ring, `Install.cmd -NoSleep` sleep and wake.
+**To remove it,** open `Uninstall.cmd`.
 
-**Apps:** hold *Start* on the remote and choose *Apps*. It lists what is pinned to your taskbar. Apps from the Microsoft Store and anything
-else: open **`Apps.cmd`**, which shows your folder and Windows' list of all apps, and drag what you want into the folder (16 in all).
-An app that is already running comes to the front.
+**To leave something out,** run `Install.cmd` with `-NoDrag` (dragging and apps), `-NoRing` or `-NoSleep`.
 
-**Sleep and wake:** *Sleep* is in the same menu and asks once more; it doesn't check whether the PC is busy, for example streaming a film
-to someone. When the PC sleeps, tap the red line on the trackpad to wake it. That needs a PC that lets its network card wake it:
-in the Device Manager, open the card and tick *Allow this device to wake the computer*; some PCs also need *Wake on LAN* switched on in the
-BIOS. A cable works best, waking over Wi-Fi often doesn't.
+### Your apps
+
+Hold *Start* on the remote and choose *Apps*. It lists what is pinned to your taskbar.
+
+To add others, open **`Apps.cmd`**. It shows two windows: your folder, and all apps in Windows. Drag what you want into your folder. There is room
+for 16 in all.
+
+### Sleep and wake
+
+- **Sleep:** hold *Start* and choose *Sleep*, then tap *Sleep now?*. It doesn't check whether the PC is busy.
+- **Wake:** tap the red line on the trackpad.
+
+Waking works best with a network cable, and your PC has to allow it: in the Device Manager, open the network card and tick
+*Allow this device to wake the computer*. Some PCs also need *Wake on LAN* switched on in the BIOS.
 
 ### The PC doesn't wake up
 
-The remote tries for 40 seconds, then says so. The message is sent to the PC's network card, so the rest is up to the PC:
+The remote tries for 40 seconds, then says so. Check these in order:
 
-1. **Is the network port still alive while the PC sleeps?** Look at the small lights next to the cable, or at the switch or router. If they are
-   dark, the card has no link and can't hear anything.
-2. In the BIOS, switch on waking by PCI-E or LAN, and switch off *ErP* or deep sleep, which cuts the card's power.
-3. In the Device Manager, the card needs *Wake on Magic Packet* and *Allow this device to wake the computer*.
-4. Dark port, and all of that is set? Some network chips drop the link in sleep, the Intel I226-V for one on some boards. A BIOS update may
-   help, or another switch or router port that also takes 10 or 100 Mbps.
+1. **The lights at the network port,** while the PC sleeps. If they are dark, the card can't hear the remote.
+2. **The BIOS.** Switch on waking by PCI-E or LAN, and switch off *ErP* or deep sleep.
+3. **The Device Manager.** The card needs *Wake on Magic Packet* and *Allow this device to wake the computer*.
+4. **Still dark?** Some network cards, such as the Intel I226-V on some boards, lose the connection in sleep. A BIOS update may help, or another port
+   on the switch or router.
 
-For the remote's own buttons and icons, *PC Buttons* has `APPS`, `SLEEP`, `WAKE` and a command for each app, such as `OPEN_SPOTIFY`.
+### Programs run as administrator
+
+Windows doesn't let normal programs control ones run as administrator, such as Task Manager or installers. So the helper can't work there.
+
+- **Paired over Bluetooth too?** Then Bluetooth takes over by itself. Only dragging doesn't work there.
+- **Wi-Fi only?** The pointer stops until another window is in front. To avoid that, open **`Install-Admin.cmd`** instead of `Install.cmd`. The helper
+  then has administrator rights too, and Windows asks for permission at every update. `Install.cmd -NoAdmin` goes back.
+
+The sign-in screen and Windows' "Do you want to allow…" prompts always need Bluetooth.
 
 ## Bluetooth or Wi-Fi?
 
-Bluetooth is the default. With the helper on a Windows PC you can switch to Wi-Fi: *Settings → Connection* on the remote.
+**Best is both:** pair Bluetooth, and choose Wi-Fi. When Wi-Fi can't do something or drops, Bluetooth takes over by itself.
+
+**Only one?** Start with Bluetooth: it needs nothing on the PC. Take Wi-Fi if pairing won't work or keeps dropping.
 
 | | Bluetooth | Wi-Fi |
 |---|---|---|
-| On the PC | Nothing to install | The helper has to run, and you have to allow it |
-| Works with | Anything that takes a Bluetooth keyboard and mouse | Windows only |
-| Setting it up | Pairing, which can be fiddly | No pairing: paste one code |
-| Programs run as administrator (such as Task Manager) | Yes | Only if the helper has administrator rights (`Install-Admin.cmd`); else Bluetooth takes over, if it is connected |
-| Sign-in screen, "Do you want to allow…" prompts | Yes | No, Windows blocks it: Bluetooth takes over, if it is connected |
-| Characters | Those of your keyboard layout, which has to be set right | Any, including É and emoji, whatever the layout (a few programs, such as games and virtual machines, may ignore them) |
-| Depends on | The PC being in Bluetooth range | Your home network: remote and PC on the same one, with good Wi-Fi |
-| After the remote slept | A few seconds to reconnect | Usually quicker, once the remote's Wi-Fi is up |
-| Privacy | Bluetooth's own encryption | Encrypted by the integration, no open port on the PC |
-| What you trust | The remote's Bluetooth | A helper that may move the pointer and type on your PC |
+| Computer | Any that takes a Bluetooth keyboard and mouse | Windows only |
+| On the PC | Nothing to install | The PC helper |
+| Setting up | Pairing, which can be fiddly | Paste one code |
+| Characters | Those on your keyboard layout | Any, including emoji, in nearly all programs |
+| Programs run as administrator | Yes | Only with `Install-Admin.cmd` |
+| Sign-in screen and Windows' permission prompts | Yes | No |
+| Needs | The PC close by | Both on the same home network |
+| Encryption | Bluetooth's own | Yes, by the integration |
 
-**Which one?** Start with Bluetooth: it works everywhere and needs nothing on the PC. Choose Wi-Fi if pairing won't work or keeps
-dropping, or if you type characters your layout doesn't have.
+**To switch to Wi-Fi:**
 
-**Best is both:** pair Bluetooth and choose Wi-Fi. Whatever Wi-Fi can't do, or when it drops, then goes over Bluetooth by itself.
-A key pressed in the very moment Wi-Fi drops can get lost.
+1. Install the [PC helper](#the-pc-helper-windows) and answer **y** when it asks about Wi-Fi.
+2. On the remote, hold *Type* and choose *Settings > Connection > Wi-Fi*. The status now says *PC ready • Wi-Fi*.
 
-To switch it on: install the current helper, paste the long code from the last page of the integration's setup (*Start setup*), answer **y** to Wi-Fi, then
-choose it on the remote. The status shows *PC ready • Wi-Fi*. No Bluetooth at all? Choose that in the setup, where it says no
-computer is paired.
+**No Bluetooth at all?** Choose Wi-Fi in the setup, where it says that no computer is paired.

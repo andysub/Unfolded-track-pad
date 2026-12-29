@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version
       description: At the bottom of the settings screen on the remote
-      placeholder: 1.22.0
+      placeholder: 1.24.0
     validations: { required: true }
   - type: input
     id: remote
@@ -35,5 +35,5 @@ body:
     id: log
     attributes:
       label: Log
-      description: The lines from the "PC Trackpad log" sensor around the time it happened. Remove app and field names you don't want to share, and never post the helper token.
+      description: The lines from the "PC Trackpad log" sensor around the time it happened. Remove app and field names you don't want to share, and never post the helper code.
       render: text

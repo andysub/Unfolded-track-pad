@@ -157,12 +157,12 @@ test("the setup offers to build the page: entities, icons, page first, buttons",
     assert.equal(q.fields.activity.value, "none");
     assert.deepEqual(
       q.fields.activity.items.map((x) => x.label.en),
-      ["No activity: I'll build it myself", "PC", "TV"],
+      ["None, I'll build the page myself", "PC", "TV"],
     );
     q = await pageAnd(s, "uc.main.a1", YES);
     assert.match(
       q.fields.next.value.en,
-      /^PC has a new first page, Trackpad\.\n\nOpen and close the keyboard: HOME\nLeft click: CH\+\nRight click: CH\u2212\n\nThese did nothing/,
+      /^PC has a new first page, Trackpad\.\n\nOpen and close the keyboard: HOME\nLeft click: CH\+\nRight click: CH\u2212\n\nNow also/,
     );
     assert.deepEqual(a.entities, ["hass.main.light", ...OURS]);
     assert.deepEqual(
@@ -217,7 +217,7 @@ test("the page: left alone unless asked, buttons only if wanted, and not next to
         return pageAnd(s, ...answer);
       };
     let q = await go(["none", YES]);
-    assert.match(q.fields.next.value.en, /^1\. Add the entities/);
+    assert.match(q.fields.next.value.en, /^1\. On the next screen, add PC Trackpad/);
     assert.deepEqual(R.calls || [], [], "nothing on the remote was changed");
     q = await go(["uc.main.a1", NO]);
     assert.match(q.fields.next.value.en, /new first page, Trackpad\.\n/);
@@ -245,8 +245,8 @@ test("each job on the button of your choice, on another one later, or on none", 
     assert.deepEqual(values(q), ["HOME", "CHANNEL_UP", "CHANNEL_DOWN", "yes"]);
     assert.deepEqual(labels(q, "keyboard").slice(0, 4), [
       "None",
-      "HOME \u2013 has another job now, which this replaces",
-      "Round button (record) \u2013 has another job now, which this replaces",
+      "HOME (in use now, will be replaced)",
+      "Round button (record) (in use now, will be replaced)",
       "CH+",
     ]);
     assert.ok(!labels(q, "left").some((x) => x.startsWith("HOME")));
@@ -269,7 +269,7 @@ test("each job on the button of your choice, on another one later, or on none", 
     assert.deepEqual(values(q), ["RECORD", "DPAD_MIDDLE", "none", "no"]);
     a.buttons.DPAD_MIDDLE.long_press = { entity_id: "hass.main.light", cmd_id: "light.toggle" };
     q = await s.answer({ keyboard: "none", left: "CHANNEL_DOWN", right: "CHANNEL_UP", fill: "no" });
-    assert.match(q.fields.next.value.en, /\n\nNo longer used: Round button \(record\) and OK\./);
+    assert.match(q.fields.next.value.en, /\n\nFree again: Round button \(record\) and OK\./);
     assert.deepEqual([cmd("RECORD"), cmd("RECORD", "long_press"), cmd("DPAD_MIDDLE")], [undefined, undefined, undefined]);
     assert.equal(a.buttons.DPAD_MIDDLE.long_press.cmd_id, "light.toggle", "what you put there yourself stays");
     assert.deepEqual([cmd("CHANNEL_DOWN"), cmd("CHANNEL_UP")], ["LEFT_CLICK", "RIGHT_CLICK"]);
@@ -278,7 +278,7 @@ test("each job on the button of your choice, on another one later, or on none", 
     const calls = R.calls.length;
     q = await ask("none");
     assert.deepEqual(values(q), ["none", "CHANNEL_DOWN", "CHANNEL_UP", undefined]);
-    assert.match(q.fields.info.value.en, /for the full screen only/);
+    assert.match(q.fields.info.value.en, /they only work in full screen/);
     await s.answer({ keyboard: "MENU", left: "none", right: "none" });
     assert.equal(R.calls.length, calls);
     assert.deepEqual(saved().buttons, { keyboard: "MENU", left: "none", right: "none" });
@@ -339,10 +339,7 @@ test("buttons that do nothing get keys for the computer, and one that does anyth
     await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
     const q = await pageAnd(s, "uc.main.a1", YES),
       cmd = (b) => a.buttons[b].short_press && a.buttons[b].short_press.params && a.buttons[b].short_press.params.command;
-    assert.match(
-      q.fields.next.value.en,
-      /\nThese did nothing there and now work on the computer: arrows, OK, MENU, volume, play, previous, next and stop\./,
-    );
+    assert.match(q.fields.next.value.en, /\nNow also for the computer: arrows, OK, MENU, volume, play, previous, next and stop\./);
     assert.deepEqual(
       ["DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_MIDDLE", "MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY", "PREV", "NEXT", "STOP"].map(cmd),
       ["DOWN", "LEFT", "RIGHT", "ENTER", "CONTEXT_MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY_PAUSE", "PREVIOUS_TRACK", "NEXT_TRACK", "STOP"],

@@ -39,31 +39,28 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
    also works with Wi-Fi only, on Windows with the helper.
 2. Download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases). In the remote's web
    configurator: **Integrations → Add new / Install custom**, and upload it.
-3. Run the setup: the web configurator PIN ([why?](SECURITY.md)), your computer, and the keyboard layout.
-4. Pick an activity, and the setup adds the trackpad as its first page. Then choose the buttons for the keyboard, the left and
-   the right click, or none. Your other buttons and pages stay as they are.
-5. **On Windows, if you like:** download `pc-trackpad-helper.zip`, unzip it and open `Install.cmd`. It asks for the remote's address and the
-   helper code from the last page of the setup. Windows may warn you, because the scripts aren't signed; they are plain text, so you can
-   read them first.
+3. Run the setup. It asks for the web configurator PIN ([why?](SECURITY.md)), your computer and its keyboard layout.
+4. Pick an activity. It gets a new first page with the trackpad. Then choose the buttons for the keyboard, the left click and the right click,
+   or none. Your other pages stay as they are.
+5. **On Windows, if you like:** install the [PC helper](docs/SETUP.md#the-pc-helper-windows). It adds dragging, your apps, sleep and wake, and Wi-Fi.
 
-[Everything in detail](docs/SETUP.md): pairing problems, building the page yourself, apps, sleep and wake, administrator rights, Bluetooth or
-Wi-Fi.
+More help: [setting up in detail](docs/SETUP.md).
 
-**To change something later,** use the settings on the remote (hold *Type* > *Settings*), or run the setup again and leave the PIN empty.
+**To change something later,** use the settings on the remote (hold *Type* and choose *Settings*), or run the setup again without a PIN.
 
-**Small targets hard to hit?** Try *Settings > Slow aiming* on *Normal* if *Enhance pointer precision* is off in Windows. With that on, leave
-it off or try *Light*.
-
-**Updating** keeps your setup. Update the integration first, then the helper by opening its `Install.cmd` (curl asks for the PIN):
+**To update,** install the new version of the integration first, then open `Install.cmd` of the new PC helper. Your settings are kept. This command
+updates the integration; it asks for the PIN:
 
 ```
 curl -u web-configurator -F "file=@uc-intg-pc-trackpad-x.y.z.tar.gz" "http://<remote-ip>/api/intg/install?update=true"
 ```
 
-**Removing it:** open the helper's `Uninstall.cmd`, delete the integration in the web configurator, and there also the API key *PC Trackpad*.
+**To remove it,** open the helper's `Uninstall.cmd`. Then delete the integration and the API key *PC Trackpad* in the web configurator.
 
-**Good to know:** the remote's screen reports one finger, so there is no pinching or two-finger scrolling (there are other ways to
-[scroll and zoom](docs/DETAILS.md#features)). Dragging needs the helper. The rest is under [limitations](docs/DETAILS.md#limitations).
+**Small targets hard to hit?** Try [Slow aiming](docs/DETAILS.md#the-trackpad) in the settings.
+
+**Good to know:** the remote's screen reports one finger at a time, so there is no pinching or two-finger scrolling. More
+[limitations](docs/DETAILS.md#limitations).
 
 ## Security
 

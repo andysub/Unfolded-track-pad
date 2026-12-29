@@ -8,9 +8,9 @@ What you trust when you install this, and what it can do.
   key commands, open the full-screen page, and read the Bluetooth state, firmware version and battery level.
   The setup also reads the names of the paired computers and the remote's country, to fill in its lists. Delete the
   key in the web configurator to cut it off.
-- **Your pages** are changed in two cases only. When you ask the setup for the trackpad page, it adds that page, its entities and
-  icons, and if you say so sets three buttons and those that did nothing. And when you change the theme, buttons that show one of this integration's own
-  icons get the icon in the new colour.
+- **Your activities** are changed in two cases only:
+  - You choose an activity in the setup. It then adds the trackpad's page, its entities and icons, and sets the buttons you chose.
+  - You change the theme. Buttons with one of this integration's own icons then get it in the new colour.
 - **The trackpad page** only answers with a random cookie that the remote's web view gets, so other devices on your
   network can't move your mouse.
 - **The PC helper opens one connection to the remote**, and nothing listens on the PC. Everything on it is encrypted (AES-256) and signed,

@@ -148,7 +148,10 @@ async function buildPage(at, name, id) {
   ];
   const r = await core("POST", at + "/ui/pages", { body: { name: "Trackpad", grid: { width: 4, height: 12 }, items } });
   if (!ok(r) || !r.json || !r.json.page_id)
-    return { ok: false, said: `The remote didn't accept the page for ${name} (${r.status}). The README says how to build it by hand.` };
+    return {
+      ok: false,
+      said: `The remote didn't accept the page for ${name} (${r.status}). The setup guide on GitHub shows how to build it by hand.`,
+    };
   await core("PATCH", at + "/ui/pages", { body: { page_order: [r.json.page_id, ...pages.map((p) => p.page_id)] } }); // first; if refused it stays last
   return { ok: true, said: `${name} has a new first page, Trackpad.` };
 }
@@ -197,7 +200,7 @@ async function setButtons(at, id, want) {
   const said = Object.entries(ROLES).filter(([role]) => want[role] !== NONE);
   return (
     (said.length ? "\n\n" + said.map(([role, { ask }]) => `${ask}: ${NAMES[want[role]]}`).join("\n") : "") +
-    (freed.length ? `\n\nNo longer used: ${listed(freed)}.` : "") +
+    (freed.length ? `\n\nFree again: ${listed(freed)}.` : "") +
     (all ? "" : "\n\nSome of the buttons could not be set.")
   );
 }
@@ -212,7 +215,7 @@ async function fillButtons(at, id) {
     if (await putButton(at, id, b, "short_press", name)) filled.push(word);
   }
   if (!filled.length) return "";
-  return `\n\nThese did nothing there and now work on the computer: ${listed([...new Set(filled)])}.`;
+  return `\n\nNow also for the computer: ${listed([...new Set(filled)])}.`;
 }
 // Chosen in the setup. During the first setup the remote doesn't know our entities yet, so it is tried again until it does.
 let pageTimer = null;

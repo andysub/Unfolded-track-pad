@@ -9,7 +9,7 @@ const WebSocket = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Waits until it is so, instead of a fixed time that a busy machine may need longer than. The assert after it says what is wrong.
 const until = async (so, ms = 5000) => {
-  for (const end = Date.now() + ms; !so() && Date.now() < end; ) await sleep(10);
+  for (const end = Date.now() + ms; !so() && Date.now() < end;) await sleep(10);
 };
 const TOKEN = "helper-token",
   COOKIE = "page-cookie",

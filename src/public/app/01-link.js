@@ -90,7 +90,7 @@ function status(s) {
     : s === "idle"
       ? "Reconnecting…"
       : s === "error: key"
-        ? "API key not accepted – re-run the integration setup"
+        ? "API key not accepted. Run the setup again"
         : s === "error: pc"
           ? "PC not connected over Bluetooth"
           : s === "error: wifi"
@@ -130,7 +130,7 @@ function connect() {
         side.build();
         $("layoutBtn").textContent = m.v.toUpperCase();
         if (!settings.hidden) showSettings();
-      } else if (m.t === "skipped") note.textContent = m.n + " not typeable in " + (layouts[layout] || layout);
+      } else if (m.t === "skipped") note.textContent = m.n + " skipped: not on the " + (layouts[layout] || layout) + " layout";
       else if (m.t === "speed") {
         speed = m.v;
         $("speedNow").textContent = "Speed " + m.v;
@@ -147,7 +147,7 @@ function connect() {
         if (!settings.hidden) showSettings();
       } else if (m.t === "blocked") {
         const c = m.why === "click";
-        cue(c ? "This click needs Wi-Fi and the new PC helper" : "Not possible here over Wi-Fi", "bad", 2000);
+        cue(c ? "This click needs the PC helper and Wi-Fi" : "Windows blocks this over Wi-Fi", "bad", 2000);
         if (!c) {
           note.textContent = "Windows blocks this over Wi-Fi";
           side.show();
@@ -166,7 +166,7 @@ function connect() {
         if (!m.up) sleepAsked = -1e9;
         document.body.classList.toggle("wake", m.wake && !m.up);
       } else if (m.t === "pcfail") cue(m.why, "bad", 2000);
-      else if (m.t === "full") note.textContent = "Too much at once – some text was not sent";
+      else if (m.t === "full") note.textContent = "Too much text at once: some was not sent";
       else if (m.t === "caret") pcFocus(m);
     } catch (_) {}
   };

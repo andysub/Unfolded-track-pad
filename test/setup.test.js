@@ -16,6 +16,14 @@ async function withSetup(opts, fn) {
     await app.stop();
   }
 }
+// The page's screen and the one with the buttons after it.
+const YES = { keyboard: "HOME", left: "CHANNEL_UP", right: "CHANNEL_DOWN", fill: "yes" },
+  NO = { keyboard: "none", left: "none", right: "none", fill: "no" };
+async function pageAnd(s, activity, buttons) {
+  const q = await s.answer({ activity });
+  assert.equal(q.title, "Buttons");
+  return s.answer(buttons);
+}
 const NEW = { cfg: { api_key: "" } };
 
 test("first time: PIN, then the computer and a guess at the layout, then what to do next", () =>
@@ -149,10 +157,13 @@ test("the setup offers to build the page: entities, icons, page first, buttons",
     assert.equal(q.fields.activity.value, "none");
     assert.deepEqual(
       q.fields.activity.items.map((x) => x.label.en),
-      ["No activity: I'll build it myself", "PC", "TV"],
+      ["None, I'll build the page myself", "PC", "TV"],
     );
-    q = await s.answer({ activity: "uc.main.a1", buttons: "yes" });
-    assert.match(q.fields.next.value.en, /^PC has a new first page, Trackpad\. HOME and CH\+ \/ CH\u2212 are set for it\./);
+    q = await pageAnd(s, "uc.main.a1", YES);
+    assert.match(
+      q.fields.next.value.en,
+      /^PC has a new first page, Trackpad\.\n\nOpen and close the keyboard: HOME\nLeft click: CH\+\nRight click: CH\u2212\n\nNow also/,
+    );
     assert.deepEqual(a.entities, ["hass.main.light", ...OURS]);
     assert.deepEqual(
       a.pages.map((p) => p.name),
@@ -191,7 +202,7 @@ test("the setup offers to build the page: entities, icons, page first, buttons",
     // again: nothing twice
     q = await s.begin({ pin: "" });
     q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
-    q = await s.answer({ activity: "uc.main.a1", buttons: "no" });
+    q = await pageAnd(s, "uc.main.a1", NO);
     assert.match(q.fields.next.value.en, /^PC has the trackpad already, so no page was added\./);
     assert.equal(a.pages.length, 2);
     assert.equal(R.icons.length, 4);
@@ -203,27 +214,98 @@ test("the page: left alone unless asked, buttons only if wanted, and not next to
       go = async (answer) => {
         await s.begin({ pin: "" });
         await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
-        return s.answer(answer);
+        return pageAnd(s, ...answer);
       };
-    let q = await go({ activity: "none", buttons: "yes" });
-    assert.match(q.fields.next.value.en, /^1\. Add the entities/);
+    let q = await go(["none", YES]);
+    assert.match(q.fields.next.value.en, /^1\. On the next screen, add PC Trackpad/);
     assert.deepEqual(R.calls || [], [], "nothing on the remote was changed");
-    q = await go({ activity: "uc.main.a1", buttons: "no" });
+    q = await go(["uc.main.a1", NO]);
     assert.match(q.fields.next.value.en, /new first page, Trackpad\.\n/);
     assert.equal(a.buttons.HOME.short_press.cmd_id, "light.toggle");
     assert.equal(a.buttons.CHANNEL_UP, undefined);
     R.activities["uc.main.a2"].pages.push({ page_id: "p1", items: [{ type: "webview", webview: { webview_id: "uc_web.main.x" } }] });
-    q = await go({ activity: "uc.main.a2", buttons: "no" });
+    q = await go(["uc.main.a2", NO]);
     assert.match(q.fields.next.value.en, /^TV already shows another web view/);
     assert.equal(R.activities["uc.main.a2"].pages.length, 1);
   }));
+test("each job on the button of your choice, on another one later, or on none", () =>
+  withSetup({}, async (s, app, saved) => {
+    const R = (app.pc.remote = remote()),
+      a = R.activities["uc.main.a1"],
+      cmd = (b, p = "short_press") => a.buttons[b] && a.buttons[b][p] && a.buttons[b][p].params && a.buttons[b][p].params.command,
+      ask = async (activity = "uc.main.a1") => {
+        await s.begin({ pin: "" });
+        await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
+        return s.answer({ activity });
+      },
+      values = (q) => ["keyboard", "left", "right", "fill"].map((k) => q.fields[k] && q.fields[k].value),
+      labels = (q, k) => q.fields[k].items.map((x) => x.label.en);
+    a.buttons.RECORD = { long_press: { entity_id: "hass.main.scene", cmd_id: "button.push" } };
+    let q = await ask();
+    assert.deepEqual(values(q), ["HOME", "CHANNEL_UP", "CHANNEL_DOWN", "yes"]);
+    assert.deepEqual(labels(q, "keyboard").slice(0, 4), [
+      "None",
+      "HOME (in use now, will be replaced)",
+      "Round button (record) (in use now, will be replaced)",
+      "CH+",
+    ]);
+    assert.ok(!labels(q, "left").some((x) => x.startsWith("HOME")));
+    assert.ok(!labels(q, "keyboard").includes("OK"));
+    // one button twice: asked again, with what was chosen
+    q = await s.answer({ keyboard: "RECORD", left: "DPAD_MIDDLE", right: "DPAD_MIDDLE", fill: "no" });
+    assert.equal(q.title, "Buttons");
+    assert.match(q.fields.info.value.en, /^OK is chosen twice\./);
+    assert.deepEqual(values(q), ["RECORD", "DPAD_MIDDLE", "DPAD_MIDDLE", "no"]);
+    assert.equal(cmd("RECORD"), undefined, "nothing was changed yet");
+    q = await s.answer({ keyboard: "RECORD", left: "DPAD_MIDDLE", right: "none", fill: "no" });
+    assert.match(q.fields.next.value.en, /\n\nOpen and close the keyboard: Round button \(record\)\nLeft click: OK\n\n/);
+    assert.deepEqual([cmd("RECORD"), cmd("RECORD", "long_press")], ["KEYBOARD", "START_MENU"]);
+    assert.deepEqual([cmd("DPAD_MIDDLE"), cmd("DPAD_MIDDLE", "long_press")], ["LEFT_CLICK", "DRAG"]);
+    assert.equal(a.buttons.HOME.short_press.cmd_id, "light.toggle", "not ours, not touched");
+    assert.equal(a.buttons.CHANNEL_DOWN, undefined);
+    assert.equal(a.buttons.BACK, undefined, "not filled");
+    // next time the screen shows how it is, and the old buttons are let go
+    q = await ask();
+    assert.deepEqual(values(q), ["RECORD", "DPAD_MIDDLE", "none", "no"]);
+    a.buttons.DPAD_MIDDLE.long_press = { entity_id: "hass.main.light", cmd_id: "light.toggle" };
+    q = await s.answer({ keyboard: "none", left: "CHANNEL_DOWN", right: "CHANNEL_UP", fill: "no" });
+    assert.match(q.fields.next.value.en, /\n\nFree again: Round button \(record\) and OK\./);
+    assert.deepEqual([cmd("RECORD"), cmd("RECORD", "long_press"), cmd("DPAD_MIDDLE")], [undefined, undefined, undefined]);
+    assert.equal(a.buttons.DPAD_MIDDLE.long_press.cmd_id, "light.toggle", "what you put there yourself stays");
+    assert.deepEqual([cmd("CHANNEL_DOWN"), cmd("CHANNEL_UP")], ["LEFT_CLICK", "RIGHT_CLICK"]);
+    assert.deepEqual(saved().buttons, { keyboard: "none", left: "CHANNEL_DOWN", right: "CHANNEL_UP" });
+    // without an activity: only the full screen, and nothing on the remote changes
+    const calls = R.calls.length;
+    q = await ask("none");
+    assert.deepEqual(values(q), ["none", "CHANNEL_DOWN", "CHANNEL_UP", undefined]);
+    assert.match(q.fields.info.value.en, /they only work in full screen/);
+    await s.answer({ keyboard: "MENU", left: "none", right: "none" });
+    assert.equal(R.calls.length, calls);
+    assert.deepEqual(saved().buttons, { keyboard: "MENU", left: "none", right: "none" });
+  }));
+test("the chosen buttons in full screen", () => {
+  const { cfg } = require("../src/config"),
+    { forWebview } = require("../src/roles"),
+    key = (k) => ({ action: "key", key: k }),
+    pass = { action: "pass" };
+  const with_ = (b, home = true) => ((cfg.buttons = b), forWebview(home));
+  assert.deepEqual(with_(undefined), { HOME: key("BrowserHome"), CHANNEL_UP: key("ChannelUp"), CHANNEL_DOWN: key("ChannelDown") });
+  assert.deepEqual(with_(undefined, false), { CHANNEL_UP: key("ChannelUp"), CHANNEL_DOWN: key("ChannelDown") }, "older firmware");
+  assert.deepEqual(with_({ keyboard: "RECORD", left: "CHANNEL_DOWN", right: "none" }), {
+    RECORD: key("MediaRecord"),
+    CHANNEL_DOWN: key("ChannelUp"),
+    CHANNEL_UP: pass,
+  });
+  assert.deepEqual(with_({ keyboard: "none", left: "none", right: "none" }), { CHANNEL_UP: pass, CHANNEL_DOWN: pass });
+  assert.deepEqual(with_({ keyboard: "POWER", left: "HOME", right: "x" }), with_(undefined), "nonsense: the defaults");
+});
 test("the first setup: the page comes once the remote knows the integration", () =>
   withSetup({ ...NEW }, async (s, app, saved) => {
     const R = (app.pc.remote = remote({ instances: [] })),
       a = R.activities["uc.main.a2"];
     let q = await s.begin({ pin: "1234" });
     q = await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
-    q = await s.answer({ activity: "uc.main.a2", buttons: "yes" });
+    q = await pageAnd(s, "uc.main.a2", YES);
     assert.match(q.fields.next.value.en, /^Your page is added as soon as this setup is finished/);
     assert.ok(q.fields.helper);
     assert.equal((await s.answer({})).state, "OK");
@@ -255,12 +337,9 @@ test("buttons that do nothing get keys for the computer, and one that does anyth
     Object.assign(a.buttons, { BACK: { short_press: mine }, DPAD_UP: { long_press: mine }, MUTE: { double_press: mine } });
     await s.begin({ pin: "" });
     await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
-    const q = await s.answer({ activity: "uc.main.a1", buttons: "yes" }),
+    const q = await pageAnd(s, "uc.main.a1", YES),
       cmd = (b) => a.buttons[b].short_press && a.buttons[b].short_press.params && a.buttons[b].short_press.params.command;
-    assert.match(
-      q.fields.next.value.en,
-      / These did nothing there and now work on the computer: arrows, OK, MENU, volume, play, previous, next and stop\./,
-    );
+    assert.match(q.fields.next.value.en, /\nNow also for the computer: arrows, OK, MENU, volume, play, previous, next and stop\./);
     assert.deepEqual(
       ["DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "DPAD_MIDDLE", "MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY", "PREV", "NEXT", "STOP"].map(cmd),
       ["DOWN", "LEFT", "RIGHT", "ENTER", "CONTEXT_MENU", "VOLUME_UP", "VOLUME_DOWN", "PLAY_PAUSE", "PREVIOUS_TRACK", "NEXT_TRACK", "STOP"],
@@ -275,6 +354,6 @@ test("buttons that do nothing get keys for the computer, and one that does anyth
     const b = R.activities["uc.main.a2"];
     await s.begin({ pin: "" });
     await s.answer({ bt_entity: "uc_bt.main.profile1", system: "windows", layout: "uk" });
-    await s.answer({ activity: "uc.main.a2", buttons: "no" });
+    await pageAnd(s, "uc.main.a2", NO);
     assert.deepEqual(b.buttons, {});
   }));

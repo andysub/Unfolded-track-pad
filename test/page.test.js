@@ -107,7 +107,7 @@ test("typing: spaces, corrections, clicks and closing", () =>
     assert.deepEqual(await app.take(), ["MOUSE_BTN_1"]);
     await p.box("d");
     assert.deepEqual(await app.take(), ["KEY_D"]);
-    await p.key("BrowserHome");
+    await p.key("MediaRecord"); // the round button does the same
     await p.box("e");
     assert.deepEqual(await app.take(), []);
   }));
@@ -614,11 +614,11 @@ test("CH buttons click, and drag while held", () =>
         await sleep(120);
       };
       await p.locator("#gear").click();
-      await pick("CH+", "Right / Left");
+      await pick("Click buttons", "Swapped");
       await ch(p, "ChannelUp", true);
       await ch(p, "ChannelUp", false);
       assert.deepEqual(await app.take(), ["MOUSE_BTN_2"]);
-      await pick("CH+", "Scroll");
+      await pick("Click buttons", "Scroll");
       await p.getByText("Done", { exact: true }).click();
       await held("ChannelUp", () => p.slide(0, 100));
       c = await app.take();
@@ -659,7 +659,7 @@ test("the settings change how the page works, and nothing reaches the PC meanwhi
     await pick("Scroll strip", "Left");
     await pick("Direction", "Reversed");
     await pick("Hold gestures", "Long");
-    await pick("Starts in", "Swipe");
+    await pick("Start in mode", "Swipe");
     await pick("Touch effects", "Off");
     await p.getByText("Change\u2026").click();
     await sleep(100);
@@ -1667,7 +1667,7 @@ test("two taps lock Ctrl and Shift, also for clicks after the keyboard has close
     await app.take(50);
     await tap();
     assert.deepEqual(await app.take(), []);
-    assert.match(await p.locator("#cue").textContent(), /needs Wi-Fi/);
+    assert.match(await p.locator("#cue").textContent(), /needs the PC helper and Wi-Fi/);
     await p.key("ArrowDown");
     assert.deepEqual(await app.take(), ["LCTRL+KEY_DOWN_ARROW"]);
     ws.close();

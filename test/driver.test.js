@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { start, get, page, helper, sleep } = require("./helpers");
+const { start, get, page, helper, sleep, until } = require("./helpers");
 
 async function withApp(opts, fn) {
   const app = await start(opts);
@@ -66,24 +66,26 @@ test("speed is checked, shared and kept", () =>
     assert.equal(c.last("speed").v, 5);
     c.close();
   }));
-test("drag: held before the movement, released after it", () =>
-  withApp({ delay: 20 }, async (app) => {
-    const h = helper(app);
-    await sleep(200);
-    const ws = await page();
-    assert.equal(ws.last("drag").on, true);
-    ws.say({ t: "drag", on: true });
-    ws.say({ t: "m", dx: 300, dy: 300 });
-    ws.say({ t: "drag", on: false });
-    const c = await app.take(1000);
-    assert.deepEqual(c, ["MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_46+MOUSE_Y_46"]);
-    assert.deepEqual(h.changes, [
-      { down: true, after: 0 },
-      { down: false, after: 3 },
-    ]);
-    h.stopped = true;
-    ws.close();
-  }));
+for (const plain of [false, true])
+  test("drag: held before the movement, released after it" + (plain ? ", with a helper from before 1.24" : ""), () =>
+    withApp({ delay: 20 }, async (app) => {
+      const h = helper(app, { plain });
+      await sleep(200);
+      const ws = await page();
+      assert.equal(ws.last("drag").on, true);
+      ws.say({ t: "drag", on: true });
+      ws.say({ t: "m", dx: 300, dy: 300 });
+      ws.say({ t: "drag", on: false });
+      const c = await app.take(1000);
+      assert.deepEqual(c, ["MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_127+MOUSE_Y_127", "MOUSE_X_46+MOUSE_Y_46"]);
+      assert.deepEqual(h.changes, [
+        { down: true, after: 0 },
+        { down: false, after: 3 },
+      ]);
+      h.stopped = true;
+      ws.close();
+    }),
+  );
 test("drag: the button is released when the page closes or goes quiet", () =>
   withApp({}, async (app) => {
     const h = helper(app);
@@ -233,7 +235,7 @@ test("settings are checked, shared and kept", () =>
       v = () => b.last("options").v;
     assert.equal(v().strip, "right");
     a.say({ t: "set", k: "strip", v: "left" });
-    await sleep(100);
+    await until(() => v().strip === "left");
     assert.equal(v().strip, "left");
     for (const [k, x] of [
       ["strip", "up"],
@@ -247,7 +249,7 @@ test("settings are checked, shared and kept", () =>
       a.say({ t: "set", k, v: x });
     a.say({ t: "set", k: "quick", v: { at: 0, id: "UNDO" } });
     a.say({ t: "set", k: "quick", v: { at: 1, id: "ALTTAB" } });
-    await sleep(100);
+    await until(() => v().quick[1] === "ALTTAB");
     assert.deepEqual(v().quick, ["UNDO", "ALTTAB", "PASTE", "DESKTOP", "NEXTTAB", "REFRESH"], "a key that is already there swaps places");
     a.close();
     b.close();
@@ -255,7 +257,7 @@ test("settings are checked, shared and kept", () =>
     const c = await page();
     assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["left", "UNDO"]);
     c.say({ t: "defaults" });
-    await sleep(100);
+    await until(() => c.last("options").v.strip === "right");
     assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["right", "TAB"]);
     assert.equal(c.last("layout").v, "uk");
     c.close();

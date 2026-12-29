@@ -1,162 +1,177 @@
 # PC Trackpad in detail
 
-The [README](../README.md) has the short version.
+The short version is in the [README](../README.md), setting up in [SETUP.md](SETUP.md).
+
+- [Features](#features): [the trackpad](#the-trackpad), [the buttons on the screen](#the-buttons-on-the-screen),
+  [the remote's own buttons](#the-remotes-own-buttons), [typing](#typing), [spelling suggestions](#spelling-suggestions),
+  [settings](#settings), [Wi-Fi](#wi-fi), [Macs](#macs)
+- [Limitations](#limitations)
+- [Troubleshooting](#troubleshooting)
+- [How it works](#how-it-works)
 
 ## Features
 
-- **Three trackpad modes**, switched at the top right and remembered:
-  - **Pointer** – slide to move, tap to click, hold for right-click. The faster the finger, the further the pointer goes for the same
-    distance; slowly, it moves little, for small targets with *Slow aiming* in the settings (off, light or normal). It starts off: Windows' *Enhance pointer precision*,
-    on by default, does the same, and both together are too slow. If you have that off, *Normal* makes small things easier to hit. A tap clicks where the pointer was, even if the finger rolls.
-    With the [PC helper](../README.md#optional-pc-helper-windows): hold and let go = right-click, **hold and slide = drag**. Lift your finger
-    briefly to carry on dragging with another stroke; tap to drop at once.
-    **Keep holding** about a second longer, until the pad turns violet, and slide to drag with the **right** button
-    (needs the helper from 1.8.2 or newer).
-    A ring around the finger and a label at the top of the pad show each stage: amber = held, green = dragging,
-    violet = right button. The finger needn't be perfectly still, and the pointer stays put while you hold.
-  - **Swipe** – swipe for arrow keys (keep sliding or rest your finger to repeat), tap = Enter,
-    double tap = Esc, long press = menu key. Made for Steam Big Picture, media centres and menus.
-  - **Circle** – draw circles to scroll, like an iPod click wheel; clockwise scrolls down.
-- **Pointer speed** – the *Speed* button at the top right steps through five speeds and is remembered.
-- **Browser shortcuts** in the full-screen view: back, forward, reload, next tab, new tab, close tab.
-- **Settings** – the last button at the top of the full-screen view: theme (Classic, Fire, Miami or Terminal; the remote's own
-  keyboard keeps its look), pointer and scroll speed, scroll direction (for the
-  strip and CH-hold), hold gestures (short 0.4 s, normal 0.55 s, long 0.8 s, or off:
-  then holding never right-clicks, drags or opens the menu, and right-click can be a quick key), the mode it starts in, touch effects, the
-  scroll strip left, right or off, the keyboard, its layout and spelling suggestions, and Windows or Mac shortcuts. *Reset* puts everything back
-  except the layout and the computer. They are kept by the integration and survive updates.
-- **CH+ / CH−** in the full-screen view are the left and right mouse button: press to click, or hold one and slide to drag
-  (needs the PC helper; the finger may lift and carry on while the button is held). *Settings* can swap them or give them
-  back their old job: hold one while sliding to scroll or zoom, as below.
-- **Scroll strip** on the right edge, and with CH set to *Scroll*, **hold CH+ or CH− while sliding** to scroll in any mode
-  (full-screen view); a short press scrolls three notches.
-- **Zoom without pinching** – with CH set to *Scroll*, hold CH+ or CH− and slide **sideways**: right zooms in, left zooms out
-  (Ctrl + / Ctrl − on the PC). Each slide picks scroll or zoom by its first movement.
-- **HOME opens the keyboard** (firmware 2.15 or later, full-screen view) – a short press opens the
-  remote's keyboard on the type bar, a second press closes it. Press and hold HOME still goes to the
-  home screen. The integration checks the firmware and only takes HOME over on 2.15+.
-- **Sideways keyboard** (off by default, *Settings > Keyboard > Typing with > Sideways*) – HOME or a tap on the type bar opens a keyboard of
-  the integration's own, for a remote turned on its side. *Turn* swaps the side, *Close* or HOME closes it. Letters follow
-  the keyboard layout, *&123* has the symbols that layout can type, *Fn* has F1–F12, arrows, Home / End and shortcuts. Ctrl,
-  Alt, Win and Shift apply to the next key, also several together; two
-  quick taps lock them until the next tap, also for clicks and the d-pad once the keyboard is closed (clicks only over Wi-Fi); Shift twice is caps lock. Backspace and the arrows repeat when
-  held. The d-pad turns with it. Suggestions also use where the finger landed. The screen reports one finger at a time, so
-  very fast typing with two thumbs may lose a letter; the log counts keys and never holds the text.
-  With the PC helper it opens by itself when a click from the trackpad goes into a text field, and closes when you leave the
-  field. That is off until you switch it on (*Settings > Keyboard > Open when I click into text*, or hold *Type*). If you close it, it stays closed until you click into a field again.
-  Not wanted? Just slide: until you have typed something, that closes it and moves the pointer on.
-- **The same on a page and in full screen** – three modes at the top (hold *Pointer* for its speed) and five buttons at the foot. A tap does what the button says.
-  Hold it, or press and slide up, and related things appear above it: slide on to one and let go, or let go first and tap one. Things
-  one often does twice (Next tab, Undo, Zoom) keep the menu open. A touch beside it closes it and clicks nothing on the PC. *Close app*
-  and *Close tab* are only in there, so that a stray thumb can't do it.
-- **Which keyboard where** – the sideways keyboard is drawn by the page, so it also works in the panel. The remote's own keyboard only
-  comes up in full screen: *Type* goes there, and it closes itself when you press HOME or the PC leaves the text field.
-- **Copy menu** – after dragging with the left button, for example over text: Copy, Cut, Paste, Search and History
-  (Windows + V, which Windows offers to switch on the first time). It presses shortcuts and never reads the clipboard. *Search*
-  copies, opens a tab, pastes and presses Enter; it only shows with a browser in front, and stops if the new tab doesn't take the
-  cursor. The menu can't tell a selection from a window that was moved. *Settings > Quick keys* switches it off.
-- **Scrolling** – over Wi-Fi in 120ths of a wheel notch, over Bluetooth in whole notches. A few older programs only understand whole
-  notches and may scroll oddly. *Glide on after a flick* lets the page run on; the next touch or key on the remote ends it.
-- **Wi-Fi** (*Settings > Connection*) – movement, clicks, scrolling and typing go to the PC helper instead of through
-  Bluetooth. Characters are typed as themselves, so the layout setting only matters for shortcuts. The status shows
-  *PC ready • Wi-Fi* while it is in use. Windows doesn't let the helper type or click on the sign-in screen, in
-  administrator prompts and in programs run as administrator. While such a program is in front (Task Manager, say), that goes for
-  everything, the pointer too: it all goes over Bluetooth, if the PC is connected, and otherwise the page says so. [Bluetooth or Wi-Fi?](../README.md#bluetooth-or-wi-fi) compares the two. The log has
-  the times of both; Bluetooth's end when the remote has accepted the command, Wi-Fi's when the PC has carried it out.
-- **Look-alike characters** from the keyboard's autocorrect (non-breaking or thin spaces, curly quotes,
-  dashes, …) are typed as their plain versions; anything still skipped is logged with its code point.
-- **Touch slider scrolling** – point the Remote 3's touch slider at the *PC Scroll* entity.
-- Subtle visuals: a glow under the finger, a fading trail, tap ripples, swipe arrows and the scroll ring.
-- **Typing with the remote's keyboard** – open the full-screen view and tap the text box; whatever you type,
-  delete or correct is replayed on the PC live (corrections and suggestions included).
-- **One-tap typing** (optional PC helper) – click into a text field on the PC and a type bar slides in
-  ("Tap to type into “Message #general”"); one tap opens the keyboard. Click out of the field and the
-  keyboard closes again.
-- **Trackpad and keyboard together** – in full screen the trackpad stays usable while the keyboard is open,
-  so you can click into the next field and keep typing.
-- **Quick keys** – a row of six keys of your choice above the buttons, off until you switch it on. *Settings → Quick keys* shows it and changes any of them,
-  for example to Undo, Cut, Select all, Find, Save, Play / pause or Task view.
-- **Keyboard layouts** – US, US International, UK, German, Swiss German, French (AZERTY), Spanish, Italian,
-  Swedish / Finnish, Norwegian and Danish. The Bluetooth link sends key *positions*, so pick the layout Windows
-  uses (the button next to Enter in full screen). Every character is checked against Windows' own layouts.
-- **Spelling suggestions (English)** – after a word that looks mistyped, the likely one (or two) appears on a button beside the
-  text box. Tap it to correct the word; a space is
-  added if there is none yet. Backspace straight after puts yours back, and going back to a word offers it again. It stays quiet when two words are
-  about as likely, for capitals in the middle of a sentence, for anything with digits, dots or @, when several words
-  in a row aren't English, and – with the PC helper – in password fields, terminals and code editors. A word you wave
-  away twice isn't questioned again (slips of very common words, like "teh", only if you put yours back and carry on).
-  On by default with the UK and US layouts; the switch, and a button to forget
-  the learned words, are in the settings. It can't notice a typo that is a word itself
-  ("form" for "from").
-- **Physical buttons** – the d-pad and OK send arrow keys and Enter to the PC; volume buttons stay with
-  your AV receiver.
-- **Connection at a glance** – the pad turns red with "Reconnecting…" while it isn't connected, and
-  reconnects within a second after the remote wakes up.
-- **Macs** (untested) – choose Mac in the setup or settings for ⌘ shortcuts. The layouts are the Windows ones, so on a UK
-  Mac pick *British – PC* as the input source if symbols come out wrong.
-- Works with any OS that accepts a Bluetooth keyboard/mouse (developed on Windows 11).
+"With the helper" means: needs the [PC helper](SETUP.md#the-pc-helper-windows) on a Windows PC.
+
+### The trackpad
+
+There are three modes, at the top of the trackpad:
+
+| Mode | Slide | Tap | Hold |
+|---|---|---|---|
+| **Pointer** | Moves the pointer | Click | Right-click, or drag (below) |
+| **Swipe**, for media centres and menus | Arrow keys; keep sliding to repeat | Enter; twice is Esc | Menu key |
+| **Circle** | Draw circles to scroll; clockwise is down | | |
+
+**Dragging** (with the helper), in Pointer mode:
+
+1. Hold until the ring turns amber, then slide. The ring turns green: you are dragging.
+2. To drag further, lift your finger and carry on with another stroke within a moment.
+3. Tap to drop at once, or just wait.
+
+To drag with the right button, keep holding about a second longer, until the ring turns violet. If you let go without sliding, it's a
+right-click.
+
+**After dragging over text,** a menu offers Copy, Cut, Paste, Search and History (Windows + V). It only presses the shortcuts and never reads
+your clipboard. *Search* needs a browser in front.
+
+**Scrolling:** use the strip at the side, or Circle mode. The remote's touch slider scrolls too, if you give it the entity *PC Scroll*.
+
+**Small targets:** the pointer goes further the faster you slide. If small things are hard to hit, try *Slow aiming*. It is off at first,
+because Windows' *Enhance pointer precision* does the same, and both together feel too slow.
+
+### The buttons on the screen
+
+- **Tap** a button for what it says.
+- **Hold it, or press and slide up,** for more of the kind. *Start*, for example, has apps, windows and sleep behind it.
+- **Close app and Close tab** are only in those menus, so you don't hit them by accident.
+- **Quick keys** are six more buttons of your choice, such as Undo, Find or Play. Switch them on in the settings.
+
+### The remote's own buttons
+
+You choose them in the [setup](SETUP.md#what-the-setup-asks): one for the keyboard, one for the left and one for the right click.
+
+- **Click buttons:** press to click. In full screen, hold one and slide to drag (with the helper).
+- **On a normal page,** holding a click button takes hold of what is under the pointer. Slide, then tap to drop it.
+- **Click buttons that scroll instead:** set *Click buttons* to *Scroll*. In full screen, hold one and slide up or down to scroll, or sideways
+  to zoom.
+- **HOME for the keyboard** needs firmware 2.15 in full screen. Holding HOME still goes to the home screen.
+- **Other buttons and icons:** the entity *PC Buttons* has around 40 commands to put on them.
+
+### Typing
+
+There are two keyboards. Choose one in *Settings > Keyboard*:
+
+| | Remote's own | Sideways |
+|---|---|---|
+| Where | Full screen only | On the page and in full screen |
+| Hold the remote | Upright | On its side; *Turn* swaps the side |
+| Extras | Word suggestions of the remote | Ctrl, Alt, Win, F keys, arrows, shortcuts |
+| Opens by itself when you click into text | No, but a bar appears: one tap opens it (with the helper) | Yes, if you switch it on (with the helper) |
+
+- **What you type goes to the PC at once,** corrections included.
+- **The trackpad keeps working** in full screen while the remote's own keyboard is open.
+- **Sideways: Ctrl, Alt, Win and Shift** apply to the next key. Tap one twice to lock it.
+- **Sideways: not wanted right now?** Slide on the pad before you type, and it closes.
+- **Layouts:** US, US International, UK, German, Swiss German, French, Spanish, Italian, Swedish / Finnish, Norwegian and Danish. Pick the
+  one your computer uses, or some characters come out wrong.
+
+### Spelling suggestions
+
+English only, and on at first with the UK and US layouts.
+
+- After a word that looks mistyped, the likely one appears next to the text box. Tap it to correct the word. Nothing changes by itself.
+- Backspace straight after puts your word back.
+- Wave a suggestion away twice, and that word isn't questioned again. *Forget* in the settings clears these words.
+- It stays quiet for names, numbers and other languages. With the helper, also in password fields, terminals and code editors.
+- It can't notice a mistake that is a word itself, such as "form" for "from".
+
+### Settings
+
+Hold *Type* and choose *Settings*. They are kept when you update.
+
+| Setting | What it does |
+|---|---|
+| Theme, touch effects | How it looks. The remote's own keyboard keeps its look |
+| Pointer speed | Five steps. Also there when you hold *Pointer* |
+| Slow aiming | Slows the pointer down for small targets |
+| Hold gestures | How long to hold: short 0.4 s, normal 0.55 s, long 0.8 s. *Off* switches right-click and drag by holding off |
+| Click buttons | Click, click with left and right swapped, or scroll and zoom. In full screen |
+| Start in mode | The mode it opens with |
+| Scrolling | Speed, direction, gliding on after a flick, and where the strip is |
+| Connection | Bluetooth or Wi-Fi |
+| Keyboard | Which one, the layout, spelling suggestions |
+| Shortcuts for | Windows or Mac |
+| Quick keys | The extra row of keys, and the copy menu |
+
+*Reset* puts everything back, except the computer and the keyboard layout.
+
+### Wi-Fi
+
+With the helper, the pointer, clicks, scrolling and typing can go over Wi-Fi instead of Bluetooth. The status then says
+*PC ready • Wi-Fi*. When Wi-Fi can't do something, Bluetooth takes over, if the PC is paired.
+[Bluetooth or Wi-Fi?](SETUP.md#bluetooth-or-wi-fi) compares the two.
+
+### Macs
+
+Untested, so reports are welcome. Choose Mac in the setup for ⌘ shortcuts. The keyboard layouts are the Windows ones: if symbols come out wrong
+with a UK layout, pick *British – PC* as the input source on the Mac.
+
+## Limitations
+
+- **One finger at a time.** The remote's screen reports no more, so there is no pinching or two-finger scrolling. Typing very fast with two
+  thumbs may lose a letter.
+- **Dragging needs the helper.** The remote's Bluetooth can click, but not hold a mouse button.
+- **Programs run as administrator,** such as Task Manager, don't accept anything from a normal helper. Bluetooth takes over there, but can't
+  drag. [What to do](SETUP.md#programs-run-as-administrator)
+- **Over Bluetooth, only characters on your keyboard layout** can be typed. Others are skipped, and the page says how many.
+- **The remote's own keyboard can't open by itself.** It needs a tap or a button.
+
+## Troubleshooting
+
+### Setting up
+
+- **"Pair your computer first":** the remote knows no Bluetooth computer yet. [Pair it](SETUP.md#pair-the-pc-over-bluetooth), or go on
+  with Wi-Fi only.
+- **"API key not accepted":** run the setup again and enter the PIN.
+
+### Connection
+
+- **The pad is red.** The line at the top says what is missing. It reconnects by itself, usually within a second or two after the remote wakes up.
+- **"No Wi-Fi link, using Bluetooth".** Run the helper's `Install.cmd` again and allow Wi-Fi. Enter the helper code from the last page of the
+  setup if it asks. On a guest network, the PC and the remote may not see each other.
+- **"Windows blocks this over Wi-Fi",** or the pointer stops when Task Manager is in front: a program run as administrator.
+  [What to do](SETUP.md#programs-run-as-administrator)
+- **The PC doesn't wake up.** [What to check](SETUP.md#the-pc-doesnt-wake-up)
+
+### Pointer and dragging
+
+- **Small things are hard to hit.** Set *Slow aiming* to *Normal*. If the pointer then feels slow, use *Light*, or switch off
+  *Enhance pointer precision* in Windows.
+- **The pointer jumps about.** Restart the remote.
+- **Dragging doesn't work.** Check at the bottom of the settings that the PC helper is connected. If not, run `Install.cmd` again.
+
+### Typing
+
+- **Wrong characters.** Pick the layout your computer uses: *Settings > Keyboard*.
+- **No type bar or keyboard after clicking into text.** Check that the PC helper is connected, as above. For the sideways keyboard, also switch on
+  *Open by itself when I click into text*.
+
+### The log
+
+The entity *PC Trackpad log* shows the newest events. It helps a lot in a report. It never holds what you type, but it does name apps and
+text fields, so look through it before you share it.
 
 ## How it works
 
 ```
-finger on the web view ──WebSocket──▶ integration (on the remote) ──Core REST API──▶ Bluetooth HID entity ──▶ PC
+finger on the web view ──WebSocket──▶ integration (on the remote) ──Core REST API──▶ Bluetooth ──▶ PC
+                                                                  └──encrypted, over Wi-Fi──▶ PC helper
 ```
 
-- The page runs inside the remote's web view and talks to the integration over a WebSocket on port
-  10778. Every request must carry a random cookie created at install, so other devices on the network
-  can't use it.
-- Pointer movement is accumulated and sent one request at a time, so a slow request never builds a
-  backlog – whatever moved in the meantime goes out in the next one. Moves are clamped to the HID range
-  (±127 per report).
-- Mouse moves are `MOUSE_X_n+MOUSE_Y_n` (both axes in one request; separately if the firmware refuses that), clicks `MOUSE_BTN_1/2/3`, scrolling `MOUSE_WHEEL_n`, keys
-  `KEY_…` with `LSHIFT+` / `RALT+` modifiers, all through `remote.send_cmd` on the Bluetooth entity.
-- The remote only shows its own keyboard in the **full-screen** web view, which is why typing opens there.
-
-## Limitations
-
-- The web view is single-touch (tested: one touch point, no motion sensors, no vibration or sound) – hence the
-  scroll strip, CH-hold scrolling and Circle mode instead of two-finger gestures.
-- Click-and-drag needs the PC helper: the remote's Bluetooth sends clicks, not button down/up. It can't drag
-  windows that run as administrator (Windows blocks that).
-- Characters that the selected keyboard layout can't produce are skipped (the page tells you how many).
-- The remote won't pop its keyboard up by itself (a page can't open it without a tap or a button press):
-  on firmware 2.15+ HOME opens it, otherwise one tap on the type bar does; with the helper it closes by
-  itself when the PC leaves the text field.
-- Physical buttons only reach the page in the full-screen view; in the small panel the activity's own
-  button mapping applies. Commands of *PC Buttons* can be put there. `DRAG` takes hold of what is under the pointer;
-  slide, then tap or press again to drop it. (A page isn't told when a button is let go, so it can't be hold-to-drag as in full screen.)
-
-## Troubleshooting
-
-- **Setup says "Pair your computer first".** The remote has no Bluetooth device profile yet:
-  [pair the PC](../README.md#pair-the-pc-over-bluetooth), then continue the setup. Or go on with Wi-Fi only.
-- **It says "No Wi-Fi link, using Bluetooth".** Check that the helper runs and was allowed to use Wi-Fi: run `Install.cmd` again
-  with the code from the end of the setup. The log says "another key was refused" when the code is an old one. Guest networks and
-  "client isolation" keep the PC and the remote apart.
-- **Small things are hard to hit.** Set *Slow aiming* to *Normal* (in the settings, or hold *Pointer*). If the pointer then
-  feels slow, Windows' *Enhance pointer precision* is on as well: switch that off, or use *Light*. A lower pointer speed helps too.
-- **The pointer stops over Wi-Fi with Task Manager in front.** Windows keeps normal programs out of those run as administrator.
-  Update the PC helper: since 1.20 Bluetooth takes over there. Without Bluetooth, install the helper with `Install-Admin.cmd`.
-- **"Not possible here over Wi-Fi".** Windows keeps the helper out of this program or screen, and Bluetooth isn't connected.
-
-- **The log.** The *PC Trackpad log* sensor shows the newest 30 events (pages, keyboard focus and where it
-  came from – `via tap`, `via HOME`, `via button/OK` – skipped characters with their code points, firmware,
-  how often holding worked or was missed, battery level and chip temperature where the remote gives them)
-  plus the last 3 PC focus changes (app and the label of the focused field; nothing you type is logged).
-  The full history (last 300 lines) is at
-  `http://<remote-ip>:10778/log` with the header `X-Agent-Token: <PC helper token>`, e.g.
-  `curl.exe -H "X-Agent-Token: <token>" http://<remote-ip>:10778/log`. It survives restarts, except for the
-  PC focus changes, which are only kept in memory.
-
-- **The pad is red.** The page has lost its link to the integration (for example right after the remote
-  woke up) or the PC isn't reachable over Bluetooth – the status line says which. It reconnects by itself;
-  a tap on *Type* while it's red opens the keyboard as soon as the link is back.
-- **The pointer jumps back or moves erratically.** Restart the remote – a stuck touch state on the remote
-  once reported bogus touch positions. The trackpad also ignores touch reports that jump further than a
-  finger can move between two events.
-- **Wrong characters on the PC.** Pick the keyboard layout that Windows uses: the button next to Enter in full screen.
-- **Dragging doesn't work, or only with the left button.** Download the current helper and open `Install.cmd`
-  again; it keeps your settings.
-- **No type bar when clicking into a PC text field.** Check that the helper runs (Task Scheduler →
-  "PC Trackpad focus helper", or a hidden `powershell.exe` running `pc-focus-helper.ps1`) and that the
-  settings are right: run `Install.cmd` again, it checks them.
+- **The page** runs in the remote's web view and talks to the integration on port 10778. Every request needs a random cookie, so other devices
+  on your network can't use it.
+- **Movement** is added up and sent one request at a time, so a slow one never causes a queue.
+- **Over Bluetooth,** the integration sends commands such as `MOUSE_X_5+MOUSE_Y_2`, `MOUSE_BTN_1` or `LSHIFT+KEY_A` with `remote.send_cmd`.
+  These are key positions, which is why the keyboard layout matters.
+- **Over Wi-Fi,** the helper types the characters themselves, and scrolls in finer steps than a mouse wheel's.

@@ -67,7 +67,16 @@ function btn(text, on, fn, cls) {
   b.addEventListener("click", fn);
   return b;
 }
-const row = (name, ...what) => el("div", { className: "set" }, el("span", { textContent: name }), ...what);
+// name: the label, or [label, what it means] where the label alone doesn't say it
+const row = (name, ...what) => {
+  const [label, about] = [].concat(name);
+  return el(
+    "div",
+    { className: "set" },
+    el("span", { textContent: label }, ...(about ? [el("small", { textContent: about })] : [])),
+    ...what,
+  );
+};
 const set = (k, v) => send({ t: "set", k, v });
 const choice = (name, k, all) =>
   row(name, el("div", { className: "seg" }, ...Object.entries(all).map(([v, t]) => btn(t, opts[k] === v, () => set(k, v)))));
@@ -92,9 +101,9 @@ function showSettings() {
           showSettings();
         }),
       ),
-      choice("Row of quick keys above the buttons", "quickrow", { on: "On", off: "Off" }),
-      choice("Copy menu after a drag", "menu", { on: "On", off: "Off" }),
-      el("p", { textContent: "Tap a quick key, then choose what it does." }),
+      choice(["Row of quick keys", "Six extra keys above the buttons"], "quickrow", { on: "On", off: "Off" }),
+      choice(["Copy menu", "Copy, Cut and Paste after a drag"], "menu", { on: "On", off: "Off" }),
+      el("p", { textContent: "To change one, tap it and choose below." }),
       el(
         "div",
         { className: "keys" },
@@ -123,9 +132,9 @@ function showSettings() {
           showSettings();
         }),
       ),
-      choice("Typing with", "kb", { remote: "Remote's", sideways: "Sideways" }),
-      ...(opts.kb === "sideways" ? [choice("Open when I click into text", "kbpop", { on: "On", off: "Off" })] : []),
-      row("Layout on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
+      choice("Type with", "kb", { remote: "Remote's own", sideways: "Sideways" }),
+      ...(opts.kb === "sideways" ? [choice("Open by itself when I click into text", "kbpop", { on: "On", off: "Off" })] : []),
+      row("Layout set on the computer", btn(layouts[layout] || layout, false, pickLayout, "go")),
       row(
         "Spelling suggestions (English)",
         el(
@@ -164,21 +173,30 @@ function showSettings() {
     choice("Touch effects", "effects", { on: "On", off: "Off" }),
     h("Pointer"),
     stepper("Speed", speed, (v) => send({ t: "speed", v })),
-    choice("Slow aiming", "aim", { normal: "Normal", light: "Light", off: "Off" }),
-    choice("Hold gestures", "hold", { off: "Off", short: "Short", normal: "Normal", long: "Long" }),
-    choice("CH+ / CH\u2212", "ch", { clicks: "Left / Right", swapped: "Right / Left", scroll: "Scroll" }),
-    choice("Starts in", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }),
+    choice(["Slow aiming", "Easier to hit small things"], "aim", { off: "Off", light: "Light", normal: "Normal" }),
+    choice(["Hold gestures", "For right-click and drag"], "hold", {
+      off: "Off",
+      short: "Short",
+      normal: "Normal",
+      long: "Long",
+    }),
+    choice(["Click buttons", "What they do in full screen"], "ch", {
+      clicks: "Click",
+      swapped: "Swapped",
+      scroll: "Scroll",
+    }),
+    choice("Start in mode", "start", { last: "Last", pointer: "Pointer", swipe: "Swipe", circle: "Circle" }),
     h("Scrolling"),
     stepper("Speed", opts.scrollspeed, (v) => set("scrollspeed", v)),
     choice("Direction", "scroll", { normal: "Normal", reversed: "Reversed" }),
-    choice("Glide on after a flick", "glide", { off: "Off", on: "On" }),
-    choice("Scroll strip", "strip", { left: "Left", right: "Right", off: "Off" }),
+    choice(["Glide", "Keeps scrolling after a flick"], "glide", { off: "Off", on: "On" }),
+    choice(["Scroll strip", "At the side of the trackpad"], "strip", { left: "Left", right: "Right", off: "Off" }),
     h("Computer"),
     choice("Connection", "link", { bluetooth: "Bluetooth", wifi: "Wi-Fi" }),
     row(
       "Keyboard",
       btn(
-        (opts.kb === "sideways" ? "Sideways" : "Remote's") + "\u2026",
+        (opts.kb === "sideways" ? "Sideways" : "Remote's own") + "\u2026",
         false,
         () => {
           kbPage = true;
@@ -189,7 +207,7 @@ function showSettings() {
     ),
     choice("Shortcuts for", "system", { windows: "Windows", mac: "Mac" }),
     row(
-      "Quick keys",
+      ["Quick keys", "And the copy menu"],
       btn(
         "Change\u2026",
         false,

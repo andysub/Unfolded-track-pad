@@ -8,28 +8,27 @@
 # 3. Draws a ring round the mouse pointer while you hold a finger on the trackpad: amber = let go to right-click
 #    or slide to drag, violet = drag with the right button, green = dragging. Clicks go through it. -NoRing turns
 #    it off, and -Demo shows it once without a remote.
-# 4. Only if you allowed it when installing: moves the pointer and types what comes from the remote over Wi-Fi, instead of
-#    Bluetooth. The helper connects to the remote, nothing listens on this PC. The key is never sent; it encrypts everything
-#    and makes sure that it comes from your remote. Without a key in settings.json this part isn't even loaded.
-#
+# 4. Only if you allowed it when installing (-Wifi): moves the pointer and types what comes from the remote over Wi-Fi, instead
+#    of Bluetooth.
 # 5. Tells the remote which apps it can open: those pinned to the taskbar, and shortcuts you put in the Apps folder (Apps.cmd opens
 #    it). When you pick one it opens, or comes to the front if it is running. It opens nothing that isn't on that list. It can also
 #    put the PC to sleep, and tells the remote the address of the network card, which it needs to wake the PC. -NoSleep turns that off.
 #
-# The token also opens the integration's log. Stop the script with Ctrl+C.
+# All of it goes through one connection, which the helper opens to the remote: nothing listens on this PC. The key is never sent; it
+# encrypts everything and makes sure that it comes from your remote. Stop the script with Ctrl+C.
 #
 # Install it with Install.cmd. To watch it at work instead, run it in a window:
-#   powershell -ExecutionPolicy Bypass -File pc-focus-helper.ps1 -Remote ADDRESS -Token TOKEN
-param([string]$Remote, [string]$Token, [string]$Key, [int]$Port = 10778, [switch]$NoDrag, [switch]$NoRing, [switch]$NoSleep, [switch]$Demo)
+#   powershell -ExecutionPolicy Bypass -File pc-focus-helper.ps1 -Remote ADDRESS -Key KEY
+param([string]$Remote, [string]$Key, [int]$Port = 10778, [switch]$Wifi, [switch]$NoDrag, [switch]$NoRing, [switch]$NoSleep, [switch]$Demo, [switch]$Check)
 $settingsFile = Join-Path $PSScriptRoot 'settings.json'          # written by the installer
 if (Test-Path $settingsFile) {
   $s = Get-Content $settingsFile -Raw | ConvertFrom-Json
   if (-not $Remote) { $Remote = $s.Remote }
-  if (-not $Token) { $Token = $s.Token }
   if (-not $Key) { $Key = $s.Key }
   if ($s.NoDrag) { $NoDrag = $true }
   if ($s.NoRing) { $NoRing = $true }
   if ($s.NoSleep) { $NoSleep = $true }
+  if ($s.Wifi) { $Wifi = $true }
 }
 
 # ---- the ring: a small window of its own that follows the pointer, never gets clicks or the focus, and is
@@ -142,11 +141,9 @@ if ($Demo) {
   foreach ($step in @(@(1, 290), @(2, 900), @(3, 1200), @(5, 1500), @(0, 500), @(1, 290), @(2, 700), @(4, 1500), @(0, 500))) { Set-Ring $step[0]; Start-Sleep -Milliseconds $step[1] }
   exit 0
 }
-if (-not $Remote -or -not $Token) { Write-Host "The remote's address and the token are missing. Run Install.cmd, or use -Remote and -Token."; exit 1 }
-# ---- Wi-Fi: src/wifi.js in the integration is the other end and describes the messages
-if ($Key) {
-  try {
-    Add-Type -TypeDefinition @'
+if (-not $Remote -or -not $Key) { Write-Host "The remote's address and the key are missing. Run Install.cmd, or use -Remote and -Key."; exit 1 }
+# ---- the connection to the remote: src/wifi.js in the integration is the other end and describes the messages
+Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.IO; using System.Net.Sockets; using System.Runtime.InteropServices; using System.Security.Cryptography; using System.Text; using System.Threading;
 namespace PcTrackpad {
   public static class Wifi {
@@ -170,9 +167,21 @@ namespace PcTrackpad {
     [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthority(IntPtr sid, uint n);
     [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
 
-    public static volatile bool Connected; public static int Done;
-    public static void Start(string host, int port, string key) {
-      var t = new Thread(() => { while (true) { try { Talk(host, port, Hex(key)); } catch (Exception) { } Connected = false; Thread.Sleep(2000); } });
+    // What the remote wants this PC to do now, as JSON, how often it said so, and when. null: it isn't there.
+    public static volatile string State; public static volatile int Number; public static long Heard; public static int Done;
+    static readonly AutoResetEvent news = new AutoResetEvent(false); static readonly object gate = new object();
+    static Stream stream; static Lane mine; static TcpClient open; static bool allowed; static string flags = "";
+    public static bool Wait(int ms) { return news.WaitOne(ms); }
+    // A report to the remote. false: it isn't there, or its integration is from before 1.24.
+    public static bool Report(string json) {
+      lock (gate) { if (State == null || stream == null) return false; try { var f = mine.Seal("r " + json); stream.Write(f, 0, f.Length); return true; } catch (Exception) { return false; } }
+    }
+    public static double Quiet { get { return (DateTime.UtcNow - new DateTime(Interlocked.Read(ref Heard))).TotalSeconds; } }
+    // After the PC has slept the old connection is dead, but nobody says so.
+    public static void Again() { try { var c = open; if (c != null) c.Close(); } catch (Exception) { } }
+    public static void Start(string host, int port, string key, bool wifi, bool drag) {
+      allowed = wifi; flags = (wifi ? "" : " nowifi") + (drag ? "" : " nodrag");
+      var t = new Thread(() => { while (true) { try { Talk(host, port, Hex(key)); } catch (Exception) { } lock (gate) { State = null; stream = null; open = null; } news.Set(); Thread.Sleep(1500); } });
       t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.Start();
     }
     static byte[] Hex(string s) { var b = new byte[s.Length / 2]; for (int i = 0; i < b.Length; i++) b[i] = Convert.ToByte(s.Substring(2 * i, 2), 16); return b; }
@@ -204,22 +213,39 @@ namespace PcTrackpad {
     }
     static byte[] Read(Stream s, int n) { var b = new byte[n]; for (int i = 0; i < n;) { int r = s.Read(b, i, n - i); if (r <= 0) throw new EndOfStreamException(); i += r; } return b; }
 
+    // Connects and proves the key. null: something answers that isn't the integration, or one from before 1.15.
+    static Stream Meet(TcpClient tcp, string host, int port, byte[] key, out Lane mine, out Lane its) {
+      mine = its = null; var wait = tcp.BeginConnect(host, port, null, null); if (!wait.AsyncWaitHandle.WaitOne(3000)) throw new TimeoutException(); tcp.EndConnect(wait);
+      tcp.NoDelay = true; tcp.ReceiveTimeout = 14000; tcp.SendTimeout = 3000; var s = tcp.GetStream();
+      var nonce = new byte[16]; using (var r = RandomNumberGenerator.Create()) r.GetBytes(nonce);
+      string cn = BitConverter.ToString(nonce).Replace("-", "").ToLowerInvariant();
+      var hello = Encoding.ASCII.GetBytes("GET /pc HTTP/1.1\r\nHost: " + host + "\r\nConnection: Upgrade\r\nUpgrade: pc-trackpad\r\nX-Nonce: " + cn + "\r\n\r\n"); s.Write(hello, 0, hello.Length);
+      var head = new StringBuilder(); while (!head.ToString().EndsWith("\r\n\r\n")) { if (head.Length > 2000) return null; head.Append((char)Read(s, 1)[0]); }
+      string h = head.ToString(); int at = h.IndexOf("X-Nonce: ", StringComparison.OrdinalIgnoreCase); if (!h.StartsWith("HTTP/1.1 101") || at < 0) return null;
+      string sn = h.Substring(at + 9, 32); mine = new Lane(key, cn, sn, "remote"); its = new Lane(key, cn, sn, "pc"); return s;
+    }
+    static string Hear(Stream s, Lane its) { var l = Read(s, 2); int len = l[0] << 8 | l[1]; if (len > 8192) throw new InvalidDataException(); return its.Open(Read(s, len)); }
     static void Talk(string host, int port, byte[] key) {
       using (var tcp = new TcpClient()) {
-        var wait = tcp.BeginConnect(host, port, null, null); if (!wait.AsyncWaitHandle.WaitOne(3000)) return; tcp.EndConnect(wait);
-        tcp.NoDelay = true; tcp.ReceiveTimeout = 14000; tcp.SendTimeout = 3000; var s = tcp.GetStream();
-        var nonce = new byte[16]; using (var r = RandomNumberGenerator.Create()) r.GetBytes(nonce);
-        string cn = BitConverter.ToString(nonce).Replace("-", "").ToLowerInvariant();
-        var hello = Encoding.ASCII.GetBytes("GET /pc HTTP/1.1\r\nHost: " + host + "\r\nConnection: Upgrade\r\nUpgrade: pc-trackpad\r\nX-Nonce: " + cn + "\r\n\r\n"); s.Write(hello, 0, hello.Length);
-        var head = new StringBuilder(); while (!head.ToString().EndsWith("\r\n\r\n")) { if (head.Length > 2000) return; head.Append((char)Read(s, 1)[0]); }
-        string h = head.ToString(); int at = h.IndexOf("X-Nonce: ", StringComparison.OrdinalIgnoreCase); if (!h.StartsWith("HTTP/1.1 101") || at < 0) return;      // an integration from before 1.15
-        string sn = h.Substring(at + 9, 32); Lane mine = new Lane(key, cn, sn, "remote"), its = new Lane(key, cn, sn, "pc");
-        var f = mine.Seal("hello 4"); s.Write(f, 0, f.Length);
+        Lane me, its; var s = Meet(tcp, host, port, key, out me, out its); if (s == null) return;
+        var f = me.Seal("hello 5" + flags); s.Write(f, 0, f.Length); lock (gate) { mine = me; stream = s; open = tcp; }
         while (true) {
-          var l = Read(s, 2); int len = l[0] << 8 | l[1]; if (len > 8192) return;
-          string m = its.Open(Read(s, len)); Connected = true;                                 // only the remote with this key gets this far
-          f = mine.Seal(Do(m) ? "1" : "0"); s.Write(f, 0, f.Length);
+          string m = Hear(s, its); Interlocked.Exchange(ref Heard, DateTime.UtcNow.Ticks);     // only the remote with this key gets this far
+          bool good = true; if (m.StartsWith("s ")) { State = m.Substring(2); Number++; news.Set(); } else if (m != "p") good = allowed && Do(m);
+          lock (gate) { f = me.Seal(good ? "1" : "0"); s.Write(f, 0, f.Length); }
         }
+      }
+    }
+    // For the installer: 0 the code fits, 2 it doesn't, 3 nobody there, 4 no integration, or one from before 1.24.
+    public static int Check(string host, int port, string key) {
+      using (var tcp = new TcpClient()) {
+        Lane me, its; Stream s;
+        try { s = Meet(tcp, host, port, Hex(key), out me, out its); } catch (Exception) { return 3; }
+        if (s == null) return 4;
+        try { tcp.ReceiveTimeout = 3000; var f = me.Seal("hello check"); s.Write(f, 0, f.Length); return Hear(s, its) == "ok" ? 0 : 4; }
+        catch (EndOfStreamException) { return 2; }
+        catch (IOException e) { var x = e.InnerException as SocketException; return x != null && x.SocketErrorCode == SocketError.TimedOut ? 4 : 2; }
+        catch (Exception) { return 4; }
       }
     }
 
@@ -280,14 +306,12 @@ namespace PcTrackpad {
   }
 }
 '@
-    [PcTrackpad.Wifi]::Start($Remote, $Port, $Key)
-  } catch { Write-Host "No Wi-Fi control on this PC: $($_.Exception.Message)" }
-}
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Net.Http
+if ($Check) { exit [PcTrackpad.Wifi]::Check($Remote, $Port, $Key) }
+[PcTrackpad.Wifi]::Start($Remote, $Port, $Key, [bool]$Wifi, -not $NoDrag)
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
-$url = "http://${Remote}:${Port}/caret"
 $last = ""
-Write-Host "Watching the focused control. Reporting to $url  (Ctrl+C to stop)"
+Write-Host "Watching the focused control. Reporting to $Remote, encrypted  (Ctrl+C to stop)"
 
 function Describe($e) {
   $c = $e.Current
@@ -302,7 +326,7 @@ function Describe($e) {
               (($ctype -eq 'ComboBox') -and ($ro -eq $false))
   $proc = ""
   try { $proc = (Get-Process -Id $c.ProcessId -ErrorAction Stop).ProcessName } catch {}
-  [ordered]@{ editable = [bool]$editable; ctype = $ctype; name = [string]$c.Name; cls = [string]$c.ClassName; proc = $proc; password = [bool]$c.IsPassword }
+  [ordered]@{ t = 'focus'; editable = [bool]$editable; ctype = $ctype; name = [string]$c.Name; cls = [string]$c.ClassName; proc = $proc; password = [bool]$c.IsPassword }
 }
 
 # After a click from the remote it asks whether that went into the field that has the focus already: it may want to open its keyboard.
@@ -316,7 +340,9 @@ public static XY At() {                                      // in real pixels, 
 }
 '@
 $script:look = 0; $script:asked = $false
+function Send($o) { [PcTrackpad.Wifi]::Report(($o | ConvertTo-Json -Compress)) }
 function Report-Focus {
+  if ($null -eq [PcTrackpad.Wifi]::State) { $script:last = ""; return }
   $clicked = $script:asked; $script:asked = $false
   $e = $A::FocusedElement
   if (-not $e) { return }
@@ -329,20 +355,13 @@ function Report-Focus {
   $script:last = $key
   $mark = if ($d.editable) { "TEXT " } else { "     " }
   Write-Host ("{0} {1,-10} {2,-14} {3}" -f $mark, $d.ctype, $d.proc, $d.name)
-  try {
-    Invoke-RestMethod -Uri $url -Method Post -TimeoutSec 2 -ContentType 'application/json' `
-      -Headers @{ 'X-Agent-Token' = $Token } -Body ($d | ConvertTo-Json -Compress) | Out-Null
-  } catch { Write-Host "   (remote not reachable: $($_.Exception.Message))" }
+  if (-not (Send $d)) { $script:last = "" }                  # said again when the remote is back
 }
 
-# ---- drag: one request stays open at the integration and is answered when the button should change
+# ---- drag
 $script:down = 0                                             # 0 = nothing held, 1 = left, 2 = right button
-$poll = $null; $retryAt = [DateTime]::MinValue; $heard = [DateTime]::UtcNow
 if (-not $NoDrag) {
   Add-Type -Namespace PcTrackpad -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);'
-  $http = New-Object System.Net.Http.HttpClient
-  $http.Timeout = [TimeSpan]::FromSeconds(11)
-  $http.DefaultRequestHeaders.Add('X-Agent-Token', $Token)
 }
 function Set-Button([int]$want) {
   if ($want -eq $script:down) { return }
@@ -409,55 +428,41 @@ function Get-Macs {
     if ($mac.Length -eq 12 -and @($n.GetIPProperties().GatewayAddresses | Where-Object { "$($_.Address)" -notin '0.0.0.0', '::' }).Count) { $mac }
   }
 }
-function Get-About { @{ apps = @((Get-Apps).Keys); macs = @(Get-Macs | Select-Object -Unique); sleep = -not $NoSleep } | ConvertTo-Json -Compress }
+function Get-About { @{ t = 'about'; apps = @((Get-Apps).Keys); macs = @(Get-Macs | Select-Object -Unique); sleep = -not $NoSleep } | ConvertTo-Json -Compress }
 $told = ''; $nextAbout = [DateTime]::MinValue
-function Send-About {
-  $a = Get-About
-  if ($a -eq $script:told) { return }
-  try {
-    Invoke-RestMethod -Uri "http://${Remote}:${Port}/pc" -Method Post -TimeoutSec 2 -ContentType 'application/json; charset=utf-8' `
-      -Headers @{ 'X-Agent-Token' = $Token } -Body ([Text.Encoding]::UTF8.GetBytes($a)) | Out-Null
-    $script:told = $a
-  } catch { if ($_.Exception.Response) { $script:told = $a } }       # an integration from before 1.23 doesn't know it
-}
-$job = '0'; $did = ''; $sleepAt = [DateTime]::MaxValue
+function Send-About { $a = Get-About; if ($a -ne $script:told -and [PcTrackpad.Wifi]::Report($a)) { $script:told = $a } }
+$job = '0'; $sleepAt = [DateTime]::MaxValue; $seen = 0; $told = ''
 
 $nextFocus = [DateTime]::UtcNow
 try {
   while ($true) {
     $now = [DateTime]::UtcNow
-    if (-not $NoDrag) {
-      if (($script:down -or $script:ring) -and ($now - $heard).TotalSeconds -gt 4) { Set-Button 0; Set-Ring 0 }
-      if ($poll -and $poll.IsCompleted) {
-        if ($poll.Status -eq 'RanToCompletion') {
-          $heard = $now
-          try {
-            $r = $poll.Result | ConvertFrom-Json
-            Set-Button $(if (-not $r.down) { 0 } elseif ($r.right) { 2 } else { 1 })
-            Set-Ring ([int]$r.ring)
-            $did = ''
-            if ($r.job -and "$($r.job.n)" -ne $job) {
-              $job = "$($r.job.n)"
-              if ($r.job.what -eq 'app') { $did = Open-App "$($r.job.app)"; Write-Host "APP   $did" }
-              elseif ($r.job.what -eq 'sleep' -and -not $NoSleep) { $did = 'asleep'; $sleepAt = $now.AddSeconds(1) }       # the remote hears of it first
-            }
-            if ($r.look -and [int]$r.look -ne $script:look) { $script:look = [int]$r.look; $script:asked = $true; $nextFocus = $now }
-          } catch {}
-        } else {
-          # remote asleep, or an integration older than 1.8: let go and try again later
-          $null = $poll.Exception; Set-Button 0; Set-Ring 0; $retryAt = $now.AddSeconds(3); $told = ''      # it may have been set up again
-        }
-        $poll = $null
-      }
-      if (-not $poll -and $now -ge $retryAt) {
-        $poll = $http.GetStringAsync("http://${Remote}:${Port}/button?have=$($script:down)&v=2&ring=$($script:ring)&look=$($script:look)&do=$job$(if ($did) { "&did=$did" })")
+    $state = [PcTrackpad.Wifi]::State; $number = [PcTrackpad.Wifi]::Number
+    if ($null -eq $state) { Set-Button 0; Set-Ring 0; $told = ''; $nextAbout = $now }      # the remote sleeps: let go, and tell it everything again later
+    elseif (-not $NoDrag) {
+      if (($script:down -or $script:ring) -and [PcTrackpad.Wifi]::Quiet -gt 4) { Set-Button 0; Set-Ring 0 }
+      if ($number -ne $seen) {
+        $seen = $number; $did = ''
+        try {
+          $r = $state | ConvertFrom-Json
+          Set-Button ([int]$r.down)
+          Set-Ring ([int]$r.ring)
+          if ($r.look -and [int]$r.look -ne $script:look) { $script:look = [int]$r.look; $script:asked = $true; $nextFocus = $now }
+          $new = $r.job -and "$($r.job.n)" -ne $job
+          if ($new) {
+            $job = "$($r.job.n)"
+            if ($r.job.what -eq 'app') { $did = Open-App "$($r.job.app)"; Write-Host "APP   $did" }
+            elseif ($r.job.what -eq 'sleep' -and -not $NoSleep) { $did = 'asleep'; $sleepAt = $now.AddSeconds(1) }       # the remote hears of it first
+          }
+          $null = Send @{ t = 'have'; down = $script:down; ring = $script:ring; look = $script:look; do = $job; did = $did }
+        } catch {}
       }
       if ($now -ge $sleepAt) {
         $sleepAt = [DateTime]::MaxValue; Set-Button 0; Set-Ring 0
         Add-Type -AssemblyName System.Windows.Forms
         # returns after waking up; on PCs that only know the newer kind of standby, switching the screen off leads there
         if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { [PcTrackpad.Windows]::ScreenOff() }
-        $now = [DateTime]::UtcNow; $poll = $null; $retryAt = $now; $did = ''
+        [PcTrackpad.Wifi]::Again(); $now = [DateTime]::UtcNow
       }
       if ($now -ge $nextAbout) { $nextAbout = $now.AddSeconds(5); try { Send-About } catch {} }
     }
@@ -465,8 +470,7 @@ try {
       try { Report-Focus } catch {}
       $nextFocus = [DateTime]::UtcNow.AddMilliseconds(250)
     }
-    # Wait for the next look at the focus, but answer the button straight away.
-    $ms = [int][Math]::Max(1, ($nextFocus - [DateTime]::UtcNow).TotalMilliseconds)
-    if ($poll) { try { $null = $poll.Wait($ms) } catch {} } else { Start-Sleep -Milliseconds $ms }
+    # Wait for the next look at the focus, but do what the remote wants straight away.
+    $null = [PcTrackpad.Wifi]::Wait([int][Math]::Max(1, ($nextFocus - [DateTime]::UtcNow).TotalMilliseconds))
   }
 } finally { if (-not $NoDrag) { Set-Button 0 } }

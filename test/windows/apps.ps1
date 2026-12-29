@@ -15,7 +15,7 @@ Link 'Other' "$env:SystemRoot\System32\msinfo32.exe" ''
 Set-Content (Join-Path $apps 'notes.txt') 'not an app'
 $node = Start-Process node -ArgumentList "`"$PSScriptRoot\wifi-remote.js`"" -PassThru -WindowStyle Hidden
 $helper = Join-Path $PSScriptRoot '..\..\tools\pc-focus-helper.ps1'
-function Helper([string[]]$more) { Start-Process powershell.exe -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Remote', '127.0.0.1', '-Port', '10779', '-Token', 'x', '-NoRing') + $more) -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\apps-helper.txt" -RedirectStandardError "$env:TEMP\apps-helper-err.txt" }
+function Helper([string[]]$more) { Start-Process powershell.exe -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Remote', '127.0.0.1', '-Port', '10779', '-Key', '00112233445566778899aabbccddeeff', '-NoRing') + $more) -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\apps-helper.txt" -RedirectStandardError "$env:TEMP\apps-helper-err.txt" }
 $p = $null
 try {
   Start-Sleep 2; $p = Helper @()

@@ -1,6 +1,6 @@
 {
   "driver_id": "pc_trackpad",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "min_core_api": "0.20.0",
   "icon": "custom:pc-trackpad.png",
   "name": {
@@ -14,7 +14,7 @@
     "url": "https://github.com/andysub"
   },
   "home_page": "https://github.com/andysub/Unfolded-track-pad",
-  "release_date": "2026-12-27",
+  "release_date": "2026-12-30",
   "setup_data_schema": {
     "title": {
       "en": "PC Trackpad"
@@ -23,12 +23,25 @@
       {
         "id": "info",
         "label": {
-          "en": "Before you start"
+          "en": "1. Pair your computer"
         },
         "field": {
           "label": {
             "value": {
-              "en": "Pair your computer with the remote first: in this web configurator, under Remotes, click the plus under Bluetooth, then add the remote in the Bluetooth settings of the computer. (A Windows PC can also do without, over Wi-Fi.)\n\nThe PIN is used once, to create a key for this integration (named 'PC Trackpad'), and isn't kept. If the remote asks you to approve the key, accept it.\n\nAlready set up? Leave the PIN empty to change only the computer or the keyboard layout."
+              "en": "Here in the web configurator, open Remotes and click the plus under Bluetooth. Then add the remote in the Bluetooth settings of your computer.\n\nNo Bluetooth? A Windows PC also works over Wi-Fi: just continue."
+            }
+          }
+        }
+      },
+      {
+        "id": "info_pin",
+        "label": {
+          "en": "2. Enter your PIN"
+        },
+        "field": {
+          "label": {
+            "value": {
+              "en": "The PIN you open this web configurator with. It is used once and not stored. If the remote asks you to approve a key, accept it.\n\nAlready set up? Leave the PIN empty."
             }
           }
         }

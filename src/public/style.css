@@ -361,6 +361,12 @@ button:active {
   flex: 1;
   font-size: 15px;
 }
+.set small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.25;
+  opacity: 0.65;
+}
 .set button {
   height: 36px;
   min-width: 44px;

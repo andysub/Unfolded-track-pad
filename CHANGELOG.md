@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.24
+
+What is there got safer and tidier, and you choose which buttons it uses.
+
+- **Everything between the PC and the remote is now encrypted.** Until now that was only the pointer and typing over Wi-Fi. Dragging, opening
+  apps, sleep and the reports about text fields went over your home network in the clear. The token that went with them is never sent any more.
+- **Update the integration first, then the PC helper.** If you never allowed Wi-Fi, the helper asks for the helper code once more. An older helper
+  keeps working until the new one has connected.
+- **You choose the buttons:** the setup asks separately which button opens the keyboard, which one is the left click and which the right click, with
+  *None* for each. They work the same in full screen. Run the setup again to change them.
+- **Waking the PC** is tried for 40 seconds, and the trackpad says so if the PC doesn't wake up. The setup guide has
+  [what to check](docs/SETUP.md#the-pc-doesnt-wake-up).
+- Dragging, apps and the keyboard that opens by itself notice sooner that the PC is there after it slept or the connection dropped.
+- The *PC helper token* sensor is gone: nothing needs it now. The helper code is on the last page of the setup.
+- **Clearer words** in the setup, the settings, the messages and the PC helper's installer. The guides are shorter and sorted by topic.
+- A shorter README, with [the details](docs/SETUP.md) and [security](SECURITY.md) on their own pages.
+- For people who work on the code: the 1,264 lines of `driver.js` are now parts of at most 300.
+
 ## 1.23
 
 - **Open apps from the remote:** what is pinned to your taskbar shows up under *Start* (hold it) > *Apps*. Others, such as apps from the
@@ -82,13 +100,13 @@
 
 - **Wi-Fi as an alternative to Bluetooth** for Windows PCs (Settings > Connection): needs the new helper and your yes when
   installing it. Types any character whatever the keyboard layout, and works without pairing. Encrypted, no open port on the PC.
-  Bluetooth stays the default and takes over whenever Wi-Fi can't. The README [compares them](README.md#bluetooth-or-wi-fi).
+  Bluetooth stays the default and takes over whenever Wi-Fi can't. The README [compares them](docs/SETUP.md#bluetooth-or-wi-fi).
 - The **sideways keyboard opens by itself** when you click into a text field, also one that has the cursor already (new helper).
   It can be switched off in Settings > Keyboard.
 - A logo.
 - The setup can be finished without a Bluetooth pairing, for Wi-Fi only.
 - **Ctrl, Alt, Win and Shift together** on the sideways keyboard, such as Ctrl + Shift + T.
-- The README and the setup explain the [Bluetooth pairing](README.md#pair-the-pc-over-bluetooth) step by step.
+- The README and the setup explain the [Bluetooth pairing](docs/SETUP.md#pair-the-pc-over-bluetooth) step by step.
 
 ## 1.14
 

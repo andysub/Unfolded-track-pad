@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { start, get, page, helper, sleep } = require("./helpers");
+const { start, get, page, helper, sleep, until } = require("./helpers");
 
 async function withApp(opts, fn) {
   const app = await start(opts);
@@ -235,7 +235,7 @@ test("settings are checked, shared and kept", () =>
       v = () => b.last("options").v;
     assert.equal(v().strip, "right");
     a.say({ t: "set", k: "strip", v: "left" });
-    await sleep(100);
+    await until(() => v().strip === "left");
     assert.equal(v().strip, "left");
     for (const [k, x] of [
       ["strip", "up"],
@@ -249,7 +249,7 @@ test("settings are checked, shared and kept", () =>
       a.say({ t: "set", k, v: x });
     a.say({ t: "set", k: "quick", v: { at: 0, id: "UNDO" } });
     a.say({ t: "set", k: "quick", v: { at: 1, id: "ALTTAB" } });
-    await sleep(100);
+    await until(() => v().quick[1] === "ALTTAB");
     assert.deepEqual(v().quick, ["UNDO", "ALTTAB", "PASTE", "DESKTOP", "NEXTTAB", "REFRESH"], "a key that is already there swaps places");
     a.close();
     b.close();
@@ -257,7 +257,7 @@ test("settings are checked, shared and kept", () =>
     const c = await page();
     assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["left", "UNDO"]);
     c.say({ t: "defaults" });
-    await sleep(100);
+    await until(() => c.last("options").v.strip === "right");
     assert.deepEqual([c.last("options").v.strip, c.last("options").v.quick[0]], ["right", "TAB"]);
     assert.equal(c.last("layout").v, "uk");
     c.close();

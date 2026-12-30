@@ -1943,3 +1943,21 @@ test("Circle: whole notches over Bluetooth", () =>
     const n = l.reduce((s, c) => s + +c.slice(12), 0);
     assert.ok(n <= -13 && n >= -14, "a round is 14 notches: " + n);
   }));
+test("fast strokes count in full, also at the highest speeds", () =>
+  withPage(async (p) => {
+    const ws = await page("x");
+    ws.say({ t: "set", k: "link", v: "wifi" });
+    ws.say({ t: "set", k: "scrollspeed", v: 5 });
+    const pc = await wifiPc();
+    await sleep(100);
+    await pc.take();
+    await flick(p, -60, 6);
+    const l = await pc.take(500);
+    assert.ok(Math.abs(scrolled(l) - (360 * 120) / 10) < 30, "scrolling: " + scrolled(l));
+    ws.say({ t: "m", dx: 700, dy: -590 });
+    const far = [0, 0];
+    for (const x of await pc.take()) x.split(" ").forEach((v, i) => i && (far[i - 1] += +v));
+    assert.deepEqual(far, [700, -590], "the pointer");
+    ws.close();
+    pc.sock.destroy();
+  }));

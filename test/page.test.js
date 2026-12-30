@@ -1887,3 +1887,77 @@ test("small targets: a slow finger moves the pointer less, a fast one as before"
     assert.ok(off > 1.35 && off < 1.6, "off: " + off);
     assert.ok(Math.abs((await go(240, 16, 12)) - fast) < 0.2, "fast stays");
   }));
+// Draws on the pad: turns = rounds of a circle, more than 0 is clockwise. The positions are whole pixels, and wobble moves each one a bit.
+const circle = async (p, ...parts) => {
+  const b = await p.locator("#pad").boundingBox(),
+    x = b.x + b.width / 2,
+    y = b.y + b.height / 2;
+  let a = 0,
+    down = false;
+  for (const { turns, r = 80, step = 6, wobble = 0 } of parts) {
+    const n = Math.round((Math.abs(turns) * 2 * Math.PI * r) / step);
+    for (let i = 0; i <= n; i++) {
+      const at = a + (turns * 2 * Math.PI * i) / n,
+        off = wobble * [1, -1, 0, 1, 0, -1, -1][i % 7];
+      await p.mouse.move(Math.round(x + Math.cos(at) * (r + off)), Math.round(y + Math.sin(at) * (r + off)));
+      if (!down) await p.mouse.down();
+      down = true;
+      await sleep(12);
+    }
+    a += turns * 2 * Math.PI;
+  }
+  await p.mouse.up();
+};
+test("Circle: as smooth as the strip over Wi-Fi, and as far as in notches", () =>
+  withPage(async (p) => {
+    const ws = await page("x");
+    ws.say({ t: "set", k: "link", v: "wifi" });
+    const pc = await wifiPc();
+    await p.locator("#top button[data-m=circle]").click();
+    await sleep(100);
+    await pc.take();
+    const ROUND = 14 * 120; // a round is 14 notches
+    const near = (l, want, why) => assert.ok(Math.abs(scrolled(l) - want) < 240, `${why}: ${scrolled(l)} instead of ${want}`);
+    await circle(p, { turns: 2 });
+    let l = await pc.take(400);
+    assert.ok(l.length > 40 && l.every((x) => /^f -\d+$/.test(x)), "small steps, all one way: " + l.join());
+    near(l, -2 * ROUND, "clockwise is down");
+    await circle(p, { turns: -1, wobble: 1 });
+    l = await pc.take(400);
+    near(l, ROUND, "a wobbling finger");
+    const back = l.reduce((n, x) => n + Math.min(0, +x.slice(2)), 0);
+    assert.ok(back > -ROUND / 50, "doesn't shake: " + back);
+    await circle(p, { turns: 0.5, r: 50, step: 1.2 });
+    near(await pc.take(400), -ROUND / 2, "a slow finger counts too");
+    await circle(p, { turns: 0.5 }, { turns: -0.5 });
+    near(await pc.take(400), 0, "turning round doesn't jump");
+    ws.close();
+    pc.sock.destroy();
+  }));
+test("Circle: whole notches over Bluetooth", () =>
+  withPage(async (p, app) => {
+    await p.locator("#top button[data-m=circle]").click();
+    await circle(p, { turns: 1 });
+    const l = await app.take(600);
+    assert.ok(l.length && l.every((c) => /^MOUSE_WHEEL_-\d+$/.test(c)), l.join());
+    const n = l.reduce((s, c) => s + +c.slice(12), 0);
+    assert.ok(n <= -13 && n >= -14, "a round is 14 notches: " + n);
+  }));
+test("fast strokes count in full, also at the highest speeds", () =>
+  withPage(async (p) => {
+    const ws = await page("x");
+    ws.say({ t: "set", k: "link", v: "wifi" });
+    ws.say({ t: "set", k: "scrollspeed", v: 5 });
+    const pc = await wifiPc();
+    await sleep(100);
+    await pc.take();
+    await flick(p, -60, 6);
+    const l = await pc.take(500);
+    assert.ok(Math.abs(scrolled(l) - (360 * 120) / 10) < 30, "scrolling: " + scrolled(l));
+    ws.say({ t: "m", dx: 700, dy: -590 });
+    const far = [0, 0];
+    for (const x of await pc.take()) x.split(" ").forEach((v, i) => i && (far[i - 1] += +v));
+    assert.deepEqual(far, [700, -590], "the pointer");
+    ws.close();
+    pc.sock.destroy();
+  }));

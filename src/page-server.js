@@ -135,11 +135,12 @@ wss.on("connection", (ws, req) => {
       return;
     }
     if (["m", "s", "a", "search", "combo", "drag", "txt", "del"].includes(m.t)) health.used = Date.now();
-    const num = (v) => Math.max(-500, Math.min(500, Math.round(Number(v) || 0)));
-    if (m.t === "m") hid.move(num(m.dx), num(m.dy));
+    // most: far more than a fast finger does between two messages, so that a stroke counts in full. src/hid.js cuts it into steps.
+    const num = (v, most) => Math.max(-most, Math.min(most, Math.round(Number(v) || 0)));
+    if (m.t === "m") hid.move(num(m.dx, 3000), num(m.dy, 3000));
     else if (m.t === "s") {
-      if (m.f !== undefined) hid.fine(Math.trunc(num(m.f)));
-      else hid.wheel(num(m.n));
+      if (m.f !== undefined) hid.fine(num(m.f, 6000));
+      else hid.wheel(num(m.n, 500));
     } else if (m.t === "a" && Object.prototype.hasOwnProperty.call(ACTIONS, m.n)) {
       const c = (cfg.opt.system === "mac" && MAC[m.n]) || ACTIONS[m.n];
       const held = m.mod === undefined ? null : modsOf(m.mod);

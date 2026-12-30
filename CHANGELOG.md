@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.24.1
+
+- **Circle mode scrolls as smoothly as the strip** over Wi-Fi with the PC helper. Until now it went in whole wheel clicks. Over Bluetooth it still does.
+- Slow circles count too, and turning round no longer makes the page jump.
+- **Fast strokes count in full:** at scroll speeds 4 and 5 over Wi-Fi, a fast stroke scrolled only about half as far as it should.
+
 ## 1.24
 
 What is there got safer and tidier, and you choose which buttons it uses.

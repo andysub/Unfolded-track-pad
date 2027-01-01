@@ -37,8 +37,9 @@ Nothing to install on the PC; an optional Windows helper adds dragging, one-tap 
 
 1. **Pair the PC** with the remote over Bluetooth: [how to](docs/SETUP.md#pair-the-pc-over-bluetooth). If it won't pair, go on: the setup
    also works with Wi-Fi only, on Windows with the helper.
-2. Download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases). In the remote's web
-   configurator: **Integrations → Add new / Install custom**, and upload it.
+2. If you have the community's [Integration Manager](https://github.com/JackJPowell/uc-intg-manager), install it from there: look for
+   **PC Trackpad**. If not, download `uc-intg-pc-trackpad-x.y.z.tar.gz` from [Releases](https://github.com/andysub/Unfolded-track-pad/releases).
+   In the remote's web configurator: **Integrations → Add new / Install custom**, and upload it.
 3. Run the setup. It asks for the web configurator PIN ([why?](SECURITY.md)), your computer and its keyboard layout.
 4. Pick an activity. It gets a new first page with the trackpad. Then choose the buttons for the keyboard, the left click and the right click,
    or none. Your other pages stay as they are.
